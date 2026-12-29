@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { buildGraph } from '../../src/core/data/build-graph.js';
-import { compareGraphs } from '../../src/core/data/compare-graphs.js';
+import {
+  compareGraphs,
+  sameContent,
+} from '../../src/core/data/compare-graphs.js';
 import type { GraphLink, GraphNode } from '../../src/core/index.js';
 import type { SvgShape } from '../../src/core/types.js';
 import { handMesh, handShape, linksOf } from '../helpers/graphs.js';
@@ -279,6 +282,18 @@ describe('equal shapes and meshes', () => {
     expect(b!.form3D).toBe(a!.form3D);
     expect(c!.picture).not.toBe(a!.picture);
     expect(c!.form3D).not.toBe(a!.form3D);
+  });
+
+  it('are told apart at once when a length is only claimed', () => {
+    const claimed = () => {
+      const corners: number[] = [];
+      corners.length = 3 * 2 ** 30;
+      return { corners, triangles: corners };
+    };
+    const nodes = ['a', 'b'].map((id) => ({ id, shape3D: claimed() }));
+    expect(buildGraph(nodes, []).graph.nodes.size).toBe(2);
+    const other = { ...handMesh(), triangles: claimed().triangles };
+    expect(sameContent(other, { ...handMesh(), ...claimed() })).toBe(false);
   });
 
   it('are those of the delivery before, so that nothing differs', () => {

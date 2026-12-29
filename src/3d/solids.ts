@@ -1,41 +1,162 @@
 /*
- * The plates that pictures are in 3D, as triangles; pure. A plate has radius 1
- * and thickness 1, its middle at 0 and y upwards.
+ * The plates that pictures are in 3D, and the meshes of the application, as
+ * triangles. Either has radius 1, its middle at 0 and y upwards, and a plate has
+ * thickness 1.
  */
+import { isColour } from '../core/data/colour.js';
 import type { Drawing } from '../core/data/forms.js';
 import { boxOf, flatten, sweep } from '../core/data/plane.js';
 import type { Span } from '../core/data/plane.js';
+import type { GraphMesh } from '../core/types.js';
 
 /** Of the grid, for half the box: finer than a pixel at the largest zoom. */
 const STEPS = 2_048;
 /** The share of that half by which a curve may miss its pieces. */
 const TOLERANCE = 1 / 500;
 
+/** Of a mesh without a colour that can be used. On black no light would show. */
+const MESH_COLOUR = '#8a8883';
+
 export interface Solid {
+  readonly kind: 'tile' | 'mesh';
   /** Three corners for each triangle, counterclockwise from outside. */
   readonly positions: Float32Array;
   /** The same on all corners of a triangle, so that it is flat. */
   readonly normals: Float32Array;
-  /** For each corner the place of its form; an edge has that of the form at it. */
+  /**
+   * For each corner the place of its colour: that of its form, and on an edge
+   * that of the form at it. A mesh has one.
+   */
   readonly fills: Float32Array;
-  /** Of the forms. */
+  /** Of the forms, or of the mesh. */
   readonly colours: readonly string[];
   /** For the rim: x, y and z of both ends of each edge that can be an outline. */
   readonly edges: Float32Array;
-  /** Round what is filled, holes included: x and y of both ends of each piece. */
+  /**
+   * Round what is filled of a picture, holes included: x and y of both ends of
+   * each piece. A mesh has none.
+   */
   readonly border: Float32Array;
 }
 
-const made = new WeakMap<Drawing, Solid>();
+const made = new WeakMap<object, Solid | null>();
 
-/** The plate of a drawing, made once. It has no triangles if nothing is filled. */
-export function solidOf(drawing: Drawing): Solid {
-  let solid = made.get(drawing);
+/**
+ * What a form is drawn as, made once. The plate of a drawing has no triangles if
+ * nothing is filled. Null for a mesh that cannot be used.
+ */
+export function solidOf(form: Drawing): Solid;
+export function solidOf(form: Drawing | GraphMesh): Solid | null;
+export function solidOf(form: Drawing | GraphMesh): Solid | null {
+  let solid = made.get(form);
   if (solid === undefined) {
-    solid = plateOf(drawing);
-    made.set(drawing, solid);
+    solid = 'corners' in form ? meshOf(form) : plateOf(form);
+    made.set(form, solid);
   }
   return solid;
+}
+
+/** In space, x, y and z. */
+type Place = readonly [number, number, number];
+
+/**
+ * The mesh with the middle of the box round its corners at 0 and its farthest
+ * corner at 1. What it is made of is what an application wrote.
+ */
+function meshOf({ corners, triangles, color }: GraphMesh): Solid | null {
+  if (!areTriples(corners, Number.isFinite)) return null;
+  const count = corners.length / 3;
+  const isCorner = (value: number) =>
+    Number.isInteger(value) && value >= 0 && value < count;
+  if (!areTriples(triangles, isCorner)) return null;
+
+  // Made small first, so that no sum of large numbers is infinite.
+  const largest = corners.reduce((most, x) => Math.max(most, Math.abs(x)), 0);
+  if (largest === 0) return null;
+  const middle = [0, 1, 2].map((axis) => {
+    let [least, most] = [Infinity, -Infinity];
+    for (let i = axis; i < corners.length; i += 3) {
+      least = Math.min(least, corners[i]! / largest);
+      most = Math.max(most, corners[i]! / largest);
+    }
+    return (least + most) / 2;
+  });
+  const centred = corners.map((x, i) => x / largest - middle[i % 3]!);
+  let radius = 0;
+  for (let i = 0; i < centred.length; i += 3) {
+    const [x, y, z] = [centred[i]!, centred[i + 1]!, centred[i + 2]!];
+    radius = Math.max(radius, Math.hypot(x, y, z));
+  }
+  if (radius === 0) return null;
+  const place = (corner: number): Place => [
+    centred[3 * corner]! / radius,
+    centred[3 * corner + 1]! / radius,
+    centred[3 * corner + 2]! / radius,
+  ];
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const edges: number[] = [];
+  /** Model files often write a corner once for each triangle at it. */
+  const known = new Map<string, number>();
+  const run = new Set<number>();
+  const edge = (from: Place, to: Place) => {
+    const [a, b] = [from, to].map((at) => {
+      const key = at.join();
+      const number = known.get(key) ?? known.size;
+      known.set(key, number);
+      return number;
+    }) as [number, number];
+    const key = Math.min(a, b) * count + Math.max(a, b);
+    if (run.has(key)) return;
+    run.add(key);
+    edges.push(...from, ...to);
+  };
+  for (let i = 0; i < triangles.length; i += 3) {
+    const [a, b, c] = [
+      place(triangles[i]!),
+      place(triangles[i + 1]!),
+      place(triangles[i + 2]!),
+    ];
+    edge(a, b);
+    edge(b, c);
+    edge(c, a);
+    const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const [vx, vy, vz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const across = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    const length = Math.hypot(...across);
+    // Without area it faces nowhere.
+    if (length === 0) continue;
+    positions.push(...a, ...b, ...c);
+    const normal = across.map((part) => part / length);
+    normals.push(...normal, ...normal, ...normal);
+  }
+  return {
+    kind: 'mesh',
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    fills: new Float32Array(positions.length / 3),
+    colours: [
+      typeof color === 'string' && isColour(color) ? color : MESH_COLOUR,
+    ],
+    edges: new Float32Array(edges),
+    border: new Float32Array(),
+  };
+}
+
+/**
+ * Whether these are numbers of the kind, by threes. It ends at the first that is
+ * none, and at a gap, since a length can be claimed without content.
+ */
+function areTriples(
+  values: readonly unknown[],
+  isKind: (value: number) => boolean,
+): boolean {
+  if (values.length === 0 || values.length % 3 !== 0) return false;
+  for (const value of values) {
+    if (typeof value !== 'number' || !isKind(value)) return false;
+  }
+  return true;
 }
 
 /** In the plane, x and y. */
@@ -165,6 +286,7 @@ function plateOf({ forms, outer }: Drawing): Solid {
   });
 
   return {
+    kind: 'tile',
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),
     fills: new Float32Array(fills),
@@ -191,7 +313,7 @@ function edgesOf(outer: string): number[] {
 }
 
 /**
- * Where a line that comes along the unit vector `u` toward the middle of a solid
+ * Where a line that comes along the unit vector `u` toward the middle of a plate
  * of radius 1 ends, as a distance from the middle: on a face, on the edge of a
  * hole or notch, or, when nothing filled is in its way, at 1. `half` is half the
  * thickness.
@@ -209,10 +331,8 @@ export function solidReach(
   let filled = false;
   let next = 0;
   for (let i = 0; i < border.length; i += 4) {
-    const [x1, y1, x2, y2] = border.subarray(i, i + 4) as unknown as [
-      ...from: Corner,
-      ...to: Corner,
-    ];
+    const [x1, y1] = [border[i]!, border[i + 1]!];
+    const [x2, y2] = [border[i + 2]!, border[i + 3]!];
     const [a, b] = [dx * y1 - dy * x1, dx * y2 - dy * x2];
     // An end that lies on the line belongs to one side, so that it counts once.
     if (a > 0 === b > 0) continue;

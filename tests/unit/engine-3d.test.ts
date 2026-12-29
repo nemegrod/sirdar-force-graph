@@ -381,6 +381,13 @@ describe('the form of a node', () => {
         { id: 'sphere', size, shape: 'square', shape3D: 'sphere' },
         { id: 'cube', size, shape, shape3D: 'cube' },
         { id: 'mesh', size, shape: 'square', shape3D: handMesh() },
+        // All corners in one place.
+        {
+          id: 'faulty',
+          size,
+          shape: 'square',
+          shape3D: { corners: [1, 1, 1], triangles: [0, 0, 0] },
+        },
       ],
       links: [],
     });
@@ -400,8 +407,9 @@ describe('the form of a node', () => {
     expect(measures('sphere')).toEqual(sphere);
     expect(measures('square')).toEqual(cube);
     expect(measures('cube')).toEqual(cube);
-    // Not drawn yet: the form that follows from the shape.
-    expect(measures('mesh')).toEqual(cube);
+    expect(measures('mesh')).toEqual([size, false, size, true]);
+    // The form that follows from the shape.
+    expect(measures('faulty')).toEqual(cube);
     expect(measures('picture')).toEqual([size, false, size, true]);
   });
 });

@@ -225,14 +225,16 @@ function isMesh(value: unknown): value is GraphMesh {
  * so the corners are looked at first, up to the first number that differs.
  */
 function sameMesh(a: GraphMesh, b: GraphMesh): boolean {
-  return (
-    a.corners.length === b.corners.length &&
-    !a.corners.some(
-      (value, index) =>
-        typeof value === 'number' && !Object.is(value, b.corners[index]),
-    ) &&
-    sameContent(a, b)
-  );
+  if (a.corners.length !== b.corners.length) return false;
+  for (let i = 0; i < a.corners.length; i += 1) {
+    // A length can be claimed without content, so a gap ends it.
+    if (!(i in a.corners)) return false;
+    const value: unknown = a.corners[i];
+    if (typeof value === 'number' && !Object.is(value, b.corners[i])) {
+      return false;
+    }
+  }
+  return sameContent(a, b);
 }
 
 function isObject(value: unknown): value is object {

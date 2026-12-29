@@ -27,7 +27,7 @@ import {
   pointOnBody,
   recordedGraph3D,
 } from '../helpers/fake-stage-3d.js';
-import { bakery, handShape } from '../helpers/graphs.js';
+import { bakery, handMesh, handShape } from '../helpers/graphs.js';
 import type { GraphData } from '../helpers/graphs.js';
 import { announced, node as node2D } from '../helpers/page.js';
 import { nodes as nodes2D, nameOf as label, tooltip } from '../helpers/page.js';
@@ -2202,4 +2202,48 @@ describe('tiles', () => {
     expect(uses()).toEqual([]);
     expect(drawn()).toEqual([]);
   });
+});
+
+it('draws meshes in their own colour and tells once of those it cannot use', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const { nodes, links } = bakery();
+  const faulty = { ...handMesh(), triangles: [0, 1, 9] };
+  const forms: Record<string, Partial<GraphNode>> = {
+    mixer: { shape3D: { ...handMesh(), color: 'rgba(255, 0, 0, 0.5)' } },
+    oven: { shape3D: { ...handMesh(), color: 'rgba(255, 0, 0, 0.5)' } },
+    cooler: { shape3D: faulty, shape: 'square' },
+    slicer: { shape3D: { ...handMesh(), corners: [] } },
+  };
+  const stage = await enter({
+    nodes: nodes.map((node) => ({
+      ...node,
+      color: '#0000ff',
+      pattern: 'dot' as const,
+      ...forms[node.id],
+    })),
+    links,
+  });
+  const [use, ...more] = [...stage.picture().solids.at(-1)!];
+  expect(more).toEqual([]);
+  expect(use![1].nodes).toBe(2);
+  // Mixed with the ground, which is black here, as on a sphere.
+  use![1].colours[0]!.forEach((part, i) =>
+    expect(part).toBeCloseTo([0.5, 0, 0][i]!),
+  );
+  const bodyOf = (id: string) => {
+    const index = [...stage.input().view.shownNodes].indexOf(id);
+    const { solid, square, mark } = stage.last().bodies[index]!;
+    return [solid === null ? null : solid.kind, square, mark];
+  };
+  expect(bodyOf('mixer')).toEqual(['mesh', false, null]);
+  expect(bodyOf('cooler')).toEqual([null, true, 'dot']);
+  expect(bodyOf('slicer')).toEqual([null, false, 'dot']);
+
+  const told = () => warn.mock.calls.flat();
+  const message =
+    'sirdar-force-graph: 2 nodes have a shape3D that cannot be used';
+  expect(told()).toEqual([message]);
+  fireEvent.click(viewButton('3D view'));
+  await stage.to3D();
+  expect(told()).toEqual([message]);
 });

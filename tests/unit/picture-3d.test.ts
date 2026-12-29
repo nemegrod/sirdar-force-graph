@@ -8,7 +8,7 @@ import type { Body } from '../../src/3d/picture.js';
 import { solidOf } from '../../src/3d/solids.js';
 import { frontView, project } from '../../src/3d/viewpoint.js';
 import type { Drawing } from '../../src/core/data/forms.js';
-import { handShape } from '../helpers/graphs.js';
+import { handMesh, handShape } from '../helpers/graphs.js';
 
 const drawn = vi.hoisted(() => ({ scene: null as unknown, far: 0 }));
 vi.mock('three', async (original) => ({
@@ -124,6 +124,18 @@ it('makes, grows, colours and disposes the plates', () => {
 
   second[0]!.geometry.addEventListener('dispose', disposed);
   rims[0]!.geometry.addEventListener('dispose', disposed);
+  // A mesh has its size in every direction, and the mark of a pin in place of
+  // its rim, behind the sphere round it.
+  const mesh = solidOf(handMesh())!;
+  picture.setSolids(new Map([[mesh, { nodes: 1, colours: [[0, 1, 0]] }]]));
+  const [own] = draw({ ...body(0), solid: mesh, pinned: true });
+  expect([0, 5, 10].map((i) => own!.instanceMatrix.array[i])).toEqual([
+    18, 18, 18,
+  ]);
+  expect(rimLooks()).toEqual([[2, expect.closeTo(middle + 18.5, 3)]]);
+  draw({ ...body(0), solid: mesh });
+  expect(rimLooks()).toEqual([[1, expect.closeTo(middle + 18.5, 3)]]);
+
   picture.setSolids(new Map());
   expect(disposed).toHaveBeenCalledTimes(4);
   expect(draw()).toEqual([]);

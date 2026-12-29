@@ -133,8 +133,8 @@ type Met = Map<object, Set<object>>;
 
 /**
  * True for the same value, and for arrays and plain objects whose members have
- * equal content at every depth. A function, a date or an instance of a class is
- * equal only to itself.
+ * equal content at every depth. A function, a date, an instance of a class or an
+ * array with a gap is equal only to itself.
  */
 export function sameContent(
   a: unknown,
@@ -153,7 +153,11 @@ export function sameContent(
 
     if (Array.isArray(x) && Array.isArray(y)) {
       if (x.length !== y.length) return false;
-      for (let i = 0; i < x.length; i += 1) waiting.push([x[i], y[i]]);
+      for (let i = 0; i < x.length; i += 1) {
+        // The length may be claimed, and far more than there is memory for.
+        if (!(i in x)) return false;
+        waiting.push([x[i], y[i]]);
+      }
     } else if (isPlain(x) && isPlain(y)) {
       const keys = Object.keys(x);
       if (keys.length !== Object.keys(y).length) return false;

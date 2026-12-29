@@ -38,7 +38,7 @@ const FAR_MARGIN = 100;
 /** How far the rim reaches beyond a body, in CSS px; a pinned one's farther. */
 const RIM_WIDTH = 1;
 const PINNED_RIM_WIDTH = 2;
-/** From a plate back to its rim, and from there to the line of a pin. */
+/** From a plate or mesh back to its rim, and from there to the line of a pin. */
 const RIM_GAP = 0.5;
 /** Round the end of a strip, half an octagon, seen along its edge. */
 const ROUND_END = [90, 135, 180, 225, 270].map((degrees) => {
@@ -70,8 +70,8 @@ export interface Body {
   readonly radius: number;
   readonly square: boolean;
   /**
-   * The plate that is drawn in place of a sphere or cube. It has colours of its
-   * own, and those of the body do not count.
+   * The plate or mesh that is drawn in place of a sphere or cube. It has colours
+   * of its own, and those of the body do not count.
    */
   readonly solid: Solid | null;
   readonly colour: Rgb;
@@ -105,7 +105,7 @@ export interface Room {
   readonly cones: number;
 }
 
-/** The nodes that have a plate, and the colours of its forms. */
+/** The nodes that have a plate or mesh, and its colours. */
 export interface SolidUse {
   readonly nodes: number;
   readonly colours: readonly Rgb[];
@@ -113,7 +113,10 @@ export interface SolidUse {
 
 export interface Picture {
   setTokens(tokens: PictureTokens): void;
-  /** All plates of the graph; one that is no longer among them is disposed. */
+  /**
+   * All plates and meshes of the graph; one that is no longer among them is
+   * disposed.
+   */
   setSolids(solids: ReadonlyMap<Solid, SolidUse>): void;
   /** Makes room for more; it never takes any away. */
   reserve(room: Room): void;
@@ -164,9 +167,10 @@ void main() {
 }
 `;
 
-const LIGHT = `
+/** `normal` is an expression of the shader. */
+const light = (normal: string) => `
   vec3 light = normalize(vec3(-0.4, 0.6, 0.7));
-  float lit = clamp(dot(normalize(vNormal), light) / 0.7, 0.0, 1.0);
+  float lit = clamp(dot(normalize(${normal}), light) / 0.7, 0.0, 1.0);
   float shade = 0.25 * (vLook.y > 0.5 ? dimStrength : 1.0);
   vec3 colour = vColour * (1.0 - shade + shade * lit);`;
 
@@ -179,7 +183,7 @@ varying vec3 vNormal;
 varying vec2 vLook;
 varying vec2 vMiddle;
 varying float vDotRadius;
-void main() {${LIGHT}
+void main() {${light('vNormal')}
   // How much of this pixel is mark, from 0 to 1, which smooths its edge.
   float mark = 0.0;
   if (vLook.x > 1.5) {
@@ -195,7 +199,9 @@ void main() {${LIGHT}
 `;
 
 /*
- * A plate, with the colour of its form on all corners of a triangle alike.
+ * A plate or mesh, with one colour on all corners of a triangle. Triangles are
+ * drawn from both sides, since a mesh can be open: the light on the back of one
+ * is that of a surface which faces the viewer there.
  */
 const TILE_VERTEX = `
 uniform vec3 backgroundColour;
@@ -211,8 +217,8 @@ void main() {
     ? mix(backgroundColour, formColour, dimStrength)
     : formColour;
   vLook = bodyLook;
-  // The thickness has a scale of its own. It turns no normal, since each lies
-  // either along it or across it.
+  // The thickness of a plate has a scale of its own. It turns no normal, as each
+  // lies either along it or across it.
   vNormal = mat3(modelViewMatrix) * mat3(instanceMatrix) * normal;
   gl_Position =
     projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
@@ -224,7 +230,7 @@ uniform float dimStrength;
 varying vec3 vColour;
 varying vec3 vNormal;
 varying vec2 vLook;
-void main() {${LIGHT}
+void main() {${light('gl_FrontFacing ? vNormal : -vNormal')}
   gl_FragColor = vec4(colour, 1.0);
 }
 `;
@@ -260,9 +266,10 @@ void main() {
 `;
 
 /*
- * The rim of a plate: along each of its edges a strip that faces the viewer and
- * reaches equally many px to every side, with rounded ends. All lie at one depth
- * behind the plate, which covers them but for what is outside its outline.
+ * The rim of a plate or mesh: along each of its edges a strip that faces the
+ * viewer and reaches equally many px to every side, with rounded ends. All lie at
+ * one depth behind the body, which covers them but for what is outside its
+ * outline.
  */
 const EDGE_VERTEX = `
 uniform vec2 halfSize;
@@ -345,6 +352,7 @@ export const createPicture: CreatePicture = (
     vertexShader: TILE_VERTEX,
     fragmentShader: TILE_FRAGMENT,
     uniforms: { backgroundColour, dimStrength },
+    side: DoubleSide,
   });
   const rimMaterial = new ShaderMaterial({
     vertexShader: FLAT_VERTEX,
@@ -417,7 +425,7 @@ export const createPicture: CreatePicture = (
     for (const { rim } of [spheres, cubes]) rim.removeFromParent().dispose();
   };
 
-  /** Strips along edges, twice for each node: a pin has a second rim. */
+  /** Strips along edges, twice for each node: a pinned plate has a second rim. */
   const makeRim = (edges: Float32Array, nodes: number) => {
     const ends: number[] = [];
     const others: number[] = [];
@@ -459,7 +467,7 @@ export const createPicture: CreatePicture = (
     return { mesh, geometry, colours, looks };
   };
 
-  /** One plate for all nodes that have it. */
+  /** One plate or mesh for all nodes that have it. */
   const makeTile = ({ positions, normals, edges }: Solid, places: number) => {
     const geometry = new BufferGeometry()
       .setAttribute('position', new BufferAttribute(positions, 3))
@@ -576,24 +584,34 @@ export const createPicture: CreatePicture = (
     target.rimColours.needsUpdate = true;
   };
 
-  const placeTiles = ({ bodies, thickness, view, frame }: Scene) => {
+  /** A mesh has its size in every direction, which its radius says. */
+  const thicknessOf = (solid: Solid, { thickness }: Scene) =>
+    solid.kind === 'tile' ? thickness : 0;
+
+  const placeTiles = (drawn: Scene) => {
+    const { bodies, view, frame } = drawn;
     for (const { mesh, rim } of tiles.values()) mesh.count = rim.mesh.count = 0;
     // All plates have one axis. This is how much of it lies along the view.
     const along = Math.abs(new Vector3(0, 0, 1).applyQuaternion(view.turn).z);
     const across = Math.sqrt(Math.max(0, 1 - along * along));
     for (const { solid, at, radius, dimmed, pinned } of bodies) {
       const tile = solid === null ? undefined : tiles.get(solid);
-      if (tile === undefined) continue;
+      if (solid === null || tile === undefined) continue;
       const { mesh, looks } = tile;
       const index = mesh.count;
       mesh.count += 1;
-      matrix.makeScale(radius, radius, thickness).setPosition(at);
+      const isMesh = solid.kind === 'mesh';
+      const thickness = thicknessOf(solid, drawn);
+      matrix
+        .makeScale(radius, radius, isMesh ? radius : thickness)
+        .setPosition(at);
       mesh.setMatrixAt(index, matrix);
       looks.setXY(index, 0, dimmed ? 1 : 0);
 
-      // Behind the farthest point of the plate.
+      // Behind the farthest point of the plate, or of the sphere round a mesh.
       const { depth } = project(at, view, frame);
-      const behind = depth + radius * across + (thickness / 2) * along;
+      const behind =
+        depth + (isMesh ? radius : radius * across + (thickness / 2) * along);
       const { rim } = tile;
       const addRim = (width: number, colour: Rgb, gap: number) => {
         const place = rim.mesh.count;
@@ -602,9 +620,13 @@ export const createPicture: CreatePicture = (
         rim.colours.setXYZ(place, ...colour);
         rim.looks.setXY(place, width, behind + gap);
       };
-      addRim(RIM_WIDTH, tokens.background, RIM_GAP);
-      // Of the wider one behind it only the outer px is seen.
-      if (pinned) addRim(PINNED_RIM_WIDTH, ringColour(dimmed), 2 * RIM_GAP);
+      // The mark of a pin is in place of the plain rim of a mesh, as of a sphere.
+      // On a plate it lies behind that, and only its outer px is seen.
+      if (!pinned || !isMesh) addRim(RIM_WIDTH, tokens.background, RIM_GAP);
+      if (pinned) {
+        const gap = isMesh ? RIM_GAP : 2 * RIM_GAP;
+        addRim(PINNED_RIM_WIDTH, ringColour(dimmed), gap);
+      }
     }
     for (const { mesh, looks, rim } of tiles.values()) {
       mesh.instanceMatrix.needsUpdate = true;
@@ -708,7 +730,7 @@ export const createPicture: CreatePicture = (
         const reach =
           solid === null
             ? 0
-            : Math.hypot(radius, drawn.thickness / 2) + 2 * RIM_GAP;
+            : Math.hypot(radius, thicknessOf(solid, drawn) / 2) + 2 * RIM_GAP;
         const { depth } = project(at, view, frame);
         return Math.max(far, depth + Math.max(FAR_MARGIN, reach));
       }, camera.near * 2);

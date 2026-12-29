@@ -45,10 +45,11 @@ it('draws its data, 3D included', async () => {
       'rgb(242, 193, 78)',
     ]);
   }
+  expect(node('SPARQL').querySelector('circle.sfg-node-shape')).not.toBeNull();
   expect(viewButton('3D view')).toBeTruthy();
 });
 
-it('shows both stores as tiles in 3D', async () => {
+it('shows both stores as tiles and SPARQL as a crystal in 3D', async () => {
   offerWebGL2();
   await open();
   fireEvent.click(viewButton('3D view'));
@@ -58,8 +59,13 @@ it('shows both stores as tiles in 3D', async () => {
     ),
   );
   const picture = drawn.pictures.at(-1)!;
-  const [use, ...more] = [...picture.solids.at(-1)!];
-  expect(more).toEqual([]);
+  const uses = [...picture.solids.at(-1)!];
+  expect(uses).toHaveLength(2);
+  const use = uses.find(([{ kind }]) => kind === 'tile');
+  const mesh = uses.find(([{ kind }]) => kind === 'mesh')!;
+  expect(mesh[0].colours).toEqual(['#4e8a57']);
+  expect(mesh[0].positions).toHaveLength(8 * 9);
+  expect(mesh[1].nodes).toBe(1);
   expect(use![1].nodes).toBe(2);
   const { bodies } = picture.scenes.at(-1)!;
   expect(bodies.filter(({ solid }) => solid === use![0])).toHaveLength(2);

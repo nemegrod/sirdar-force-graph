@@ -1,8 +1,11 @@
-/** The plate that 3D makes of a picture, judged by its triangles. */
-import { expect, it } from 'vitest';
+// @vitest-environment jsdom
+/** What 3D makes of a picture and of a mesh, judged by its triangles. */
+import { describe, expect, it } from 'vitest';
 import { solidOf } from '../../src/3d/solids.js';
+import type { Solid } from '../../src/3d/solids.js';
 import type { Drawing } from '../../src/core/data/forms.js';
 import { svgShape } from '../../src/core/index.js';
+import type { GraphMesh } from '../../src/core/index.js';
 
 const loop = (...points: [number, number][]) =>
   `${points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join('')}Z`;
@@ -42,11 +45,7 @@ const cross = (a: Vector, b: Vector): Vector => [
 ];
 const dot = (a: Vector, b: Vector) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-function trianglesOf({
-  positions,
-  normals,
-  fills,
-}: ReturnType<typeof solidOf>) {
+function trianglesOf({ positions, normals, fills }: Solid) {
   const at = (values: Float32Array, corner: number) =>
     [...values.subarray(corner * 3, corner * 3 + 3)] as Vector;
   return Array.from({ length: fills.length / 3 }, (_, i) => {
@@ -149,4 +148,68 @@ it("has the node's place at its middle, and the size of the picture", () => {
     ...[...x].map((value, i) => Math.hypot(value, y[i]!)),
   );
   expect(farthest).toBeCloseTo(1, 2);
+});
+
+describe('a mesh', () => {
+  /** A pyramid of three sides without a base, far from its origin. */
+  const mesh: GraphMesh = {
+    corners: [100, 0, 0, 104, 0, 0, 100, 2, 0, 100, 0, 1],
+    triangles: [0, 1, 2, 0, 3, 1, 0, 2, 3],
+    color: 'teal',
+  };
+
+  it('keeps its proportions, is flat and has each edge once', () => {
+    const solid = solidOf(mesh)!;
+    const triangles = trianglesOf(solid);
+    const middle = [102, 1, 0.5];
+    const radius = Math.hypot(2, 1, 0.5);
+    mesh.triangles.forEach((corner, i) => {
+      const at = triangles[Math.floor(i / 3)]!.corners[i % 3]!;
+      at.forEach((value, axis) => {
+        const given = mesh.corners[3 * corner + axis]!;
+        expect(value).toBeCloseTo((given - middle[axis]!) / radius, 5);
+      });
+    });
+    expect(triangles.map(({ normal }) => normal.map(Math.round))).toEqual([
+      [0, 0, 1],
+      [0, 1, 0],
+      [1, 0, 0],
+    ]);
+    expect(solid.colours).toEqual(['teal']);
+    expect(solid.edges).toHaveLength(6 * 6);
+  });
+
+  it('is grey without a colour, and with one that cannot be used', () => {
+    for (const color of [undefined, 'no colour', 'var(--x)', 7]) {
+      const given = { ...mesh, color } as GraphMesh;
+      expect(solidOf(given)!.colours).toEqual(['#8a8883']);
+    }
+  });
+
+  it('is made of very large numbers too', () => {
+    const corners = [-1e308, 0, 0, 1e308, 0, 0, 0, 1e308, 0];
+    const { positions } = solidOf({ corners, triangles: [0, 1, 2] })!;
+    expect(positions.every(Number.isFinite)).toBe(true);
+    expect(Math.hypot(positions[0]!, positions[1]!)).toBeCloseTo(1);
+  });
+
+  const { corners, triangles } = mesh;
+  const claimed: number[] = [];
+  claimed.length = 3 * 2 ** 30;
+  it.each<[string, unknown, unknown]>([
+    ['no triangle', corners, []],
+    ['no corner', [], [0, 1, 2]],
+    ['half a corner', corners.slice(1), triangles],
+    ['half a triangle', corners, [0, 1]],
+    ['an infinite number', [...corners.slice(1), Infinity], triangles],
+    ['a text', [...corners.slice(1), '1'], triangles],
+    ['a corner that is not there', corners, [0, 1, 4]],
+    ['a corner below 0', corners, [0, 1, -1]],
+    ['a broken corner', corners, [0, 1, 1.5]],
+    ['all corners in one place', [3, 4, 5, 3, 4, 5, 3, 4, 5], [0, 1, 2]],
+    ['a claimed length', claimed, triangles],
+    ['a claimed number of triangles', corners, claimed],
+  ])('cannot be used with %s', (_, corners, triangles) => {
+    expect(solidOf({ corners, triangles } as GraphMesh)).toBeNull();
+  });
 });

@@ -13,6 +13,7 @@ import {
   turnBy,
 } from '../../src/3d/viewpoint.js';
 import type { Frame, Projected, Viewpoint } from '../../src/3d/viewpoint.js';
+import { handMesh } from '../helpers/graphs.js';
 
 const frame: Frame = { width: 1000, height: 700, middle: { x: 500, y: 320 } };
 const front = frontView();
@@ -109,6 +110,17 @@ describe('a straight link', () => {
       }
     },
   );
+});
+
+it('ends and starts on the sphere round a mesh', () => {
+  const solid = solidOf(handMesh())!;
+  const mesh = (x: number): LineEnd => ({
+    ...end(x, 0, 0, { radius: 20 }),
+    solid,
+  });
+  const { cone, points } = linkLine(link(mesh(-100), mesh(100)), front, frame);
+  expect(cone!.tip.x).toBeCloseTo(80);
+  expect(points[0]!.x).toBeCloseTo(420, 0);
 });
 
 describe('a link of a tile', () => {

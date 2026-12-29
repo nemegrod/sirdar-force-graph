@@ -49,6 +49,7 @@ import type {
   Room,
   SolidUse,
 } from './picture.js';
+import { solidOf } from './solids.js';
 import type { Solid } from './solids.js';
 import {
   centreView,
@@ -318,6 +319,7 @@ export class Stage3DController implements Stage3D {
     this.input = input;
     const { settings } = input;
     this.host.setAttribute('aria-label', settings.texts.graphName3D);
+    if (previous === null || renewed) reportMeshes(this.graph);
     const relooked = this.takeLook();
     if (previous === null || renewed || relooked) this.giveSolids();
     // Nothing that is drawn is another, as when an application renders again.
@@ -366,8 +368,9 @@ export class Stage3DController implements Stage3D {
   }
 
   /**
-   * Hands over the plates of the full graph, each with the nodes that have it.
-   * A form covers what is under it, as in 2D, whatever its colour says.
+   * Hands over the plates and meshes of the full graph, each with the nodes that
+   * have it. A form of a picture covers what is under it, as in 2D, whatever its
+   * colour says. The colour of a mesh is read as that of a sphere.
    */
   private giveSolids(): void {
     const solids = new Map<Solid, SolidUse>();
@@ -379,7 +382,11 @@ export class Stage3DController implements Stage3D {
         nodes: (use?.nodes ?? 0) + 1,
         colours:
           use?.colours ??
-          solid.colours.map((colour) => this.colours.opaqueOf(colour)),
+          solid.colours.map((colour) =>
+            solid.kind === 'tile'
+              ? this.colours.opaqueOf(colour)
+              : this.colours.rgbOf(colour),
+          ),
       });
     }
     this.picture.setSolids(solids);
@@ -748,7 +755,7 @@ export class Stage3DController implements Stage3D {
         square,
         solid,
         colour: dimmed ? fade(colour) : colour,
-        // A plate shows its picture and no pattern.
+        // A plate shows its picture and a mesh its colour, without a pattern.
         mark: pattern === 'none' || solid !== null ? null : pattern,
         dimmed,
         pinned: input.state.pins3D.has(id),
@@ -1489,6 +1496,21 @@ function sameInput(a: StageInput, b: StageInput): boolean {
     a.settings === b.settings &&
     a.menuOpen === b.menuOpen
   );
+}
+
+/** The graphs whose meshes were told of, so that 3D made again says nothing. */
+const reported = new WeakSet<Graph>();
+
+/** Tells once for each graph how many nodes have a mesh that cannot be used. */
+function reportMeshes(graph: Graph): void {
+  if (reported.has(graph)) return;
+  reported.add(graph);
+  const { length } = [...graph.nodes.values()].filter(
+    ({ form3D }) => typeof form3D !== 'string' && solidOf(form3D) === null,
+  );
+  if (length === 0) return;
+  const nodes = length === 1 ? '1 node has' : `${length} nodes have`;
+  console.warn(`sirdar-force-graph: ${nodes} a shape3D that cannot be used`);
 }
 
 /** Room for every node and every filled head of the full graph. */

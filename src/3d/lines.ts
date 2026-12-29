@@ -50,7 +50,7 @@ export interface LineEnd {
   readonly square: boolean;
   /** What is drawn in place of a sphere or cube, as large as `radius` says. */
   readonly solid: Solid | null;
-  /** Half its thickness, in units of the radius. */
+  /** Half the thickness of a plate, in units of the radius. */
   readonly half: number;
   /** The radius of the sphere that holds the node. */
   readonly body: number;
@@ -85,7 +85,7 @@ function surfaceDistance(
   { radius, square, solid, half }: LineEnd,
   u: Vector3,
 ): number {
-  if (solid !== null) return radius * solidReach(solid, half, u);
+  if (solid?.kind === 'tile') return radius * solidReach(solid, half, u);
   return square
     ? radius / Math.max(Math.abs(u.x), Math.abs(u.y), Math.abs(u.z))
     : radius;
@@ -129,7 +129,7 @@ function arrival(
 
 /**
  * Where a line begins: at the middle of its source, which covers it, but on the
- * surface of a plate, where it would show through a hole. Two nodes that are so
+ * surface of a plate or mesh, where it would show through a hole. Two nodes that are so
  * near that nothing is between their surfaces keep a line from the middle.
  */
 function departure(
@@ -185,20 +185,16 @@ function around({ target, bend, open }: LineInput, view: Viewpoint): Course {
   /** A point of the loop's plane, y down as in 2D. */
   const place = (x: number, y: number) =>
     target.at.clone().addScaledVector(right, x).addScaledVector(up, -y);
-  const { far } = loopOf(() => target.radius, bend.index, bend.count);
   const loop = loopOf(
-    (angle) => {
-      const [x, y] = [Math.sin(angle), -Math.cos(angle)];
-      // The far end of the loop is reckoned from the sphere round a plate, not
-      // from a notch that may lie in that direction.
-      const outmost =
-        x * far.x + y * far.y > (1 - 1e-9) * Math.hypot(far.x, far.y);
-      return target.solid !== null && outmost
-        ? target.radius
-        : surfaceDistance(target, place(x, y).sub(target.at));
-    },
+    (angle) =>
+      surfaceDistance(
+        target,
+        place(Math.sin(angle), -Math.cos(angle)).sub(target.at),
+      ),
     bend.index,
     bend.count,
+    // From the sphere round a plate, not from a notch in that direction.
+    target.solid === null ? undefined : target.radius,
   );
   const [first, second] = loop.controls.map(({ x, y }) => place(x, y));
   const { ray, tip, end } = arrival(target, second!, open);
