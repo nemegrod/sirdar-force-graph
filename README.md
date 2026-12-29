@@ -203,7 +203,7 @@ Without React, `graph.state()` reads the state and `graph.subscribe(listener)` o
 
 In React you may make nodes, links, settings and functions anew at every render. They are compared by content, and what is equal changes nothing. When the data does change, nodes that stay keep their place, pins and state, and the view does not jump.
 
-> **The exception: functions and class instances inside a node or link.** You may put members of your own on a node. But a member that is a _new_ function or a _new_ instance of a class (a `Date`, a `Map`) each time always counts as different. It is told as a change each time. If your component also reads the state, one render then follows another without end.
+> **The exception: functions and class instances inside a node or link.** You may put members of your own on a node. But a member that is a _new_ function or a _new_ instance of a class (a `Date`, a `Map`) each time always counts as different. It is told as a change each time. If your component also reads the state, one render then follows another without end. The same holds for a new array with a gap, such as `[1, , 3]` or one filled by index with places left out.
 >
 > Make such a member once, outside the render or with `useMemo`. Or keep it outside the node and look it up by `id`.
 
@@ -296,7 +296,7 @@ The tile is `tile.thickness` thick and turns with the graph. Both sides show the
 
 **Which colour a form gets.** A form without a fill is black, as in any SVG. So is one whose fill cannot be used: a gradient, or a value that is not a [colour](#colours). `currentColor` is the `color` given in the SVG, and black when it gives none.
 
-**What is dropped.** Strokes, gradients, partial transparency, filters, masks and clip paths, text, images, `use` and what is only defined for it, an SVG inside the SVG, style sheets, animation, scripts and links. A form with lengths in per cent or in units other than `px` is dropped too. A form that is partly transparent is drawn opaque. When something that would be seen is dropped, one warning in the console names the kinds, for example `strokes, gradients`.
+**What is dropped.** Strokes, markers, gradients, partial transparency, filters, masks and clip paths, text, images, `use` and what is only defined for it, an SVG inside the SVG, `foreignObject`, a `transform` inside `style`, style sheets, animation, scripts and links. A form with lengths in per cent or in units other than `px` is dropped too. A form that is partly transparent is drawn opaque. When something that would be seen is dropped, one warning in the console names the kinds, for example `strokes, gradients`. Markers and a `transform` inside `style` are not among them.
 
 `svgShape` never throws. If the text is not an SVG, is longer than 100,000 characters or has no filled form, the shape cannot be used, the console says why, and the node is drawn as if it had no `shape`. On a server it gives no error either, but colours cannot be read there, so make the shape in the browser.
 
@@ -712,7 +712,7 @@ There is no dark theme of its own; set the variables. Class names inside the gra
 
 ## Colours
 
-A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal`, `rgb(62 111 163)`, `oklch(0.6 0.1 250)`. These count as omitted, since a browser could fetch something for them or read a value from elsewhere: a text with `var(`, `url(`, `env(`, `attr(`, `if(` or a backslash. To colour nodes by a CSS variable of yours, read its value first. The `--sfg-` variables themselves may refer to other variables. The same holds for the `color` of a mesh and for the colours in an SVG, where one that does not count gives black.
+A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal`, `rgb(62 111 163)`, `oklch(0.6 0.1 250)`. These count as omitted, since a browser could fetch something for them or read a value from elsewhere: a text with `var(`, `url(`, `env(`, `attr(`, `if(` or a backslash. To colour nodes by a CSS variable of yours, read its value first. The `--sfg-` variables themselves may refer to other variables. The same holds for the `color` of a mesh and for the colours in an SVG: there a `fill` that does not count is black, and a `color` that does not count leaves the inherited one.
 
 ## Your own content
 
