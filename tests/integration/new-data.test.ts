@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphLink, GraphNode } from '../../src/core/index.js';
-import { bakery } from '../helpers/graphs.js';
+import { bakery, handMesh, handShape } from '../helpers/graphs.js';
 import {
   at,
   closeAll,
@@ -266,5 +266,81 @@ describe("members of the application's own", () => {
     await settled();
     // The selection, and once the price that is new.
     expect(onChange).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('shapes and meshes', () => {
+  const shaped = () =>
+    bakery().nodes.map((each) =>
+      each.id === 'oven' || each.id === 'mixer'
+        ? { ...each, shape: handShape('teal'), shape3D: handMesh() }
+        : each,
+    );
+  const warn = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+  it('given anew with equal content change and tell nothing', async () => {
+    const warned = warn();
+    const onChange = vi.fn();
+    const { graph } = await open({ nodes: shaped(), onChange });
+    await settle();
+    const page = document.body.innerHTML;
+    const state = graph.state();
+    const oven = graph.node('oven')!.node;
+    onChange.mockClear();
+    for (let i = 0; i < 3; i += 1) {
+      graph.update({ nodes: shaped() });
+      await settled();
+    }
+    expect(document.body.innerHTML).toBe(page);
+    expect(graph.state()).toBe(state);
+    expect(graph.node('oven')!.node).toBe(oven);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(warned).not.toHaveBeenCalled();
+  });
+
+  it('that cannot be used are warned of once for each delivery', async () => {
+    const warned = warn();
+    const address = 'url(https://example.org/x.svg#a)';
+    const faulty = (...extra: GraphNode[]): GraphNode[] => [
+      ...altered('oven', { shape: handShape(address) }),
+      ...extra,
+    ];
+    const one = '1 node has a shape or shape3D that cannot be used';
+    const { graph } = await open({ nodes: faulty() });
+    expect(warned.mock.calls).toEqual([[`sirdar-force-graph: ${one}`]]);
+    expect(document.body.innerHTML).not.toContain('example.org');
+
+    // The same faults in new objects: nothing more is said.
+    warned.mockClear();
+    graph.update({ nodes: faulty() });
+    await settled();
+    expect(warned).not.toHaveBeenCalled();
+
+    graph.update({ nodes: faulty({ id: 'oven' }) });
+    await settled();
+    expect(warned.mock.calls).toEqual([
+      [`sirdar-force-graph: 1 node was ignored; see state().ignored. ${one}`],
+    ]);
+
+    warned.mockClear();
+    graph.update({
+      nodes: faulty({ id: 'oven' }, {
+        id: 'timer',
+        shape3D: null,
+      } as unknown as GraphNode),
+      links: [...links, { source: 'oven', target: 'gone' }],
+    });
+    await settled();
+    expect(warned.mock.calls).toEqual([
+      [
+        'sirdar-force-graph: 1 node and 1 link were ignored; see state().ignored. ' +
+          '2 nodes have a shape or shape3D that cannot be used',
+      ],
+    ]);
+
+    warned.mockClear();
+    graph.update({ nodes, links });
+    await settled();
+    expect(warned).not.toHaveBeenCalled();
   });
 });

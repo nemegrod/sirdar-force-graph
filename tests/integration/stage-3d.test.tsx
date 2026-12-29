@@ -2127,3 +2127,28 @@ describe('the search card in 3D', () => {
     expect(host().classList.contains('is-shown')).toBe(true);
   });
 });
+
+describe('new data with another size or form in 3D', () => {
+  it('moves nothing for a form, and makes room for a size', async () => {
+    const data = bakery();
+    const stage = await enter(data);
+    const places = () =>
+      [...stage.input().view.shownNodes].map((id) => {
+        const { x, y, z } = stage.controller().engine.node(id);
+        return [id, x, y, z];
+      });
+    const altered = (change: Partial<GraphNode>) =>
+      data.nodes.map((node) =>
+        node.id === 'mixer' ? { ...node, ...change } : node,
+      );
+    const before = places();
+
+    await stage.page.set({ nodes: altered({ shape3D: 'cube' }) });
+    await frame();
+    expect(places()).toEqual(before);
+
+    await stage.page.set({ nodes: altered({ size: 90 }) });
+    await frame();
+    await waitFor(() => expect(places()).not.toEqual(before));
+  });
+});

@@ -55,6 +55,12 @@ describe('the settings', () => {
     [{ layout: { centrePull: NaN } }],
     [{ layout: { repulsionReach: 0 } }],
     [{ spacing: { aroundNode: -1, minLinkLength: '40' } }],
+    [{ tile: { thickness: 0 } }],
+    [{ tile: { thickness: -4 } }],
+    [{ tile: { thickness: NaN } }],
+    [{ tile: { thickness: Infinity } }],
+    [{ tile: { thickness: '8' } }],
+    [{ tile: null }],
     [{ zoom: { min: 2, max: 1 } }],
     [{ zoom: { min: 5 } }],
     [{ zoom: { maxFit: 0 } }],
@@ -67,6 +73,11 @@ describe('the settings', () => {
     [{ sliders: { linkDistance: { min: 10, max: 100, step: 0 } } }],
   ])('count %o as omitted', (given) => {
     expect(resolve(given)).toEqual(resolveSettings({}));
+  });
+
+  it('take a thickness of a tile that is above 0', () => {
+    const { tile } = resolveSettings({ tile: { thickness: 0.5 } });
+    expect(tile).toEqual({ thickness: 0.5 });
   });
 
   it('take a starting value into its slider, and not to a step', () => {

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { buildGraph } from '../../src/core/data/build-graph.js';
+import { compareGraphs } from '../../src/core/data/compare-graphs.js';
 import type { GraphLink, GraphNode } from '../../src/core/index.js';
-import { linksOf } from '../helpers/graphs.js';
+import type { SvgShape } from '../../src/core/types.js';
+import { handMesh, handShape, linksOf } from '../helpers/graphs.js';
 
 const node = (changes: object = {}) =>
   buildGraph([{ id: 'n', ...changes }], []).graph.nodes.get('n')!;
@@ -160,6 +162,167 @@ describe('an SVG shape from outside', () => {
   ])('counts as omitted with %s in the outer contour', (_, outer) => {
     expect(intake(OUTER, { d: outer }).unusable).toEqual([]);
     expect(intake(outer).unusable).toEqual(['n']);
+  });
+});
+
+describe('the forms of a node', () => {
+  const read = (changes: object) => {
+    const { graph, unusable } = buildGraph([{ id: 'n', ...changes }], []);
+    const { square, picture, form3D, radius } = graph.nodes.get('n')!;
+    return { square, picture, form3D, radius, unusable: unusable.length };
+  };
+  const shape = handShape('teal');
+  const { drawing } = shape;
+  const mesh = handMesh();
+  const circle = {
+    square: false,
+    picture: null,
+    form3D: 'sphere',
+    radius: 8,
+    unusable: 0,
+  };
+  const square = {
+    ...circle,
+    square: true,
+    form3D: 'cube',
+    radius: (8 * Math.sqrt(Math.PI)) / 2,
+  };
+  const picture = { ...circle, picture: drawing, form3D: drawing };
+
+  it.each([
+    ['neither', {}, circle],
+    ['a circle', { shape: 'circle' }, circle],
+    ['a square', { shape: 'square' }, square],
+    ['an SVG shape', { shape }, picture],
+    ['a cube alone', { shape3D: 'cube' }, { ...circle, form3D: 'cube' }],
+    [
+      'a sphere over a square',
+      { shape: 'square', shape3D: 'sphere' },
+      { ...square, form3D: 'sphere' },
+    ],
+    [
+      'a cube over a picture',
+      { shape, shape3D: 'cube' },
+      { ...picture, form3D: 'cube' },
+    ],
+    [
+      'a mesh over a picture',
+      { shape, shape3D: mesh },
+      { ...picture, form3D: mesh },
+    ],
+  ])('are those of the tables for %s', (_, changes, expected) => {
+    expect(read(changes)).toEqual(expected);
+  });
+
+  it.each([
+    ['null', null],
+    ['an unknown word', 'star'],
+    ['a shape without a drawing', { drawing: null }],
+    ['an object that is no shape', {}],
+  ])('count %s as omitted for shape, and as unusable', (_, given) => {
+    expect(read({ shape: given })).toEqual({ ...circle, unusable: 1 });
+  });
+
+  it.each([
+    ['null', null],
+    ['an unknown word', 'cylinder'],
+    ['an SVG shape', shape],
+    ['half a mesh', { corners: [0, 0, 0] }],
+  ])('count %s as omitted for shape3D, and as unusable', (_, shape3D) => {
+    expect(read({ shape3D })).toEqual({ ...circle, unusable: 1 });
+    expect(read({ shape: 'square', shape3D })).toEqual({
+      ...square,
+      unusable: 1,
+    });
+    expect(read({ shape, shape3D })).toEqual({ ...picture, unusable: 1 });
+  });
+
+  it('do not take an SVG shape as shape3D by their types', () => {
+    const svg: SvgShape = shape;
+    const taken: GraphNode = { id: 'n', shape: svg, shape3D: handMesh() };
+    // @ts-expect-error An SVG shape is no form in 3D.
+    const refused: GraphNode = { id: 'n', shape3D: svg };
+    expect([taken.shape, refused.shape3D]).toEqual([svg, svg]);
+  });
+
+  it.each([
+    'url(https://example.org/x.svg#a)',
+    'URL("//example.org/x")',
+    'var(--fill)',
+    'u\\72l(https://example.org/x)',
+    'no colour',
+  ])('refuse a shape with the fill colour %s', (fill) => {
+    expect(read({ shape: handShape(fill) })).toEqual({
+      ...circle,
+      unusable: 1,
+    });
+  });
+});
+
+describe('equal shapes and meshes', () => {
+  const nodes = () => [
+    { id: 'a', shape: handShape(), shape3D: handMesh() },
+    { id: 'b', shape: handShape(), shape3D: handMesh() },
+    // The same triangle with one corner elsewhere, and another colour.
+    { id: 'c', shape: handShape('red'), shape3D: handMesh(2) },
+  ];
+  const formsOf = ({ graph }: ReturnType<typeof buildGraph>) =>
+    [...graph.nodes.values()].map(({ picture, form3D }) => ({
+      picture,
+      form3D,
+    }));
+
+  it('become one object in a delivery, and unequal ones stay apart', () => {
+    const [a, b, c] = formsOf(buildGraph(nodes(), []));
+    expect(b!.picture).toBe(a!.picture);
+    expect(b!.form3D).toBe(a!.form3D);
+    expect(c!.picture).not.toBe(a!.picture);
+    expect(c!.form3D).not.toBe(a!.form3D);
+  });
+
+  it('are those of the delivery before, so that nothing differs', () => {
+    const first = buildGraph(nodes(), []);
+    const second = buildGraph(nodes(), [], first.graph);
+    formsOf(second).forEach(({ picture, form3D }, index) => {
+      expect(picture).toBe(formsOf(first)[index]!.picture);
+      expect(form3D).toBe(formsOf(first)[index]!.form3D);
+    });
+    expect(compareGraphs(first.graph, second.graph)).toBeNull();
+  });
+});
+
+describe('a difference in size or form', () => {
+  const differ = (before: object, after: object) => {
+    const first = buildGraph([{ id: 'n', ...before }], []).graph;
+    const second = buildGraph([{ id: 'n', ...after }], [], first).graph;
+    const diff = compareGraphs(first, second)!;
+    expect([...diff.look.nodes]).toEqual(['n']);
+    return { size: diff.size, size3D: diff.size3D };
+  };
+  const both = { size: true, size3D: true };
+  const only2D = { size: true, size3D: false };
+  const only3D = { size: false, size3D: true };
+
+  it.each([
+    ['another size', {}, { size: 9 }, both],
+    ['circle to square', {}, { shape: 'square' }, both],
+    ['square to circle', { shape: 'square' }, { shape: 'circle' }, both],
+    ['only shape3D', {}, { shape3D: 'cube' }, only3D],
+    ['another mesh', { shape3D: handMesh() }, { shape3D: handMesh(2) }, only3D],
+    [
+      'a shape under a shape3D',
+      { shape3D: 'sphere' },
+      { shape: handShape(), shape3D: 'sphere' },
+      only2D,
+    ],
+    [
+      'another picture',
+      { shape: handShape() },
+      { shape: handShape('red') },
+      both,
+    ],
+  ])('is told apart for %s', (_, before, after, expected) => {
+    expect(differ(before, after)).toEqual(expected);
   });
 });
 
