@@ -26,7 +26,11 @@ import type { Direction, KeyCommand } from '../core/stage/keyboard.js';
 import { animates } from '../core/stage/layout-engine.js';
 import type { HoverContent } from '../core/stage/marks.js';
 import type { Stage3D, Stage3DCallbacks } from '../core/stage/stage-3d.js';
-import { leavesFocusOnBody, showsSame } from '../core/stage/stage-input.js';
+import {
+  groupOf,
+  leavesFocusOnBody,
+  showsSame,
+} from '../core/stage/stage-input.js';
 import type { StageInput } from '../core/stage/stage-input.js';
 import { DEFAULT_TEXTS } from '../core/texts.js';
 import type { GraphTexts } from '../core/texts.js';
@@ -267,7 +271,9 @@ export class Stage3DController implements Stage3D {
   };
 
   pin(node: NodeId): void {
-    if (!this.shown || this.stopped || this.engine.dragged === node) return;
+    if (!this.shown || this.stopped || this.engine.dragged.includes(node)) {
+      return;
+    }
     const { x, y, z } = this.engine.node(node);
     this.callbacks.dispatch({ type: 'pinNode3D', node, at: { x, y, z } });
   }
@@ -546,9 +552,9 @@ export class Stage3DController implements Stage3D {
     this.aim();
   }
 
-  /** Never while a node is moved: viewpoint and node would chase each other. */
+  /** Never while nodes are moved: viewpoint and node would chase each other. */
   private aimsAgain(): boolean {
-    return this.following && this.engine.dragged === null;
+    return this.following && this.engine.dragged.length === 0;
   }
 
   private ticked(): void {
@@ -824,7 +830,7 @@ export class Stage3DController implements Stage3D {
         const outline = this.engine.node(id).body * scale;
         return { id, label: this.labelOf(id), x, y, depth, outline };
       }),
-      selection: state.selection,
+      selected: new Set(state.selected),
       highlight: state.highlight,
       hovered: this.over,
       focusRoot: state.focus?.root ?? null,
@@ -950,7 +956,7 @@ export class Stage3DController implements Stage3D {
       this.host.classList.remove(OVER_NODE);
     });
     on<MouseEvent>(this.host, 'click', (event) => this.click(event));
-    on(this.host, 'dblclick', () => this.doubleClick());
+    on<MouseEvent>(this.host, 'dblclick', (event) => this.doubleClick(event));
     on<KeyboardEvent>(this.host, 'keydown', (event) => this.key(event));
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       on<PointerEvent>(this.host, type, (event) => this.released(event));
@@ -1109,7 +1115,12 @@ export class Stage3DController implements Stage3D {
     this.following = false;
     this.host.classList.remove(OVER_NODE);
     if (gesture.kind === 'move') {
-      this.engine.beginDrag(gesture.node, animates());
+      const { node } = gesture;
+      const group =
+        this.input === null
+          ? [node]
+          : groupOf(this.input.state, this.input.view, node);
+      this.engine.beginDrag(group, animates());
       this.host.classList.add(DRAGGING);
     } else {
       this.host.classList.add(gesture.kind === 'pan' ? PANNING : TURNING);
@@ -1121,10 +1132,11 @@ export class Stage3DController implements Stage3D {
   }
 
   /**
-   * Puts the moved node where the point of it that was taken is under the
-   * pointer, in the plane that faces the viewer now, so its depth is kept.
+   * Puts the held node where the point of it that was taken is under the
+   * pointer, in the plane that faces the viewer now, so its depth is kept. Those
+   * that move with it get the same offset in space, also one that is not drawn.
    * Asked for every picture, so wheel, keys and resize need nothing of their
-   * own. A node beyond the near limit is left where it is.
+   * own. While the held node is beyond the near limit, all stay where they are.
    */
   private followPointer(): void {
     const { press, size } = this;
@@ -1160,7 +1172,7 @@ export class Stage3DController implements Stage3D {
     this.endPress();
   }
 
-  /** Ends a gesture, and drops a moved node; nothing goes on after it. */
+  /** Ends a gesture, and drops what was moved; nothing goes on after it. */
   private endPress(): void {
     const { press } = this;
     // A drawing that is lost or gone pins nothing.
@@ -1171,15 +1183,19 @@ export class Stage3DController implements Stage3D {
     this.press = null;
     this.host.classList.remove(TURNING, PANNING, DRAGGING);
     if (!moving) return;
-    const at = gesture.kind === 'move' ? this.engine.endDrag() : null;
-    if (gesture.kind === 'move' && at !== null) {
-      this.callbacks.dispatch({ type: 'pinNode3D', node: gesture.node, at });
-    }
+    if (gesture.kind === 'move') this.pinDropped();
     this.requestFrame();
   }
 
+  /** Pins what was dragged where it is, in one task, so as one change. */
+  private pinDropped(): void {
+    for (const [node, at] of this.engine.endDrag() ?? []) {
+      this.callbacks.dispatch({ type: 'pinNode3D', node, at });
+    }
+  }
+
   /**
-   * Puts the node back, pinned or not as before. The press stays until its
+   * Puts what was moved back, pinned or not as before. The press stays until its
    * release, so that nothing else comes of it.
    */
   private cancelMove(): void {
@@ -1194,13 +1210,18 @@ export class Stage3DController implements Stage3D {
     this.requestFrame();
   }
 
+  /** A move that loses one of its nodes is cancelled whole. */
   private cancelHiddenMove({ view }: StageInput): void {
-    if (this.carry !== null && !view.shownNodes.has(this.carry.node)) {
-      this.cancelCarry();
-    }
+    const isGone = (node: NodeId) => !view.shownNodes.has(node);
+    if (this.carry !== null && isGone(this.carry.node)) this.cancelCarry();
     const gesture = this.press?.gesture;
-    if (gesture?.kind !== 'move' || view.shownNodes.has(gesture.node)) return;
-    this.cancelMove();
+    if (gesture?.kind !== 'move') return;
+    if ([gesture.node, ...this.engine.dragged].some(isGone)) this.cancelMove();
+  }
+
+  /** Shift makes a click add a node to the selection or take it out. */
+  private toggles({ shiftKey }: MouseEvent): boolean {
+    return shiftKey && (this.input?.settings.selection.max ?? 1) > 1;
   }
 
   private click(event: MouseEvent): void {
@@ -1212,6 +1233,10 @@ export class Stage3DController implements Stage3D {
     const node = ignored ? null : this.nodeAt(event);
     this.clicks = [this.clicks[1] ?? null, node];
     if (ignored) return;
+    if (this.toggles(event)) {
+      if (node !== null) this.callbacks.dispatch({ type: 'toggleNode', node });
+      return;
+    }
     this.callbacks.dispatch(
       node === null ? { type: 'clearSelection' } : { type: 'selectNode', node },
     );
@@ -1219,9 +1244,11 @@ export class Stage3DController implements Stage3D {
 
   /**
    * Expands the node that both clicks were on. The host is the target of every
-   * click, so the browser does not tell whether they were on the same node.
+   * click, so the browser does not tell whether they were on the same node. With
+   * Shift they have toggled it twice, and that is all.
    */
-  private doubleClick(): void {
+  private doubleClick(event: MouseEvent): void {
+    if (this.toggles(event)) return;
     const [first, second] = this.clicks;
     if (first === null || first === undefined || first !== second) return;
     if (this.input?.actions.includes('expand') !== true) return;
@@ -1356,7 +1383,7 @@ export class Stage3DController implements Stage3D {
     }
     this.carry = { node, moved: false };
     this.following = false;
-    this.engine.beginDrag(node, animates());
+    this.engine.beginDrag([node], animates());
     // No tooltip until the pointer moves again.
     if (this.pointer !== null) this.pointer = { ...this.pointer, quiet: true };
     this.showHover(null);
@@ -1412,11 +1439,8 @@ export class Stage3DController implements Stage3D {
       return;
     }
     this.carry = null;
-    const at = this.engine.endDrag();
     this.callbacks.announce(this.texts().dropped(this.labelOf(carry.node)));
-    if (at !== null) {
-      this.callbacks.dispatch({ type: 'pinNode3D', node: carry.node, at });
-    }
+    this.pinDropped();
     this.requestFrame();
   }
 

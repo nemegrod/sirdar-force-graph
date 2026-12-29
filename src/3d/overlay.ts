@@ -41,7 +41,7 @@ export interface OverlayName {
 export interface OverlayScene {
   /** The drawn nodes only: what is beyond the near limit has no mark. */
   readonly nodes: readonly OverlayNode[];
-  readonly selection: NodeId | null;
+  readonly selected: ReadonlySet<NodeId>;
   readonly highlight: NodeId | null;
   readonly hovered: NodeId | null;
   readonly focusRoot: NodeId | null;
@@ -86,7 +86,7 @@ export function createOverlay(host: Element): Overlay {
   const drawRings = (data: readonly Ring[]) => {
     const joined = rings
       .selectChildren<SVGCircleElement, Ring>('circle')
-      .data(data, ({ kind }) => kind);
+      .data(data, ({ kind, node }) => `${kind} ${node.id}`);
     joined.exit().remove();
     joined
       .enter()
@@ -149,18 +149,18 @@ export function createOverlay(host: Element): Overlay {
 
   return {
     draw(scene) {
-      const { nodes, selection, highlight, hovered, focusRoot } = scene;
+      const { nodes, selected, highlight, hovered, focusRoot } = scene;
       const ring = (
         kind: Ring['kind'],
-        id: NodeId | null,
         gap: number,
-      ): Ring[] => {
-        const node = nodes.find((drawn) => drawn.id === id);
-        return node === undefined ? [] : [{ kind, node, gap }];
-      };
+        isRinged: (id: NodeId) => boolean,
+      ): Ring[] =>
+        nodes
+          .filter(({ id }) => isRinged(id))
+          .map((node) => ({ kind, node, gap }));
       drawRings([
-        ...ring('is-selected', selection, SELECTED_RING),
-        ...ring('is-highlighted', highlight, HIGHLIGHT_RING),
+        ...ring('is-selected', SELECTED_RING, (id) => selected.has(id)),
+        ...ring('is-highlighted', HIGHLIGHT_RING, (id) => id === highlight),
       ]);
 
       drawNames(scene);
@@ -168,7 +168,7 @@ export function createOverlay(host: Element): Overlay {
       // The farther first, so that a nearer label lies over it.
       const farFirst = [...nodes].sort((a, b) => b.depth - a.depth);
       const isMarked = ({ id }: OverlayNode) =>
-        id === selection || id === highlight || id === hovered;
+        selected.has(id) || id === highlight || id === hovered;
       drawLabels(
         labels,
         farFirst.filter(
