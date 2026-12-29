@@ -2,6 +2,7 @@ export { createForceGraph } from './create-force-graph.js';
 export { svgShape } from './data/svg-shape.js';
 export type { GraphTexts, NodeAction } from './texts.js';
 export type {
+  ExpansionAnswer,
   ForceGraphHandle,
   ForceGraphInstance,
   Graph3DModule,

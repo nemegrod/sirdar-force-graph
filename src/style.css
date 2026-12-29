@@ -685,6 +685,49 @@
   overflow-wrap: anywhere;
 }
 
+/* The question of the node limit, in the middle of the whole element and over
+   all cards. */
+.sfg-question {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  gap: 12px;
+  width: min(360px, calc(100% - 48px));
+  height: fit-content;
+  max-height: calc(100% - 24px);
+  margin: auto;
+  padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  box-shadow: var(--sfgi-shadow);
+  font-size: 0.875rem;
+}
+
+.sfg-question-answers {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sfg-question .sfg-question-note {
+  color: var(--sfgi-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.sfg-question .sfg-button[aria-disabled='true'] {
+  background: var(--sfgi-surface);
+  color: var(--sfgi-muted);
+  cursor: default;
+}
+
+/* With the count of the node limit there may be three in a narrow row. */
+.sfg-status-counts.is-cut {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 /* Bottom right: one row of icon buttons. */
 .sfg-view-card {
   position: absolute;

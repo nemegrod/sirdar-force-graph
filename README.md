@@ -135,7 +135,7 @@ Only `nodes` and `links` are required. Everything else here has a default, and m
 
 - **Your filter.** `isVisible` says which nodes may be shown. When someone searches for a node that it keeps away, the search card offers "Show it" and calls `onReveal`, where you loosen the filter. Without `onReveal` it does not offer that.
 - **Room for your own panels.** `insets` keeps the graph and its cards clear of them, here 88 px at the bottom.
-- **Leaving parts out.** `controls`, `search`, `menu`, `nodeMenu` and `statusRow` each take `false`.
+- **Leaving parts out.** `controls`, `search`, `menu`, `nodeMenu`, `statusRow` and `limitQuestion` each take `false`.
 
 ### Without React
 
@@ -392,7 +392,11 @@ graph.state().limit; // { nodes: 20, over: 30 }
 
 **What is left out** is counted in `state().limit.over`, and each such node has the reason "Over the limit" in `node(id).reasons`. Search finds it, and "Show it" shows it: when there is no room, the last node in the order gives way.
 
-**An expansion that would pass the limit asks first.** Nothing changes until `answerExpansion` is called. `state().expansion` holds the `node`, how many nodes it `adds`, how many of them have room (`fits`) and how many it `hides` for that:
+**In React** the row at the top tells how many of how many nodes are shown, and the settings have a slider "Node limit", with the range `sliders.limit`. Its steps count from the lower end of the range, so choose a `limit.nodes` that is one of them.
+
+**An expansion that would pass the limit asks first.** `ForceGraph` puts the question in the middle of the graph. Nothing changes until it is answered.
+
+To ask in your own way, set `limitQuestion` to `false`. That is also how it is without React. `state().expansion` holds the `node`, how many nodes it `adds`, how many of them have room (`fits`) and how many it `hides` for that. You answer with `answerExpansion`:
 
 ```ts
 import type { ForceGraphHandle } from 'sirdar-force-graph';
@@ -410,10 +414,10 @@ export function ask(graph: ForceGraphHandle) {
 | Answer       | Does                                                                                                                                                                                                        |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `'makeRoom'` | Hides nodes with a single link, as many as are needed and the last first, and brings in the neighbours that have room. "Bring all back" brings back what the limit allows. When `fits` is 0 it does nothing |
-| `'focus'`    | Focuses on the node instead, within the limit                                                                                                                                                               |
+| `'focus'`    | Focuses on the node instead, within the limit. The built-in question offers it when `menu` has `focus`                                                                                                      |
 | `'cancel'`   | Nothing                                                                                                                                                                                                     |
 
-The question goes by itself at a press or a wheel turn on the graph, at new data and at any other action on the view.
+The question goes by itself at a press or a wheel turn on the graph, at new data, a changed filter or limit and at any other action on the view.
 
 `setLimit(nodes)` changes the limit. Only the setting switches it on and off, and "Reset layout" leaves it.
 
@@ -468,28 +472,28 @@ Several links between two nodes, and links from a node to itself, are drawn apar
 
 Every setting is optional by itself, except that a slider range is given whole. A value that makes no sense counts as omitted.
 
-| Setting                                                      | Default                              | Meaning                                                                                       |
-| ------------------------------------------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `layout.kind`                                                | `'force'`                            | The layout at the start; also `'layered'`, `'radial'`, `'grouped'`                            |
-| `layout.repulsion`                                           | `300`                                | How strongly nodes push each other away at the start                                          |
-| `layout.linkDistance`                                        | `80`                                 | The distance in px between linked nodes at the start                                          |
-| `layout.centrePull`                                          | `0.05`                               | How strongly nodes are drawn to the middle                                                    |
-| `layout.repulsionReach`                                      | `600`                                | The distance in px beyond which nodes do not push each other                                  |
-| `sliders.repulsion`                                          | `{ min: 50, max: 800, step: 50 }`    | The range of the slider "Repulsion"                                                           |
-| `sliders.linkDistance`                                       | `{ min: 30, max: 200, step: 10 }`    | The range of the slider "Link distance"                                                       |
-| `limit.nodes`                                                | None                                 | The most nodes that are shown, a whole number from 1; see [Many nodes](#many-nodes)           |
-| `sliders.limit`                                              | `{ min: 100, max: 3000, step: 100 }` | The range of the limit, in whole numbers from 1. It reaches out to a `limit.nodes` outside it |
-| `spacing.aroundNode`                                         | `6`                                  | The room in px that a node keeps free around itself                                           |
-| `spacing.minLinkLength`                                      | `40`                                 | The least length of line in px between two linked nodes                                       |
-| `tile.thickness`                                             | `4`                                  | The thickness in px, at 100 % zoom, of the tile that a picture is in 3D                       |
-| `zoom.min`, `zoom.max`                                       | `0.2`, `4`                           | The range of the zoom; 1 is 100 %                                                             |
-| `zoom.maxFit`                                                | `1.5`                                | The most that fitting enlarges                                                                |
-| `labels.maxLength`                                           | `24`                                 | The characters after which a text on the graph is cut                                         |
-| `labels.hideLinkNamesBelow`                                  | `0.6`                                | The zoom below which text is hidden in 2D                                                     |
-| `labels.nodes`                                               | `true`                               | Whether node labels show at the start                                                         |
-| `labels.links`                                               | `false`                              | Whether link names show at the start                                                          |
-| `insets.top`, `insets.right`, `insets.bottom`, `insets.left` | `0`                                  | Room in px for your own panels over the graph; the cards and "Fit" stay clear of it           |
-| `texts`                                                      | English                              | See [Texts](#texts)                                                                           |
+| Setting                                                      | Default                              | Meaning                                                                                                     |
+| ------------------------------------------------------------ | ------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `layout.kind`                                                | `'force'`                            | The layout at the start; also `'layered'`, `'radial'`, `'grouped'`                                          |
+| `layout.repulsion`                                           | `300`                                | How strongly nodes push each other away at the start                                                        |
+| `layout.linkDistance`                                        | `80`                                 | The distance in px between linked nodes at the start                                                        |
+| `layout.centrePull`                                          | `0.05`                               | How strongly nodes are drawn to the middle                                                                  |
+| `layout.repulsionReach`                                      | `600`                                | The distance in px beyond which nodes do not push each other                                                |
+| `sliders.repulsion`                                          | `{ min: 50, max: 800, step: 50 }`    | The range of the slider "Repulsion"                                                                         |
+| `sliders.linkDistance`                                       | `{ min: 30, max: 200, step: 10 }`    | The range of the slider "Link distance"                                                                     |
+| `limit.nodes`                                                | None                                 | The most nodes that are shown, a whole number from 1; see [Many nodes](#many-nodes)                         |
+| `sliders.limit`                                              | `{ min: 100, max: 3000, step: 100 }` | The range of the slider "Node limit", in whole numbers from 1. It reaches out to a `limit.nodes` outside it |
+| `spacing.aroundNode`                                         | `6`                                  | The room in px that a node keeps free around itself                                                         |
+| `spacing.minLinkLength`                                      | `40`                                 | The least length of line in px between two linked nodes                                                     |
+| `tile.thickness`                                             | `4`                                  | The thickness in px, at 100 % zoom, of the tile that a picture is in 3D                                     |
+| `zoom.min`, `zoom.max`                                       | `0.2`, `4`                           | The range of the zoom; 1 is 100 %                                                                           |
+| `zoom.maxFit`                                                | `1.5`                                | The most that fitting enlarges                                                                              |
+| `labels.maxLength`                                           | `24`                                 | The characters after which a text on the graph is cut                                                       |
+| `labels.hideLinkNamesBelow`                                  | `0.6`                                | The zoom below which text is hidden in 2D                                                                   |
+| `labels.nodes`                                               | `true`                               | Whether node labels show at the start                                                                       |
+| `labels.links`                                               | `false`                              | Whether link names show at the start                                                                        |
+| `insets.top`, `insets.right`, `insets.bottom`, `insets.left` | `0`                                  | Room in px for your own panels over the graph; the cards and "Fit" stay clear of it                         |
+| `texts`                                                      | English                              | See [Texts](#texts)                                                                                         |
 
 ### Options and props
 
@@ -529,7 +533,8 @@ Only for `ForceGraph`, which hands a failure to your error boundary instead:
 | `controls`        | `['zoom', 'fit', 'pin', '3d', 'settings', 'layout']` | The buttons at the bottom right; `false` for none                                                                                         |
 | `search`          | `{ onChoose: 'highlight' }`                          | What choosing a result does: `'highlight'` marks and centres the node, `'focus'` shows it with its neighbours; `false` for no search card |
 | `nodeMenu`        | `true`                                               | `false`: no menu on a node; the keys stay                                                                                                 |
-| `statusRow`       | `true`                                               | The row at the top about focus, hidden and removed nodes                                                                                  |
+| `statusRow`       | `true`                                               | The row at the top about focus, the node limit, hidden and removed nodes                                                                  |
+| `limitQuestion`   | `true`                                               | The question before an expansion passes the [node limit](#many-nodes); `false`: you answer `state().expansion` yourself                   |
 | `message`         | Built in                                             | In the middle, in place of "There are no nodes."; `null` or `false` for none                                                              |
 | `placeholder`     | None                                                 | In the middle until the graph is drawn                                                                                                    |
 | `notLoadedAction` | None                                                 | `{ label, onPress }`: a button in the notice that 3D could not be loaded                                                                  |
