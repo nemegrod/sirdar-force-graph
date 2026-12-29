@@ -66,6 +66,8 @@ export interface GraphTexts {
   readonly allShownNotice: string;
   readonly neighboursAwayNotice: OfCount;
   readonly nothingToCollapseNotice: string;
+  /** Gets `selection.max`. */
+  readonly selectionFullNotice: OfCount;
   readonly noNodes: string;
   readonly nothingShown: string;
 
@@ -263,6 +265,10 @@ export const DEFAULT_TEXTS: GraphTexts = {
       ? '1 neighbour is not shown: filtered out or removed'
       : `${count} neighbours are not shown: filtered out or removed`,
   nothingToCollapseNotice: 'No neighbour to collapse',
+  selectionFullNotice: (max) =>
+    max === 1
+      ? 'At most 1 node can be selected'
+      : `At most ${max} nodes can be selected`,
   noNodes: 'There are no nodes.',
   nothingShown: 'Nothing to show for the current selection.',
 

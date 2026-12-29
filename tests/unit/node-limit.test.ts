@@ -222,6 +222,13 @@ describe('an expansion', () => {
     expect(made.over.has('n42')).toBe(true);
   });
 
+  it('spares every one of several selected nodes', () => {
+    const asked = act(start(20), on('expandNode', 'n13'));
+    const state = { ...asked, selected: ['n12', 'n3'], selection: 'n3' };
+    const { hides } = planExpansion(graph, state, NO_FILTER, 'n13')!;
+    expect(hides).toEqual([...span(1, 2), ...span(4, 11)]);
+  });
+
   it('waits on when nobody can make way', () => {
     const asked = act(
       start(2),

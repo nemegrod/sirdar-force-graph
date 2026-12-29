@@ -41,15 +41,14 @@ export function viewReducer(
   const leavesQuestion =
     action.type === 'dismissNotice' ||
     action.type === 'expandNode' ||
-    action.type === 'answerExpansion';
+    action.type === 'answerExpansion' ||
+    action.type === 'updated';
   const start =
     state.asking === null || leavesQuestion
       ? state
       : { ...state, asking: null };
-  return keepSame(
-    state,
-    new Reduction(graph, filter, settings).apply(start, action),
-  );
+  const rules = new Reduction(graph, filter, settings);
+  return keepSame(state, rules.judge(rules.apply(start, action), action));
 }
 
 /** The rules, with what they are judged by. */
@@ -69,13 +68,20 @@ class Reduction {
     switch (action.type) {
       case 'selectNode':
         return {
-          ...state,
-          selection: action.node,
+          ...choose(state, [action.node]),
           awaiting:
             state.awaiting?.node === action.node ? state.awaiting : null,
         };
+      case 'toggleNode':
+        return this.toggle(state, action.node);
+      case 'selectNodes': {
+        const nodes = [...new Set(action.nodes)].filter((id) =>
+          this.shows(state, id),
+        );
+        return this.selectAll(state, nodes, nodes.length);
+      }
       case 'clearSelection':
-        return { ...state, selection: null };
+        return choose(state, []);
       case 'highlightNode':
         return { ...state, highlight: action.node };
       case 'centreNode':
@@ -175,7 +181,7 @@ class Reduction {
         if (state.focus !== null) {
           return this.endFocus({ ...state, awaiting: null }, null);
         }
-        return { ...state, selection: null };
+        return choose(state, []);
 
       case 'dismissNotice':
         return state.notice?.seq === action.seq
@@ -190,7 +196,62 @@ class Reduction {
         return action.changed.limit === undefined
           ? startAnew(state, action.changed)
           : this.decide(startAnew(state, action.changed));
+      case 'updated':
+        return state;
     }
+  }
+
+  /**
+   * Of several selected nodes, or while there can be several, those that are no
+   * longer shown leave, whatever the reason. A single one that was chosen while
+   * it was not shown stays until it has been shown.
+   */
+  judge(state: ViewState, action: ViewAction): ViewState {
+    const { selected, unseen } = state;
+    if (this.settings.selection.max === 1 && selected.length < 2) return state;
+    // Steps of one update, which may hide a node between them: judged once, by
+    // the action that ends it.
+    if (
+      action.type === 'settingsChanged' ||
+      action.type === 'dataChanged' ||
+      action.type === 'filterChanged'
+    ) {
+      return state;
+    }
+    const shown = selected.filter((id) => this.shows(state, id));
+    if (shown.length === selected.length) return { ...state, unseen: null };
+    const [only = null] = selected;
+    return selected.length === 1 &&
+      (action.type === 'selectNode' || only === unseen)
+      ? { ...state, unseen: only }
+      : { ...choose(state, shown), unseen: null };
+  }
+
+  private toggle(state: ViewState, node: NodeId): ViewState {
+    const { selected } = state;
+    if (!this.shows(state, node)) return state;
+    if (selected.includes(node)) {
+      const others = selected.filter((id) => id !== node);
+      return { ...choose(state, others), awaiting: null };
+    }
+    // One that is not shown gives its place to the new one.
+    const shown = selected.filter((id) => this.shows(state, id));
+    return this.selectAll(state, [...selected, node], shown.length + 1);
+  }
+
+  /** Refused when `count`, the shown ones among the nodes, is too many. */
+  private selectAll(
+    state: ViewState,
+    nodes: readonly NodeId[],
+    count: number,
+  ): ViewState {
+    const { max } = this.settings.selection;
+    return count > max
+      ? {
+          ...state,
+          notice: { seq: nextNotice(state), kind: 'selectionFull', max },
+        }
+      : { ...choose(state, nodes), awaiting: null };
   }
 
   private by({ focus, hidden, removed, over }: ViewState): ShownBy {
@@ -384,8 +445,7 @@ class Reduction {
     const orNull = (id: NodeId | null) => (id !== null && has(id) ? id : null);
     const { focus, awaiting } = state;
     const next: ViewState = {
-      ...state,
-      selection: orNull(state.selection),
+      ...choose(state, state.selected.filter(has)),
       highlight: orNull(state.highlight),
       hidden: kept(state.hidden),
       removed: kept(state.removed),
@@ -405,6 +465,11 @@ class Reduction {
     };
     return focus === null || has(focus.root) ? next : this.endFocus(next, null);
   }
+}
+
+/** The only place where the selection is written. */
+function choose(state: ViewState, selected: readonly NodeId[]): ViewState {
+  return { ...state, selected, selection: selected.at(-1) ?? null };
 }
 
 function setLayout(state: ViewState, layout: ViewState['layout']): ViewState {
@@ -516,6 +581,7 @@ function keepSame(before: ViewState, after: ViewState): ViewState {
   if (after === before) return before;
   return orSame(before, {
     ...after,
+    selected: sameList(before.selected, after.selected),
     hidden: sameSet(before.hidden, after.hidden),
     removed: sameSet(before.removed, after.removed),
     pins: sameSet(before.pins, after.pins),

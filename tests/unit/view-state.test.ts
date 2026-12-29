@@ -63,6 +63,8 @@ describe('initial view state', () => {
   it('has the values of the settings, and nothing chosen', () => {
     expect(initial).toEqual({
       selection: null,
+      selected: [],
+      unseen: null,
       highlight: null,
       focus: null,
       hidden: new Set(),

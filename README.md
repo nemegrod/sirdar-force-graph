@@ -28,6 +28,7 @@ Licence: [Apache License 2.0](LICENSE).
 - [Marks on links](#marks-on-links)
 - [Levels](#levels)
 - [Many nodes](#many-nodes)
+- [Several selected nodes](#several-selected-nodes)
 - [Reference](#reference): [nodes](#nodes), [links](#links), [settings](#settings), [options and props](#options-and-props), [commands](#commands), [state](#state), [texts](#texts), [CSS variables](#css-variables)
 - [Colours](#colours), [your own content](#your-own-content), [keyboard and pointer](#keyboard-and-pointer)
 - [Environments and limits](#environments-and-limits)
@@ -560,6 +561,30 @@ The question goes by itself at a press or a wheel turn on the graph, at new data
 
 `setLimit(nodes)` changes the limit. Only the setting switches it on and off, and "Reset layout" leaves it.
 
+## Several selected nodes
+
+One node is selected at a time, unless you allow more:
+
+```ts
+const graph = createForceGraph(element, {
+  nodes,
+  links,
+  settings: { selection: { max: 5 } },
+  onSelect: (node, selected) => showDetails(selected),
+});
+graph.selectNodes(['oven', 'mixer']);
+graph.state().selected; // the oven, then the mixer
+graph.state().selection; // the mixer
+```
+
+**What is selected** is in `state().selected`, in the order chosen. `selection` is the last of them, and so means what it does with one node. `onSelect` gets both, each time the list is another. `select(id)` selects the node alone.
+
+**`selectNodes(ids)`** replaces the selection, and an empty list clears it. Ids of nodes that are unknown or not shown are passed over. When more than `selection.max` are left, the selection stays as it was, and `state().notice` tells it for 3 seconds: `{ kind: 'selectionFull', max }`. `ForceGraph` shows it in the row at the top. A `selection.max` that you lower takes no node out.
+
+**A node that is no longer shown leaves the selection**, whether it is hidden, removed, outside a focus, filtered out or over the limit, and it does not come back by itself. A node that you `select` while it is not shown is selected alone, until it has been shown and goes again. With `selection.max` at 1 the selected node stays, shown or not.
+
+**The menu** acts on the one node it was opened for. For a menu of your own, `onNodeMenu` tells by `inSelection` whether the node is one of two or more selected.
+
 ## Reference
 
 ### Nodes
@@ -630,6 +655,7 @@ Every setting is optional by itself, except that a slider range is given whole. 
 | `tile.thickness`                                             | `4`                                  | The thickness in px, at 100 % zoom, of the tile that a picture is in 3D                                     |
 | `zoom.min`, `zoom.max`                                       | `0.2`, `4`                           | The range of the zoom; 1 is 100 %                                                                           |
 | `zoom.maxFit`                                                | `1.5`                                | The most that fitting enlarges                                                                              |
+| `selection.max`                                              | `1`                                  | The most nodes that can be selected at once; see [Several selected nodes](#several-selected-nodes)          |
 | `labels.maxLength`                                           | `24`                                 | The characters after which a text on the graph is cut                                                       |
 | `labels.hideLinkNamesBelow`                                  | `0.6`                                | The zoom below which text is hidden in 2D                                                                   |
 | `labels.nodes`                                               | `true`                               | Whether node labels show at the start                                                                       |
@@ -654,9 +680,9 @@ For `createForceGraph` and `ForceGraph` alike:
 | `whyHidden`     | "Filtered out"                                      | `(node) => string[]`: your reasons, for a node that `isVisible` keeps away                          |
 | `nodeTooltip`   | Label, number of links, "Pinned"                    | `(node, { links, pinned }) => content`; `null` or `''` for no tooltip                               |
 | `linkTooltip`   | Name, or its two ends                               | `(link, { source, target }) => content`                                                             |
-| `onSelect`      | None                                                | `(node or null)`: the selection is another                                                          |
+| `onSelect`      | None                                                | `(node or null, selected)`: the selection is another; see [several](#several-selected-nodes)        |
 | `onReveal`      | None                                                | `(node)`: "Show it" was pressed for a node that `isVisible` keeps away                              |
-| `onNodeMenu`    | None                                                | `(node, { x, y })`: the menu of a node was asked for, at a point of the window                      |
+| `onNodeMenu`    | None                                                | `(node, { x, y }, { inSelection })`: the menu of a node was asked for, at a point of the window     |
 | `onChange`      | None                                                | `(state)`: the state is another                                                                     |
 
 A tooltip's content is a text or an `Element`; with React, anything that renders.
@@ -695,6 +721,7 @@ On what `createForceGraph` returns and on the `ref` of `ForceGraph`. A command w
 | `search(text, limit)`                                         | `{ matches, total }`; at most `50` matches unless `limit` says else                                                        |
 | `subscribe(listener)`                                         | Calls the listener at each change; returns the function that ends it                                                       |
 | `select(id)`, `highlight(id)`                                 | Marks a node; `null` clears. A highlight dims everything else                                                              |
+| `selectNodes(ids)`                                            | Selects these nodes in place of the others; see [Several selected nodes](#several-selected-nodes)                          |
 | `centre(id)`                                                  | Moves the view to a node that is shown                                                                                     |
 | `focus(id)`                                                   | Shows only the node and its neighbours                                                                                     |
 | `showFullGraph()`                                             | Ends a focus                                                                                                               |
@@ -736,6 +763,7 @@ A snapshot that cannot be altered. It stays the same object until something chan
 | `status`                    | `'ready'`, `'waiting'` or `'unavailable'`                                                                                  |
 | `drawn`                     | Whether the graph is on screen                                                                                             |
 | `selection`, `highlight`    | The node, or `null`                                                                                                        |
+| `selected`                  | [Every selected node](#several-selected-nodes), in the order chosen; `selection` is the last                               |
 | `focus`                     | `null`, or `node`, `away` (why the node is not shown itself), `hasNeighbours` and `filteredMembers`                        |
 | `nodes`, `links`            | `{ shown, all }`                                                                                                           |
 | `hidden`, `removed`         | How many nodes                                                                                                             |
@@ -750,7 +778,7 @@ A snapshot that cannot be altered. It stays the same object until something chan
 | `mode`                      | `'2d'`, `'loading'` or `'3d'`                                                                                              |
 | `can3D`, `used3D`           | Whether `load3D` is given; whether 3D has been used                                                                        |
 | `notice3D`                  | `'noWebGL'`, `'notLoaded'`, `'lost'` or `null`                                                                             |
-| `notice`                    | For 3 seconds, that an expansion or a collapse had nothing to do: `{ seq, kind }` and, for `'expanded'`, `away`; or `null` |
+| `notice`                    | For 3 seconds, why nothing changed: `{ seq, kind }` with `away` for `'expanded'`, `max` for `'selectionFull'`; else `null` |
 | `open`                      | What is open over the graph, or `null`                                                                                     |
 | `ignored`                   | `{ nodes, links }` that could not be used                                                                                  |
 
@@ -816,6 +844,7 @@ Everything the graph displays or speaks is a key of `settings.texts`, English wh
 | `allShownNotice`          | All neighbours are shown                                                                                            |
 | `neighboursAwayNotice`    | {count} neighbours are not shown: filtered out or removed; for 1: 1 neighbour is not shown: filtered out or removed |
 | `nothingToCollapseNotice` | No neighbour to collapse                                                                                            |
+| `selectionFullNotice`     | At most {max} nodes can be selected; for 1: At most 1 node can be selected                                          |
 | `noNodes`                 | There are no nodes.                                                                                                 |
 | `nothingShown`            | Nothing to show for the current selection.                                                                          |
 
@@ -983,7 +1012,7 @@ A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal
 
 The graph is one tab stop. In 2D every node is a button for a screen reader; in 3D the nodes are not read out one by one. Those who have asked their system for reduced motion get the graph without movement.
 
-**What needs a mouse.** The keyboard does what the table above says and nothing more is promised. The [node limit](#many-nodes) and its question are made for the mouse, or for commands of yours, and `pin(id)` is a command only.
+**What needs a mouse.** The keyboard does what the table above says and nothing more is promised. The [node limit](#many-nodes) and its question are made for the mouse, or for commands of yours, and `pin(id)` and `selectNodes(ids)` are commands only.
 
 ## Environments and limits
 

@@ -76,10 +76,13 @@ describe('the texts', () => {
   });
 
   it('form the plural', () => {
-    const { linkCount, neighboursAwayNotice } = DEFAULT_TEXTS;
+    const { linkCount, neighboursAwayNotice, selectionFullNotice } =
+      DEFAULT_TEXTS;
     expect([0, 1, 2].map(linkCount)).toEqual(['No links', '1 link', '2 links']);
     expect(neighboursAwayNotice(1)).toContain('1 neighbour is not');
     expect(neighboursAwayNotice(2)).toContain('2 neighbours are not');
+    expect(selectionFullNotice(1)).toBe('At most 1 node can be selected');
+    expect(selectionFullNotice(5)).toBe('At most 5 nodes can be selected');
   });
 });
 

@@ -62,6 +62,7 @@ export function createForceGraph(
           ? { type: 'clearSelection' }
           : { type: 'selectNode', node: id },
       ),
+    selectNodes: (nodes) => dispatch({ type: 'selectNodes', nodes }),
     highlight: (id) =>
       dispatch(
         id === null

@@ -95,7 +95,7 @@ export class GraphStore {
   } | null = null;
   private readonly listeners = new Set<() => void>();
   private told: GraphState | null = null;
-  private toldSelection: NodeId | null = null;
+  private toldSelected: readonly NodeId[] = [];
 
   private tellPending = false;
   private drawPending = false;
@@ -175,6 +175,7 @@ export class GraphStore {
     ) {
       this.askFilter();
     }
+    this.dispatch({ type: 'updated' });
     this.schedule();
   }
 
@@ -216,7 +217,6 @@ export class GraphStore {
       this.intake.given.nodes,
       filter,
       this.intake.ignored,
-      view.selection,
       view.highlight,
       view.focus,
       view.hidden,
@@ -244,6 +244,8 @@ export class GraphStore {
       reasonFiltered,
       reasonHidden,
       reasonLimit,
+      // One by one, since a list that has altered and altered back is no news.
+      ...view.selected,
     ];
     if (this.snapshot === null || !sameItems(this.snapshot.of, of)) {
       this.snapshot = { of, state: this.describe() };
@@ -462,7 +464,9 @@ export class GraphStore {
     const { onNodeMenu } = this.options;
     const node = this.intake.given.nodes.get(id);
     if (onNodeMenu === undefined || node === undefined) return;
-    this.call(() => onNodeMenu(node, at));
+    const { selected } = this.view;
+    const inSelection = selected.length > 1 && selected.includes(id);
+    this.call(() => onNodeMenu(node, at, { inSelection }));
   }
 
   /** The lines of a tooltip, or what the application says in their place. */
@@ -551,10 +555,12 @@ export class GraphStore {
     if (state === this.told) return;
     this.told = state;
     const { onSelect, onChange } = this.options;
-    const { selection } = this.view;
-    if (selection !== this.toldSelection) {
-      this.toldSelection = selection;
-      if (onSelect !== undefined) this.call(() => onSelect(state.selection));
+    const { selected } = this.view;
+    if (!sameItems(selected, this.toldSelected)) {
+      this.toldSelected = selected;
+      if (onSelect !== undefined) {
+        this.call(() => onSelect(state.selection, state.selected));
+      }
     }
     if (onChange !== undefined) this.call(() => onChange(state));
     for (const listener of [...this.listeners]) {
@@ -634,6 +640,7 @@ export class GraphStore {
       status: this.status(),
       drawn: this.drawn,
       selection: given(view.selection),
+      selected: Object.freeze(view.selected.flatMap((id) => given(id) ?? [])),
       highlight: given(view.highlight),
       focus:
         root === null

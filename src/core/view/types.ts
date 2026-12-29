@@ -42,7 +42,12 @@ export type CameraRequest =
 
 /** Everything the user chose. */
 export interface ViewState {
+  /** The last of `selected`, or null when that is empty. */
   readonly selection: NodeId | null;
+  /** In the order chosen. */
+  readonly selected: readonly NodeId[];
+  /** The one selected node, when it was chosen while it was not shown. */
+  readonly unseen: NodeId | null;
   readonly highlight: NodeId | null;
   readonly focus: FocusState | null;
   /** Hidden in the full graph; without effect during a focus. */
@@ -94,6 +99,8 @@ export type ViewAction =
   | {
       readonly type:
         | 'selectNode'
+        /** Adds the node to the selection, or takes it out. */
+        | 'toggleNode'
         | 'focusNode'
         | 'expandNode'
         | 'collapseNode'
@@ -106,6 +113,7 @@ export type ViewAction =
         | 'unpinNode3D';
       readonly node: NodeId;
     }
+  | { readonly type: 'selectNodes'; readonly nodes: readonly NodeId[] }
   | {
       readonly type: 'revealNode';
       readonly node: NodeId;
@@ -154,7 +162,9 @@ export type ViewAction =
       readonly type: 'settingsChanged';
       /** The starting values that are others than before. */
       readonly changed: StartingValues;
-    };
+    }
+  /** All that the application gave at once has been taken over. */
+  | { readonly type: 'updated' };
 
 /** Settings that the user can change afterwards. */
 export type StartingValues = Partial<

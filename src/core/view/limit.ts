@@ -83,7 +83,7 @@ export function planExpansion(
   filter: Filter,
   node: NodeId,
 ): ExpansionPlan | null {
-  const { limit, removed, selection, focus } = state;
+  const { limit, removed, selected, focus } = state;
   if (limit === null) return null;
   const shown = shownNodesOf(graph, shownBy(state, filter, state.over));
   const neighbours = graph.neighbours.get(node) ?? NONE_OVER;
@@ -117,7 +117,7 @@ export function planExpansion(
       links.set(end, (links.get(end) ?? 0) + 1);
     }
   }
-  const spared = new Set([selection, focus?.root, node, ...neighbours]);
+  const spared = new Set([...selected, focus?.root, node, ...neighbours]);
   const hides = inOrder(graph, state)
     .filter((id) => links.get(id) === 1 && !spared.has(id))
     .slice(-lacking);

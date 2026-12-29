@@ -26,6 +26,7 @@ describe('the settings', () => {
       spacing: { aroundNode: 6, minLinkLength: 40 },
       tile: { thickness: 4 },
       zoom: { min: 0.2, max: 4, maxFit: 1.5 },
+      selection: { max: 1 },
       labels: {
         maxLength: 24,
         hideLinkNamesBelow: 0.6,
@@ -78,9 +79,18 @@ describe('the settings', () => {
     [{ limit: { nodes: '20' } }],
     [{ limit: null }],
     [{ sliders: { limit: { min: 0, max: 100, step: 10 } } }],
+    [{ selection: { max: 0 } }],
+    [{ selection: { max: 2.5 } }],
+    [{ selection: { max: '3' } }],
+    [{ selection: null }],
     [{ sliders: { limit: { min: 1, max: 100, step: 0.5 } } }],
   ])('count %o as omitted', (given) => {
     expect(resolve(given)).toEqual(resolveSettings({}));
+  });
+
+  it('take a maximum for the selection', () => {
+    const { selection } = resolveSettings({ selection: { max: 5 } });
+    expect(selection).toEqual({ max: 5 });
   });
 
   it('take a thickness of a tile that is above 0', () => {

@@ -101,6 +101,15 @@ describe('the status row', () => {
     expect(paragraphs()).toEqual(['Inget']);
   });
 
+  it('tells the number when more nodes are selected than may be', async () => {
+    const view = await show({ settings: { selection: { max: 2 } } });
+    await command(() =>
+      view.graph.selectNodes(['mixer', 'oven', 'cooler', 'spare']),
+    );
+    expect(paragraphs()).toEqual(['At most 2 nodes can be selected']);
+    expect(view.graph.state().selected).toEqual([]);
+  });
+
   it('keeps the focus after the focus ends by the cross', async () => {
     await show();
     node('Mixer').focus();

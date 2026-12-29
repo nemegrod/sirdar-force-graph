@@ -234,6 +234,10 @@ export interface ResolvedSettings {
     /** The most that fitting enlarges; 1.5. */
     readonly maxFit: number;
   };
+  readonly selection: {
+    /** The most nodes that can be selected at once, a whole number; 1. */
+    readonly max: number;
+  };
   readonly labels: {
     /** The characters after which a text on the graph is cut; 24. */
     readonly maxLength: number;
@@ -271,7 +275,13 @@ export type GraphNotice =
       readonly kind: 'expanded';
       readonly away: number;
     }
-  | { readonly seq: number; readonly kind: 'nothingToCollapse' };
+  | { readonly seq: number; readonly kind: 'nothingToCollapse' }
+  /** More nodes than `selection.max`, which is `max`, were to be selected. */
+  | {
+      readonly seq: number;
+      readonly kind: 'selectionFull';
+      readonly max: number;
+    };
 
 /** What to do with an expansion that would pass the node limit. */
 export type ExpansionAnswer = 'makeRoom' | 'focus' | 'cancel';
@@ -291,7 +301,10 @@ export interface GraphState {
   readonly status: GraphStatus;
   /** The graph is on screen. */
   readonly drawn: boolean;
+  /** The last of `selected`. */
   readonly selection: GraphNode | null;
+  /** Every selected node, in the order chosen. */
+  readonly selected: readonly GraphNode[];
   readonly highlight: GraphNode | null;
   readonly focus: {
     readonly node: GraphNode;
@@ -408,14 +421,21 @@ export interface GraphOptions {
   /** Null or '': no tooltip. */
   readonly nodeTooltip?: NodeTooltip<string | Element | null> | undefined;
   readonly linkTooltip?: LinkTooltip<string | Element | null> | undefined;
-  readonly onSelect?: ((node: GraphNode | null) => void) | undefined;
+  /** The selection is another: its last node, and all of them. */
+  readonly onSelect?:
+    | ((node: GraphNode | null, selected: readonly GraphNode[]) => void)
+    | undefined;
   /** "Show it" is asked for a node that `isVisible` keeps away. */
   readonly onReveal?: ((node: GraphNode) => void) | undefined;
-  /** The menu of a node is asked for, at a point of the window. */
+  /**
+   * The menu of a node is asked for, at a point of the window. `inSelection`:
+   * it is one of two or more selected nodes.
+   */
   readonly onNodeMenu?:
     | ((
         node: GraphNode,
         at: { readonly x: number; readonly y: number },
+        info: { readonly inSelection: boolean },
       ) => void)
     | undefined;
   readonly onChange?: ((state: GraphState) => void) | undefined;
@@ -437,6 +457,11 @@ export interface ForceGraphHandle {
   subscribe(this: void, listener: () => void): () => void;
 
   select(this: void, id: string | null): void;
+  /**
+   * Replaces the selection. Only nodes that are shown count, and more of them
+   * than `selection.max` change nothing but the notice.
+   */
+  selectNodes(this: void, ids: readonly string[]): void;
   highlight(this: void, id: string | null): void;
   centre(this: void, id: string): void;
   focus(this: void, id: string): void;

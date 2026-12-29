@@ -138,8 +138,12 @@ export function ForceGraph(props: ForceGraphProps): ReactElement {
     };
     return {
       box: () => box,
-      onNodeMenu: (node: GraphNode, at: At) => {
-        latest.current.props.onNodeMenu?.(node, at);
+      onNodeMenu: (
+        node: GraphNode,
+        at: At,
+        info: { readonly inSelection: boolean },
+      ) => {
+        latest.current.props.onNodeMenu?.(node, at, info);
         if (latest.current.builtInMenu) {
           made.current?.open({ kind: 'menu', node: node.id, at });
         }

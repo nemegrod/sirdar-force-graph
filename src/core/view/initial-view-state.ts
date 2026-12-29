@@ -9,6 +9,8 @@ export function initialViewState({
 }: ResolvedSettings): ViewState {
   return {
     selection: null,
+    selected: [],
+    unseen: null,
     highlight: null,
     focus: null,
     hidden: new Set(),
