@@ -11,6 +11,7 @@ import {
 } from '../helpers/fake-stage-3d.js';
 import { flush, show, watchErrors } from '../helpers/react.js';
 import { viewButton } from '../helpers/view-card.js';
+import { LOADED } from '../helpers/setup.js';
 
 beforeEach(() => {
   watchErrors();
@@ -38,7 +39,7 @@ it('releases the drawing when the component leaves in 3D', async () => {
   const { load3D, pictures } = recordedGraph3D();
   const view = await show({ load3D });
   fireEvent.click(viewButton('3D view'));
-  await waitFor(() => expect(pictures).toHaveLength(1));
+  await waitFor(() => expect(pictures).toHaveLength(1), LOADED);
   await frame();
 
   view.unmount();

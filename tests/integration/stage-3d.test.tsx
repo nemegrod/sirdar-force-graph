@@ -37,6 +37,7 @@ import {
   reportStageSize,
   setReducedMotion,
   STAGE_SIZE,
+  LOADED,
 } from '../helpers/setup.js';
 import { viewButton } from '../helpers/view-card.js';
 
@@ -103,7 +104,7 @@ async function enter(
   const page = await show({ load3D: recorded.load3D, ...data, ...props });
   const to3D = async () => {
     fireEvent.click(viewButton('3D view'));
-    await waitFor(() => expect(host()).not.toBeNull());
+    await waitFor(() => expect(host()).not.toBeNull(), LOADED);
     await frame();
   };
   await to3D();

@@ -17,6 +17,7 @@ import {
   transform,
   wheel,
 } from '../helpers/page.js';
+import { LOADED } from '../helpers/setup.js';
 
 afterEach(() => {
   closeAll();
@@ -194,7 +195,7 @@ describe('a graph with a node limit', () => {
     const { load3D, stages } = fakeGraph3D();
     const { graph } = await open(limited({ load3D }));
     graph.switchTo('3d');
-    await vi.waitFor(() => expect(graph.state().mode).toBe('3d'));
+    await vi.waitFor(() => expect(graph.state().mode).toBe('3d'), LOADED);
     await settle();
     const [stage] = stages;
     const last = () => stage!.inputs.at(-1)!;

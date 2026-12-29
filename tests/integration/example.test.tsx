@@ -8,6 +8,7 @@ import { offerWebGL2 } from '../helpers/fake-stage-3d.js';
 import { at, marked, names, node, settled } from '../helpers/page.js';
 import { button, flush, watchErrors } from '../helpers/react.js';
 import { isUnavailable, viewButton } from '../helpers/view-card.js';
+import { LOADED } from '../helpers/setup.js';
 
 const drawn = vi.hoisted(() => ({
   pictures: [] as import('../helpers/fake-stage-3d.js').FakePicture[],
@@ -29,7 +30,7 @@ const line = () => document.querySelector('header output')!.textContent;
 
 async function open() {
   render(<App />);
-  await act(() => vi.waitFor(() => expect(names()).toHaveLength(6)));
+  await act(() => vi.waitFor(() => expect(names()).toHaveLength(6), LOADED));
   await flush();
 }
 
@@ -55,8 +56,9 @@ it('shows both stores as tiles and SPARQL as a crystal in 3D', async () => {
   await open();
   fireEvent.click(viewButton('3D view'));
   await act(() =>
-    vi.waitFor(() =>
-      expect(drawn.pictures.at(-1)?.scenes.length).toBeGreaterThan(0),
+    vi.waitFor(
+      () => expect(drawn.pictures.at(-1)?.scenes.length).toBeGreaterThan(0),
+      LOADED,
     ),
   );
   const picture = drawn.pictures.at(-1)!;

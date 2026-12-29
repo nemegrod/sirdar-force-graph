@@ -3,6 +3,7 @@ import { expect, vi } from 'vitest';
 import { createForceGraph } from '../../src/core/index.js';
 import type { GraphOptions } from '../../src/core/index.js';
 import { bakery } from './graphs.js';
+import { framePending } from './setup.js';
 
 let ends: (() => void)[] = [];
 
@@ -22,7 +23,8 @@ export function make(options: Partial<GraphOptions> = {}) {
 export async function open(options: Partial<GraphOptions> = {}) {
   const made = make(options);
   await vi.waitFor(() => expect(made.graph.state().drawn).toBe(true), {
-    timeout: 20000,
+    // The large graph takes longer than 20 s on a loaded machine.
+    timeout: 60_000,
   });
   await settle();
   return made;
@@ -79,8 +81,13 @@ export const tooltipLines = () =>
 /** Waits until a run that is computed without drawing has been drawn. */
 export async function settled(): Promise<void> {
   await settle();
-  // The run ends in a timer of its own; until then nothing has moved.
+  // What a timer starts, such as the report of a size, has started by then.
   await pause(60);
+  // Until the run ends nothing has moved, however long a loaded machine takes.
+  await vi.waitFor(() => expect(framePending()).toBe(false), {
+    interval: 10,
+    timeout: 60_000,
+  });
   await vi.waitFor(
     async () => {
       const last = JSON.stringify([...places(), transform()]);

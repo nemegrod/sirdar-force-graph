@@ -6,7 +6,7 @@ import {
   fakeGraph3D,
   offerWebGL2,
 } from '../helpers/fake-stage-3d.js';
-import { setReducedMotion } from '../helpers/setup.js';
+import { setReducedMotion, LOADED } from '../helpers/setup.js';
 import {
   announced,
   at,
@@ -395,7 +395,7 @@ describe('pinning by command', () => {
     expect(pinned()).toEqual(['Oven']);
 
     load.resolve(module);
-    await vi.waitFor(() => expect(graph.state().mode).toBe('3d'));
+    await vi.waitFor(() => expect(graph.state().mode).toBe('3d'), LOADED);
     await settle();
     graph.pin('oven');
     expect(stages[0]!.pinned).toEqual(['oven']);

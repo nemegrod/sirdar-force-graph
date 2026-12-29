@@ -3,7 +3,7 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LayoutEngine } from '../../src/core/stage/layout-engine.js';
-import { pause, places } from '../helpers/page.js';
+import { places, settled } from '../helpers/page.js';
 import {
   button,
   flush,
@@ -106,9 +106,9 @@ describe('the settings popover', () => {
 });
 
 describe('the return from a focus', () => {
-  /** Past the slices in which a layout settles. */
-  const settled = async () => {
-    await act(() => pause(50));
+  /** Waits for the end of the layout run, and for what React draws then. */
+  const atRest = async () => {
+    await act(() => settled());
     await flush();
   };
 
@@ -117,16 +117,16 @@ describe('the return from a focus', () => {
     ['arranges the full graph again after a change of a slider', true, [0.3]],
   ])('%s', async (_, slides, heats) => {
     const { graph } = await show();
-    await settled();
+    await atRest();
     const before = places();
     act(() => graph.focus('mixer'));
-    await settled();
+    await atRest();
     if (slides) act(() => graph.setLinkDistance(150));
-    await settled();
+    await atRest();
     const heat = vi.spyOn(LayoutEngine.prototype, 'heat');
 
     act(() => graph.showFullGraph());
-    await settled();
+    await atRest();
 
     expect(heat.mock.calls.map(([alpha]) => alpha)).toEqual(heats);
     if (slides) expect(places()).not.toEqual(before);

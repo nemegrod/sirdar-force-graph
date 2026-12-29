@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createForceGraph } from '../../src/core/index.js';
 import type { GraphSettings } from '../../src/core/index.js';
 import { linksOf } from '../helpers/graphs.js';
+import { LOADED } from '../helpers/setup.js';
 
 let end: (() => void) | undefined;
 afterEach(() => {
@@ -18,8 +19,9 @@ async function open(settings: GraphSettings) {
     settings,
   });
   end = () => graph.destroy();
-  await vi.waitFor(() =>
-    expect(element.querySelector('g.sfg-node')).not.toBeNull(),
+  await vi.waitFor(
+    () => expect(element.querySelector('g.sfg-node')).not.toBeNull(),
+    LOADED,
   );
   const svg = element.querySelector('svg.sfg-svg')!;
   const scale = Number(

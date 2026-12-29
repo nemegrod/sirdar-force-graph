@@ -293,7 +293,8 @@ describe('while it is not ready', () => {
     expect(graph.state()).toMatchObject({ status: 'waiting', drawn: false });
     expect(node('Oven')).toBeUndefined();
     graph.update({ status: 'ready' });
-    await vi.waitFor(() => expect(node('Oven')).toBeDefined());
+    await settled();
+    expect(node('Oven')).toBeDefined();
     // Once drawn, it stays while the application loads again.
     graph.update({ status: 'waiting' });
     await settle();
