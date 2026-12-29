@@ -405,8 +405,15 @@ export function ask(graph: ForceGraphHandle) {
   const { expansion } = graph.state();
   if (expansion === null) return;
   const { node, adds, fits, hides } = expansion;
-  const room = `${adds} more. Hide ${hides} to make room for ${fits}?`;
-  const yes = confirm(`${node.label ?? node.id}: ${room}`);
+  const name = node.label ?? node.id;
+  // Nothing can make way, so there is only the news to tell.
+  if (fits === 0) {
+    graph.answerExpansion('cancel');
+    alert(`${name}: there is no room for ${adds} more.`);
+    return;
+  }
+  const room = hides === 0 ? 'Add' : `Hide ${hides} to add`;
+  const yes = confirm(`${name}: ${adds} more. ${room} ${fits}?`);
   graph.answerExpansion(yes ? 'makeRoom' : 'cancel');
 }
 ```
@@ -563,6 +570,7 @@ On what `createForceGraph` returns and on the `ref` of `ForceGraph`. A command w
 | `remove(id)`                                                  | Removes the node and hides those neighbours, until all are brought back                                                    |
 | `bringAllBack()`                                              | Brings back every hidden and removed node                                                                                  |
 | `show(id, { focus })`                                         | "Show it": undoes what keeps the node out of view; with `focus: true` then focuses on it                                   |
+| `pin(id)`                                                     | Pins a shown node where it stands, in the mode in view, as if it had been dropped there; nothing until the graph is drawn  |
 | `unpin(id)`, `unpinAll()`                                     | Releases pins, in the mode in view                                                                                         |
 | `zoomIn()`, `zoomOut()`, `fit()`, `centreView()`              | Moves the camera                                                                                                           |
 | `setLayout(kind)`, `resetLayout()`                            | Changes the layout, or arranges it again with the slider values of the start; both release the pins of 2D                  |
@@ -574,6 +582,8 @@ On what `createForceGraph` returns and on the `ref` of `ForceGraph`. A command w
 | `open(part)`, `close(kind)`                                   | What is open over the graph: `{ kind: 'menu', node, at }`, or the kind `'layout'`, `'settings'` or `'search'`              |
 | `reserve({ top, right, bottom, left })`                       | Room in px that your own cards take, inside the insets. `ForceGraph` uses it for its own cards                             |
 | `takeFocus()`                                                 | Puts keyboard focus on the graph                                                                                           |
+
+Call `pin` in the same task as `expand`, `update` or a new layout, and the node is pinned where the new arrangement starts, not where it would end.
 
 Only on what `createForceGraph` returns:
 
@@ -838,7 +848,7 @@ A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal
 
 The graph is one tab stop. In 2D every node is a button for a screen reader; in 3D the nodes are not read out one by one. Those who have asked their system for reduced motion get the graph without movement.
 
-**What needs a mouse.** The keyboard does what the table above says and nothing more is promised. The [node limit](#many-nodes) and its question are made for the mouse, or for commands of yours.
+**What needs a mouse.** The keyboard does what the table above says and nothing more is promised. The [node limit](#many-nodes) and its question are made for the mouse, or for commands of yours, and `pin(id)` is a command only.
 
 ## Environments and limits
 

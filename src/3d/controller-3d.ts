@@ -266,6 +266,12 @@ export class Stage3DController implements Stage3D {
       }),
   };
 
+  pin(node: NodeId): void {
+    if (!this.shown || this.stopped || this.engine.dragged === node) return;
+    const { x, y, z } = this.engine.node(node);
+    this.callbacks.dispatch({ type: 'pinNode3D', node, at: { x, y, z } });
+  }
+
   update(input: StageInput): void {
     if (this.stopped) return;
     if (this.shown) {

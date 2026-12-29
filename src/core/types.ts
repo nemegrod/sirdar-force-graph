@@ -405,6 +405,11 @@ export interface ForceGraphHandle {
     id: string,
     options?: { readonly focus?: boolean | undefined },
   ): void;
+  /**
+   * Pins a shown node where it stands, in the mode in view, as if it had been
+   * dropped there. Nothing before the graph is drawn.
+   */
+  pin(this: void, id: string): void;
   /** In the mode in view. */
   unpin(this: void, id: string): void;
   unpinAll(this: void): void;

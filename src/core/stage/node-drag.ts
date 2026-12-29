@@ -113,6 +113,11 @@ export class NodeDrag {
     return this.carry !== null;
   }
 
+  /** The node is being moved, by either. */
+  moves(id: NodeId): boolean {
+    return this.carry?.id === id || (this.dragging && this.gesture?.id === id);
+  }
+
   /** The primary press before this one was a drag. */
   get afterDrag(): boolean {
     return this.previousDragged;

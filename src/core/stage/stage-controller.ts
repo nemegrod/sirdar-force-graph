@@ -472,6 +472,13 @@ export class StageController {
     });
   }
 
+  /** Pins a shown node where it stands, unless it is being moved. */
+  pin(node: NodeId): void {
+    // Until the first drawing it stands nowhere.
+    if (!this.drawn || this.nodeDrag.moves(node)) return;
+    this.callbacks.dispatch({ type: 'pinNode', node });
+  }
+
   /**
    * Where every node of the graph is, hidden ones included; while the graph is
    * away, where it was when it was hidden.

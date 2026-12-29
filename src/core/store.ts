@@ -55,6 +55,8 @@ const NOTICE_MS = 3000;
 export interface StoreHost {
   /** `create3D` makes the 3D stage while 3D is in view, else it is null. */
   draw(this: void, input: StageInput, create3D: CreateStage3D | null): void;
+  /** Pins a node where it stands in the graph in view. */
+  pin(this: void, node: NodeId): void;
   /** Ends the graph with an exception. */
   fail(this: void, error: unknown): void;
 }
@@ -108,6 +110,8 @@ export class GraphStore {
     found: ReturnType<typeof searchNodes>;
   } | null = null;
   private waiting: (() => void)[] = [];
+  /** Asked to be pinned and not carried out yet; true: in 3D. */
+  private readonly pinning = new Map<NodeId, boolean>();
   private ended = false;
 
   constructor(options: GraphOptions, host: StoreHost) {
@@ -184,6 +188,7 @@ export class GraphStore {
       before,
       action,
     );
+    this.dropPins(action, before);
     if (this.view === before) return;
     if (this.view.notice !== before.notice) this.timeNotice();
     // What is open would lie with the question.
@@ -296,6 +301,39 @@ export class GraphStore {
   /** Nothing can be drawn in 3D before there is data. */
   switchTo(mode: '2d' | '3d'): void {
     if (!this.ended && this.ready) this.mode.switchTo(mode);
+  }
+
+  /** The stage alone knows where the node stands. */
+  pin(node: NodeId): void {
+    this.pinning.set(node, this.mode.mode === '3d');
+    this.command(() => {
+      const in3D = this.pinning.get(node);
+      this.pinning.delete(node);
+      // Released meanwhile, or meant for the mode that was in view.
+      if (in3D !== (this.mode.mode === '3d')) return;
+      if (!this.derive().shownNodes.has(node) || this.pins().has(node)) return;
+      this.host.pin(node);
+    });
+  }
+
+  /** What releases a pin releases one that still waits as well. */
+  private dropPins(action: ViewAction, before: ViewState): void {
+    const { type } = action;
+    const { layout, layoutReset } = this.view;
+    const all2D =
+      type === 'unpinAll' ||
+      layout !== before.layout ||
+      layoutReset !== before.layoutReset;
+    const one =
+      action.type === 'unpinNode' || action.type === 'unpinNode3D'
+        ? action.node
+        : null;
+    for (const [node, in3D] of this.pinning) {
+      const all = in3D ? type === 'unpinAll3D' : all2D;
+      if (all || (node === one && in3D === (type === 'unpinNode3D'))) {
+        this.pinning.delete(node);
+      }
+    }
   }
 
   unpin(node: NodeId): void {

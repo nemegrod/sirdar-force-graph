@@ -29,6 +29,7 @@ export function createForceGraph(
   };
   const store = new GraphStore(options, {
     draw: (input, create3D) => frame.draw(input, create3D),
+    pin: (node) => frame.pin(node),
     fail,
   });
   const dispatch = (action: ViewAction) => store.dispatch(action);
@@ -76,6 +77,7 @@ export function createForceGraph(
     hide: (node) => dispatch({ type: 'hideNode', node }),
     remove: (node) => dispatch({ type: 'removeNode', node }),
     bringAllBack: () => dispatch({ type: 'bringAllBack' }),
+    pin: (node) => store.pin(node),
     unpin: (node) => store.unpin(node),
     unpinAll: () => store.unpinAll(),
     show: (node, options) => store.show(node, options?.focus === true),

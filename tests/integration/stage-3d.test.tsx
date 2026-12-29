@@ -1307,6 +1307,26 @@ describe('a node moved with the pointer', () => {
     expect(placeOf(stage, 'Mixer')).toEqual(place);
   });
 
+  it('is pinned by command where it stands, in 3D alone', async () => {
+    const stage = await enter();
+    const id = idOf(stage, 'Mixer');
+    const { state } = stage.input();
+    act(() => stage.page.graph.pin(id));
+    await frame();
+    const { x, y, z } = placeOf(stage, 'Mixer');
+    expect(stage.input().state).toEqual({
+      ...state,
+      pins3D: new Map([[id, { x, y, z }]]),
+    });
+    expect(bodyOf(stage, 'Mixer').pinned).toBe(true);
+
+    // Pinned already.
+    const { pins3D } = stage.input().state;
+    act(() => stage.page.graph.pin(id));
+    await frame();
+    expect(stage.input().state.pins3D).toBe(pins3D);
+  });
+
   it('is no drag under 4 px', async () => {
     const stage = await enter();
     const from = stage.at('Mixer');

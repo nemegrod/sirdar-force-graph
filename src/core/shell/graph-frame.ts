@@ -1,3 +1,4 @@
+import type { NodeId } from '../data/graph.js';
 import type { Size } from '../stage/camera.js';
 import type { HoverContent } from '../stage/marks.js';
 import { StageController } from '../stage/stage-controller.js';
@@ -131,6 +132,10 @@ export class GraphFrame {
     } else {
       (shown3D?.stage ?? controller).handle[command]();
     }
+  }
+
+  pin(node: NodeId): void {
+    (this.shown3D?.stage ?? this.controller)?.pin(node);
   }
 
   destroy(): void {

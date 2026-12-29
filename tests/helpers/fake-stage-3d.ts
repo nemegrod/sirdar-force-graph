@@ -52,6 +52,8 @@ export interface FakeStage {
   readonly callbacks: Stage3DCallbacks;
   readonly inputs: StageInput[];
   readonly handle: Record<'zoomIn' | 'zoomOut' | 'fit' | 'centreView', Command>;
+  /** The nodes that were asked to be pinned. */
+  readonly pinned: NodeId[];
   destroyed: boolean;
 }
 
@@ -70,6 +72,7 @@ export function fakeGraph3D() {
         fit: vi.fn(),
         centreView: vi.fn(),
       },
+      pinned: [],
       destroyed: false,
     };
     stages.push(stage);
@@ -79,6 +82,7 @@ export function fakeGraph3D() {
       update: (input) => void stage.inputs.push(input),
       resize: () => {},
       handle: stage.handle,
+      pin: (node) => void stage.pinned.push(node),
       destroy: () => {
         stage.destroyed = true;
         host.removeAttribute('tabindex');
