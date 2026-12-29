@@ -103,7 +103,7 @@ describe('an SVG shape from outside', () => {
           id: 'n',
           shape: {
             drawing: {
-              forms: [{ d: OUTER, evenOdd: false, fill: null, ...form }],
+              forms: [{ d: OUTER, evenOdd: false, fill: 'red', ...form }],
               outer,
               bottom: 0.6,
               holes: false,
@@ -147,7 +147,7 @@ describe('an SVG shape from outside', () => {
   });
 
   it('counts as omitted with gaps among its forms, however many', () => {
-    const form = { d: OUTER, evenOdd: false, fill: null };
+    const form = { d: OUTER, evenOdd: false, fill: 'red' };
     for (const forms of [[], [form]]) {
       forms.length = 2 ** 32 - 1;
       const drawing = { forms, outer: OUTER, bottom: 0.6, holes: false };
@@ -251,8 +251,9 @@ describe('the forms of a node', () => {
     'var(--fill)',
     'u\\72l(https://example.org/x)',
     'no colour',
+    null,
   ])('refuse a shape with the fill colour %s', (fill) => {
-    expect(read({ shape: handShape(fill) })).toEqual({
+    expect(read({ shape: handShape(fill as string) })).toEqual({
       ...circle,
       unusable: 1,
     });

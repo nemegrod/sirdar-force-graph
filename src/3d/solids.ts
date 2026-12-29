@@ -3,7 +3,8 @@
  * and thickness 1, its middle at 0 and y upwards.
  */
 import type { Drawing } from '../core/data/forms.js';
-import { boundary, boxOf, flatten, sweep } from '../core/data/plane.js';
+import { boxOf, flatten, sweep } from '../core/data/plane.js';
+import type { Span } from '../core/data/plane.js';
 
 /** Of the grid, for half the box: finer than a pixel at the largest zoom. */
 const STEPS = 2_048;
@@ -15,10 +16,10 @@ export interface Solid {
   readonly positions: Float32Array;
   /** The same on all corners of a triangle, so that it is flat. */
   readonly normals: Float32Array;
-  /** For each corner the place of its form; -1: an edge of the plate. */
+  /** For each corner the place of its form; an edge has that of the form at it. */
   readonly fills: Float32Array;
-  /** Of the forms; null: that of the node. */
-  readonly colours: readonly (string | null)[];
+  /** Of the forms. */
+  readonly colours: readonly string[];
 }
 
 const made = new WeakMap<Drawing, Solid>();
@@ -95,10 +96,36 @@ function plateOf({ forms }: Drawing): Solid {
   const between = (line: number, left: number, right: number) =>
     stops[line]!.filter((x) => x >= left && x <= right);
 
+  /** An edge of the plate; the filled side is on the left. */
+  const wall = (from: Corner, to: Corner, fill: number) => {
+    const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+    const length = Math.hypot(dx, dy);
+    const normal = [dy / length, -dx / length, 0] as const;
+    triangle(
+      [
+        [...from, -0.5],
+        [...to, -0.5],
+        [...to, 0.5],
+      ],
+      normal,
+      fill,
+    );
+    triangle(
+      [
+        [...from, -0.5],
+        [...to, 0.5],
+        [...from, 0.5],
+      ],
+      normal,
+      fill,
+    );
+  };
+
   strips.forEach((spans, strip) => {
-    for (const { form, x } of spans) {
-      if (form < 0) continue;
-      const at = (line: number) => (stop: number) => place(stop, lines[line]!);
+    const isGap = (span: number) => (spans[span]?.form ?? -1) < 0;
+    const at = (line: number) => (stop: number) => place(stop, lines[line]!);
+    spans.forEach(({ form, x }, span) => {
+      if (form < 0) return;
       const upper = between(strip, x[0], x[1]);
       const lower = between(strip + 1, x[2], x[3]);
       const top = upper.map(at(strip));
@@ -113,47 +140,23 @@ function plateOf({ forms }: Drawing): Solid {
         if (onTop) i += 1;
         else j += 1;
       }
-    }
+      if (isGap(span - 1)) wall(top[0]!, bottom[0]!, form);
+      if (isGap(span + 1)) wall(bottom.at(-1)!, top.at(-1)!, form);
+    });
   });
 
-  const wall = (from: Corner, to: Corner) => {
-    const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
-    const length = Math.hypot(dx, dy);
-    // The filled side is on the left.
-    const normal = [dy / length, -dx / length, 0] as const;
-    triangle(
-      [
-        [...from, -0.5],
-        [...to, -0.5],
-        [...to, 0.5],
-      ],
-      normal,
-      -1,
-    );
-    triangle(
-      [
-        [...from, -0.5],
-        [...to, 0.5],
-        [...from, 0.5],
-      ],
-      normal,
-      -1,
-    );
-  };
-  const lineAt = new Map(lines.map((y, line) => [y, line]));
-  const isFilled = (strip: number, span: number) =>
-    strips[strip]![span]!.form >= 0;
-  for (const [x1, y1, x2, y2] of boundary(swept, isFilled)) {
-    // A level piece has the points that the faces have there.
-    const points =
-      y1 === y2
-        ? between(lineAt.get(y1)!, Math.min(x1, x2), Math.max(x1, x2)).map(
-            (x) => place(x, y1),
-          )
-        : [place(x1, y1), place(x2, y2)];
-    if (y1 === y2 && x1 > x2) points.reverse();
-    for (let i = 1; i < points.length; i += 1) wall(points[i - 1]!, points[i]!);
-  }
+  // Level edges: where only one of the two strips at a line is filled.
+  lines.forEach((y, line) => {
+    const ends = stops[line]!;
+    const above = formsAlong(ends, strips[line - 1] ?? [], 2);
+    const below = formsAlong(ends, strips[line] ?? [], 0);
+    above.forEach((over, i) => {
+      const under = below[i]!;
+      const [left, right] = [place(ends[i]!, y), place(ends[i + 1]!, y)];
+      if (over >= 0 && under < 0) wall(left, right, over);
+      if (over < 0 && under >= 0) wall(right, left, under);
+    });
+  });
 
   return {
     positions: new Float32Array(positions),
@@ -161,4 +164,22 @@ function plateOf({ forms }: Drawing): Solid {
     fills: new Float32Array(fills),
     colours: forms.map(({ fill }) => fill),
   };
+}
+
+/**
+ * The form between each two neighbouring stops, -1 for none, on the line where
+ * the spans have their x at `side`: 0 above them, 2 below. Every end of a span
+ * is a stop.
+ */
+function formsAlong(
+  stops: readonly number[],
+  spans: readonly Span[],
+  side: 0 | 2,
+): number[] {
+  let at = 0;
+  return stops.slice(1).map((end) => {
+    while (at < spans.length && spans[at]!.x[side === 0 ? 1 : 3] < end) at += 1;
+    const span = spans[at];
+    return span !== undefined && span.x[side] < end ? span.form : -1;
+  });
 }

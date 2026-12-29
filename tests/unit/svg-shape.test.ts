@@ -15,6 +15,8 @@ afterEach(() => vi.restoreAllMocks());
 const svg = (content: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg">${content}</svg>`;
 
+const BLACK = '#000';
+
 const warnings = () => warn.mock.calls.map(([text]) => String(text));
 
 /** The drawing, after the check that the graph makes of what it is given. */
@@ -73,7 +75,7 @@ describe('a picture', () => {
   it('is measured by its forms and has its hole, its colours and contour', () => {
     const drawing = drawn(STORE);
     expect(drawing.forms.map(({ evenOdd, fill }) => [evenOdd, fill])).toEqual([
-      [true, null],
+      [true, '#000'],
       [false, '#f2c14e'],
     ]);
     // The box is 52 by 56 round (32, 32), and (58, 4) lies farthest away.
@@ -168,6 +170,24 @@ describe('a picture', () => {
     expect(holes('style="fill-rule: evenodd"', 'M2 2h4v4h-4z')).toBe(true);
   });
 
+  it('takes for currentColor the color that the SVG gives there', () => {
+    const box = 'width="4" height="4"';
+    expect(
+      fillsOf(`<g fill="currentColor">
+        <rect ${box}/>
+        <g color="red">
+          <rect ${box}/>
+          <rect ${box} style="color: blue"/>
+          <rect ${box} color="currentColor"/>
+          <rect ${box} color="var(--x)"/>
+          <rect ${box} color="initial"/>
+          <rect ${box} fill="initial"/>
+        </g>
+      </g>`),
+    ).toEqual([BLACK, 'red', 'blue', 'red', 'red', BLACK, BLACK]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('takes colours from attribute, style and group', () => {
     const box = 'width="4" height="4"';
     expect(
@@ -183,7 +203,17 @@ describe('a picture', () => {
         <rect ${box} display="none"/>
         <a href="x"><switch><rect ${box}/></switch></a>
       </g><rect ${box}/>`),
-    ).toEqual(['red', 'blue', 'green', 'red', null, null, '#abc', 'red', null]);
+    ).toEqual([
+      'red',
+      'blue',
+      'green',
+      'red',
+      BLACK,
+      BLACK,
+      '#abc',
+      'red',
+      BLACK,
+    ]);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -304,10 +334,10 @@ describe('hostile text', () => {
     const { forms } = shape.drawing as Drawing;
     expect(forms.map(({ fill }) => fill)).toEqual([
       'red',
-      null,
-      null,
-      null,
-      null,
+      BLACK,
+      BLACK,
+      BLACK,
+      BLACK,
     ]);
     expect(JSON.stringify([shape, warnings()])).not.toMatch(/secret|example/);
     expect(warn).toHaveBeenCalledTimes(1);
@@ -428,7 +458,7 @@ describe('a drawing that a user could have made', () => {
           </g>
         </g>
       </svg>`);
-    expect(drawing.forms.map(({ fill }) => fill)).toEqual([null, '#ff8800']);
+    expect(drawing.forms.map(({ fill }) => fill)).toEqual([BLACK, '#ff8800']);
     expect(drawing.holes).toBe(true);
     expect(drawing.outer.match(/M/g)).toHaveLength(1);
     for (const distance of distances(drawing)) {

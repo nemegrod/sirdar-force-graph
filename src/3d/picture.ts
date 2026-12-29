@@ -47,8 +47,6 @@ const HATCH_PERIOD = 4;
 const HATCH_WIDTH = 1;
 /** The values of the shader for a mark. */
 const MARKS = { dot: 1, hatch: 2 } as const;
-/** Where a form of a plate has the colour of the node. */
-const NO_COLOUR: Rgb = [0, 0, 0];
 
 export interface PictureTokens {
   readonly background: Rgb;
@@ -63,7 +61,10 @@ export interface Body {
   /** Half the width: the radius of a sphere, half the side of a cube. */
   readonly radius: number;
   readonly square: boolean;
-  /** The plate that is drawn in place of a sphere or cube. */
+  /**
+   * The plate that is drawn in place of a sphere or cube. It has colours of its
+   * own, and those of the body do not count.
+   */
   readonly solid: Solid | null;
   readonly colour: Rgb;
   readonly mark: 'dot' | 'hatch' | null;
@@ -99,8 +100,7 @@ export interface Room {
 /** The nodes that have a plate, and the colours of its forms. */
 export interface SolidUse {
   readonly nodes: number;
-  /** Null: the colour of the node. */
-  readonly colours: readonly (Rgb | null)[];
+  readonly colours: readonly Rgb[];
 }
 
 export interface Picture {
@@ -187,19 +187,21 @@ void main() {${LIGHT}
 `;
 
 /*
- * A plate: a form has its own colour, or like the edges that of the node, on
- * all corners of a triangle alike.
+ * A plate, with the colour of its form on all corners of a triangle alike.
  */
 const TILE_VERTEX = `
-attribute vec4 formColour;
-attribute vec3 bodyColour;
+uniform vec3 backgroundColour;
+uniform float dimStrength;
+attribute vec3 formColour;
 attribute vec2 bodyLook;
 varying vec3 vColour;
 varying vec3 vNormal;
 varying vec2 vLook;
 void main() {
-  // The last number is 1 for a colour of the form's own.
-  vColour = mix(bodyColour, formColour.rgb, formColour.a);
+  // Faces and edges fade alike, as the colour of a sphere does before it comes.
+  vColour = bodyLook.y > 0.5
+    ? mix(backgroundColour, formColour, dimStrength)
+    : formColour;
   vLook = bodyLook;
   // The thickness has a scale of its own. It turns no normal, since each lies
   // either along it or across it.
@@ -292,7 +294,7 @@ export const createPicture: CreatePicture = (
   const tileMaterial = new ShaderMaterial({
     vertexShader: TILE_VERTEX,
     fragmentShader: TILE_FRAGMENT,
-    uniforms: { dimStrength },
+    uniforms: { backgroundColour, dimStrength },
   });
   const rimMaterial = new ShaderMaterial({
     vertexShader: FLAT_VERTEX,
@@ -371,22 +373,18 @@ export const createPicture: CreatePicture = (
       .setAttribute('position', new BufferAttribute(positions, 3))
       .setAttribute('normal', new BufferAttribute(normals, 3));
     const formColours = new BufferAttribute(
-      new Float32Array((positions.length / 3) * 4),
-      4,
+      new Float32Array(positions.length),
+      3,
     );
-    geometry.setAttribute('formColour', formColours);
-    const attribute = (name: string, size: number) => {
-      const values = new InstancedBufferAttribute(
-        new Float32Array(places * size),
-        size,
-      ).setUsage(DynamicDrawUsage);
-      geometry.setAttribute(name, values);
-      return values;
-    };
-    const colours = attribute('bodyColour', 3);
-    const looks = attribute('bodyLook', 2);
+    const looks = new InstancedBufferAttribute(
+      new Float32Array(places * 2),
+      2,
+    ).setUsage(DynamicDrawUsage);
+    geometry
+      .setAttribute('formColour', formColours)
+      .setAttribute('bodyLook', looks);
     const mesh = instances(geometry, tileMaterial, places);
-    return { mesh, geometry, formColours, colours, looks, places };
+    return { mesh, geometry, formColours, looks, places };
   };
   type Tile = ReturnType<typeof makeTile>;
   const tiles = new Map<Solid, Tile>();
@@ -473,20 +471,18 @@ export const createPicture: CreatePicture = (
 
   const placeTiles = ({ bodies, thickness }: Scene) => {
     for (const { mesh } of tiles.values()) mesh.count = 0;
-    for (const { solid, at, radius, colour, dimmed } of bodies) {
+    for (const { solid, at, radius, dimmed } of bodies) {
       const tile = solid === null ? undefined : tiles.get(solid);
       if (tile === undefined) continue;
-      const { mesh, colours, looks } = tile;
+      const { mesh, looks } = tile;
       const index = mesh.count;
       mesh.count += 1;
       matrix.makeScale(radius, radius, thickness).setPosition(at);
       mesh.setMatrixAt(index, matrix);
-      colours.setXYZ(index, ...colour);
       looks.setXY(index, 0, dimmed ? 1 : 0);
     }
-    for (const { mesh, colours, looks } of tiles.values()) {
+    for (const { mesh, looks } of tiles.values()) {
       mesh.instanceMatrix.needsUpdate = true;
-      colours.needsUpdate = true;
       looks.needsUpdate = true;
     }
   };
@@ -547,8 +543,7 @@ export const createPicture: CreatePicture = (
         }
         const { formColours } = tile;
         solid.fills.forEach((form, corner) => {
-          const own = colours[form] ?? null;
-          formColours.setXYZW(corner, ...(own ?? NO_COLOUR), own ? 1 : 0);
+          formColours.setXYZ(corner, ...colours[form]!);
         });
         formColours.needsUpdate = true;
       }

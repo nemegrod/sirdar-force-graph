@@ -68,7 +68,7 @@ it('makes, grows, colours and disposes the plates', () => {
     return plates;
   };
 
-  picture.setSolids(new Map([[solid, { nodes: 1, colours: [null] }]]));
+  picture.setSolids(new Map([[solid, { nodes: 1, colours: [[0, 1, 0]] }]]));
   const [first] = draw(body(0));
   expect(first!.count).toBe(1);
   expect([...first!.instanceMatrix.array].slice(0, 11)).toEqual([
@@ -79,20 +79,13 @@ it('makes, grows, colours and disposes the plates', () => {
   const disposed = vi.fn();
   first!.geometry.addEventListener('dispose', disposed);
 
-  // More nodes than room, and a colour of its own.
+  // More nodes than room, and another colour.
   picture.setSolids(new Map([[solid, { nodes: 2, colours: [[1, 0, 0]] }]]));
   expect(disposed).toHaveBeenCalledTimes(1);
   const second = draw(body(0), body(50));
   expect(second.map(({ count }) => count)).toEqual([2]);
   const colours = second[0]!.geometry.getAttribute('formColour').array;
-  expect([...colours].slice(0, 4)).toEqual([1, 0, 0, 1]);
-
-  // For the edges, and a form without a colour, that of the node.
-  const own = second[0]!.geometry.getAttribute('bodyColour').array;
-  expect([...own].slice(0, 6)).toEqual([0, 0, 1, 0, 0, 1]);
-  solid.fills.forEach((form, corner) => {
-    expect(colours[corner * 4 + 3]).toBe(form < 0 ? 0 : 1);
-  });
+  expect([...colours].slice(0, 3)).toEqual([1, 0, 0]);
 
   second[0]!.geometry.addEventListener('dispose', disposed);
   picture.setSolids(new Map());
@@ -101,9 +94,9 @@ it('makes, grows, colours and disposes the plates', () => {
 
   // A drawing whose forms fill nothing has a plate without triangles.
   const line = 'M0 0L1 0Z';
-  const forms = [{ d: line, evenOdd: false, fill: null }];
+  const forms = [{ d: line, evenOdd: false, fill: 'red' }];
   const empty = solidOf({ forms, outer: line, bottom: 0, holes: false });
-  picture.setSolids(new Map([[empty, { nodes: 1, colours: [null] }]]));
+  picture.setSolids(new Map([[empty, { nodes: 1, colours: [[0, 1, 0]] }]]));
   const [nothing] = draw({ ...body(0), solid: empty });
   expect(nothing!.geometry.getAttribute('position').count).toBe(0);
   picture.dispose();

@@ -183,7 +183,7 @@ export function withSizes({ nodes, links }: GraphData): GraphData {
  * A shape as `svgShape` would give it, made by hand: a triangle in canonical
  * path text. New objects at every call.
  */
-export function handShape(fill: string | null = null): SvgShape {
+export function handShape(fill = 'black'): SvgShape {
   const d = 'M-0.8 -0.6L0.8 -0.6L0 0.6Z';
   return {
     drawing: {

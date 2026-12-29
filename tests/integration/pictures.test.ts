@@ -23,6 +23,9 @@ const nodes = (colour?: string): GraphNode[] => {
   ];
 };
 
+/** Of the form without a fill, as the browser writes it. */
+const BLACK = 'rgb(0, 0, 0)';
+
 const elements = (id: string) =>
   [...node(id).querySelectorAll('*')].map(
     (each) => each.getAttribute('class') ?? each.tagName,
@@ -34,7 +37,7 @@ const fills = (id: string) => forms(id).map(({ style }) => style.fill);
 const scale = (id: string) =>
   node(id).querySelector('.sfg-node-body')!.getAttribute('transform');
 
-it('are drawn by their forms, each with its size and colour', async () => {
+it('are drawn by their forms, each with its size', async () => {
   await open({ nodes: nodes(), links: [] });
   const expected = [
     ...['sfg-node-hit', 'sfg-node-body'],
@@ -44,8 +47,9 @@ it('are drawn by their forms, each with its size and colour', async () => {
   expect(elements('one')).toEqual(expected);
   expect(elements('two')).toEqual(expected);
   expect([scale('one'), scale('two')]).toEqual(['scale(20)', 'scale(6)']);
-  expect(fills('one')).toEqual(['teal', 'red']);
-  expect(fills('two')).toEqual(['', 'red']);
+  // Not the colour of the node.
+  expect(fills('one')).toEqual([BLACK, 'red']);
+  expect(fills('two')).toEqual([BLACK, 'red']);
   expect(forms('one').map((form) => form.getAttribute('d'))).toEqual(
     (shared.drawing as Drawing).forms.map(({ d }) => d),
   );
@@ -70,9 +74,9 @@ it('stay for equal data and follow other data', async () => {
   expect(forms('one')[0]).toBe(before[0]);
 
   const [one, ...others] = nodes('blue');
-  graph.update({ nodes: [{ ...one!, size: 30, color: 'navy' }, ...others] });
+  graph.update({ nodes: [{ ...one!, size: 30 }, ...others] });
   await settled();
-  expect(fills('one')).toEqual(['navy', 'blue']);
+  expect(fills('one')).toEqual([BLACK, 'blue']);
   expect(scale('one')).toBe('scale(30)');
 });
 
@@ -96,7 +100,7 @@ it('cut holes by the rule of each form, and ignore a form of 3D', async () => {
   ]);
 });
 
-it('follow another shape, size or colour, each by itself', async () => {
+it('follow another shape or size, each by itself', async () => {
   const data = (one: Partial<GraphNode>) => ({
     nodes: [{ id: 'one', shape: shared, size: 20, color: 'teal', ...one }],
     links: [],
@@ -108,15 +112,13 @@ it('follow another shape, size or colour, each by itself', async () => {
   };
 
   await given({ shape: shape('blue') });
-  expect(fills('one')).toEqual(['teal', 'blue']);
+  expect(fills('one')).toEqual([BLACK, 'blue']);
   await given({ size: 30 });
   expect(scale('one')).toBe('scale(30)');
-  await given({ color: 'navy' });
-  expect(fills('one')).toEqual(['navy', 'red']);
   await given({ shape: 'circle' });
   expect(forms('one')).toEqual([]);
   expect(node('one').querySelector('circle.sfg-node-shape')).not.toBeNull();
   await given({});
-  expect(fills('one')).toEqual(['teal', 'red']);
+  expect(fills('one')).toEqual([BLACK, 'red']);
   expect(node('one').querySelector('.sfg-node-shape')).toBeNull();
 });

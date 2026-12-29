@@ -129,10 +129,6 @@ describe('the default look', () => {
     }
   });
 
-  it('gives a form of a picture without a colour that of a node', () => {
-    expect(sheet).toMatch(/\.sfg-node-form\s*\{\s*fill:\s*var\(--sfgi-node\)/);
-  });
-
   it('sizes text by the root font size, so that it grows with it', () => {
     const sizes = [...sheet.matchAll(/(?<![\w-])font-size:\s*([^;]+);/g)];
     expect(sizes.length).toBeGreaterThan(10);

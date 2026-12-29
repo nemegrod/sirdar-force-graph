@@ -103,7 +103,7 @@ function dressNode(
       .attr('r', Math.max(radius, HIT_RADIUS));
   }
   if (picture === null) appendOutline(group, node, radius, hatchId);
-  else appendPicture(group, picture, node);
+  else appendPicture(group, picture, radius);
   const lowest = picture === null ? radius : picture.bottom * radius;
   group
     .append('text')
@@ -113,24 +113,20 @@ function dressNode(
     .text(cutLabel(node.label, maxLength));
 }
 
-/** The forms of a picture in their order, without the pattern of the node. */
-function appendPicture(
-  group: Layer,
-  { forms }: Drawing,
-  { size, color }: ModelNode,
-): void {
+/** The forms of a picture in their order and in colours of their own. */
+function appendPicture(group: Layer, { forms }: Drawing, radius: number): void {
   // One body, so that dimming takes all forms as one.
   const body = group
     .append('g')
     .attr('class', 'sfg-node-body')
-    .attr('transform', `scale(${size})`);
+    .attr('transform', `scale(${radius})`);
   for (const { d, evenOdd, fill } of forms) {
     body
       .append('path')
       .attr('class', 'sfg-node-form')
       .attr('d', d)
       .attr('fill-rule', evenOdd ? 'evenodd' : 'nonzero')
-      .style('fill', () => fill ?? color);
+      .style('fill', fill);
   }
 }
 

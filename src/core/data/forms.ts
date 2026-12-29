@@ -14,8 +14,8 @@ export interface Drawing {
     /** Path text of absolute M, L, C and Z, as `isPathText` takes it. */
     readonly d: string;
     readonly evenOdd: boolean;
-    /** A colour that the browser takes; null: that of the node. */
-    readonly fill: string | null;
+    /** A colour that the browser takes. */
+    readonly fill: string;
   }[];
   /** The outer contour, path text without C and with numbers from -1 to 1. */
   readonly outer: string;
@@ -165,7 +165,8 @@ function isForm(value: unknown): boolean {
   return (
     isPathText(d) &&
     typeof evenOdd === 'boolean' &&
-    (fill === null || (typeof fill === 'string' && isColour(fill)))
+    typeof fill === 'string' &&
+    isColour(fill)
   );
 }
 

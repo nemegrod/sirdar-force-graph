@@ -243,7 +243,6 @@ export class Stage3DController implements Stage3D {
       this.canvas.remove();
       throw error;
     }
-    this.giveSolids();
     this.overlay = createOverlay(host);
     host.setAttribute('tabindex', '0');
     host.setAttribute('role', 'application');
@@ -320,7 +319,7 @@ export class Stage3DController implements Stage3D {
     const { settings } = input;
     this.host.setAttribute('aria-label', settings.texts.graphName3D);
     const relooked = this.takeLook();
-    if (renewed || relooked) this.giveSolids();
+    if (previous === null || renewed || relooked) this.giveSolids();
     // Nothing that is drawn is another, as when an application renders again.
     if (previous !== null && !relooked && sameInput(previous, input)) return;
     if (
@@ -380,9 +379,7 @@ export class Stage3DController implements Stage3D {
         nodes: (use?.nodes ?? 0) + 1,
         colours:
           use?.colours ??
-          solid.colours.map((colour) =>
-            colour === null ? null : this.colours.rgbOf(colour),
-          ),
+          solid.colours.map((colour) => this.colours.rgbOf(colour)),
       });
     }
     this.picture.setSolids(solids);

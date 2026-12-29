@@ -35,6 +35,10 @@ const OFF = /^(|inherit|unset|revert(-layer)?|none|initial)$/i;
 
 const NONE = 'none';
 const GRADIENT = 'url(';
+/** Handed down as a word, so that a `color` further in counts. */
+const CURRENT = 'currentcolor';
+/** Of a form without a colour that can be used, as in any SVG. */
+const BLACK = '#000';
 
 /** An open element, with what it hands on. */
 interface Open {
@@ -44,8 +48,10 @@ interface Open {
    */
   readonly holds: 'forms' | 'animation' | 'nothing';
   readonly matrix: Matrix;
-  /** A colour, `NONE`, `GRADIENT`, or '' for the colour of the node. */
+  /** A colour, `NONE`, `GRADIENT` or `CURRENT`. */
   readonly fill: string;
+  /** What `CURRENT` stands for. */
+  readonly color: string;
   readonly evenOdd: boolean;
   readonly stroke: boolean;
   /** Its strokes have the width 0. */
@@ -59,7 +65,8 @@ interface Open {
 const ROOT: Open = {
   holds: 'forms',
   matrix: UNMOVED,
-  fill: '',
+  fill: BLACK,
+  color: BLACK,
   evenOdd: false,
   stroke: false,
   thin: false,
@@ -76,9 +83,9 @@ type Form = Drawing['forms'][number] & {
 /**
  * Turns the text of an SVG into a shape for nodes, to be made once and given to
  * any number of them. Read are the filled forms and their colours; a form
- * without a colour of its own takes that of the node. Everything else, strokes
- * and gradients among it, is dropped, and a warning in the console names its
- * kinds. A text without filled forms gives a shape that cannot be used, and
+ * without a colour is black, whatever the `color` of the node. Everything else,
+ * strokes and gradients among it, is dropped, and a warning in the console names
+ * its kinds. A text without filled forms gives a shape that cannot be used, and
  * never an error.
  */
 export function svgShape(text: string): SvgShape {
@@ -205,12 +212,21 @@ function valuesOf(
     styles.get(name) ?? uncommented(attributes.get(name) ?? '').trim();
 }
 
+// The browser takes `initial` and `currentColor` as colours, but they would be
+// those of the page.
+const IS_INITIAL = /^initial$/i;
+const IS_CURRENT = /^currentcolor$/i;
+
 function fillOf(value: string): string {
   if (/^none$/i.test(value)) return NONE;
   if (/url\(/i.test(value)) return GRADIENT;
-  // The browser takes these words as colours, but they are those of the page.
-  const ofNode = /^(currentcolor|initial)$/i.test(value) || !isColour(value);
-  return ofNode ? '' : value;
+  if (IS_CURRENT.test(value)) return CURRENT;
+  return IS_INITIAL.test(value) || !isColour(value) ? BLACK : value;
+}
+
+function colorOf(value: string, inherited: string): string {
+  if (IS_INITIAL.test(value)) return BLACK;
+  return IS_CURRENT.test(value) || !isColour(value) ? inherited : value;
 }
 
 /** Whether a value of `opacity` lets something through. */
@@ -250,6 +266,7 @@ function elementOf(
     holds: 'forms',
     matrix: joined(parent.matrix, matrixOf(attributes.get('transform') ?? '')),
     fill: handed('fill', parent.fill, fillOf),
+    color: handed('color', parent.color, (own) => colorOf(own, parent.color)),
     evenOdd: handed('fill-rule', parent.evenOdd, (own) =>
       /^evenodd$/i.test(own),
     ),
@@ -295,7 +312,7 @@ function elementOf(
       return tell('embedded content');
   }
 
-  const { matrix, fill, evenOdd } = element;
+  const { matrix, fill, color, evenOdd } = element;
   const filled = fill !== NONE;
   const data = dataOf(name, attributes);
   if (data === undefined) return HIDDEN;
@@ -311,7 +328,7 @@ function elementOf(
     forms.push({
       d: areas,
       evenOdd,
-      fill: gradient || fill === '' ? null : fill,
+      fill: gradient ? BLACK : fill === CURRENT ? color : fill,
       lost: gradient ? [...element.lost, 'gradients'] : element.lost,
     });
   }

@@ -17,7 +17,7 @@ const drawing: Drawing = {
         loop([-0.7, -0.7], [0.2, -0.7], [0.7, 0.7], [-0.7, 0.7]) +
         box(-0.4, -0.4, 0.4, 0.4),
       evenOdd: true,
-      fill: null,
+      fill: '#0000ff',
     },
     { d: box(-0.2, -0.1, 0.4, 0.3), evenOdd: false, fill: '#ff0000' },
   ],
@@ -101,22 +101,34 @@ it('has the picture on both faces, without what is covered', () => {
     expect(area(z, 0)).toBeCloseTo(AREA - BAR, 2);
     expect(area(z, 1)).toBeCloseTo(BAR, 2);
   }
-  // The edges have no form of their own.
-  for (const { normal, fill } of triangles) {
-    expect(fill < 0).toBe(normal[2] === 0);
+  // An edge has the number of the form at it: in the hole, where the bar reaches
+  // into it, that of the bar. Else no edge is the bar's.
+  const inBar = triangles.filter(
+    ({ normal, fill }) => normal[2] === 0 && fill === 1,
+  );
+  const length = inBar.reduce((sum, triangle) => sum + triangle.area, 0);
+  expect(length).toBeCloseTo(0.2 + 0.1, 2);
+  for (const { corners } of inBar) {
+    for (const [x, y] of corners) {
+      expect(x).toBeGreaterThan(-0.21);
+      expect(x).toBeLessThan(0.01);
+      expect(y).toBeGreaterThan(-0.01);
+      expect(y).toBeLessThan(0.11);
+    }
   }
+  expect(triangles.every(({ fill }) => fill === 0 || fill === 1)).toBe(true);
   // y runs up: the bar, below the middle in the picture, reaches further down.
   const bar = triangles
     .filter(({ fill }) => fill === 1)
     .flatMap(({ corners }) => corners.map(([, y]) => y));
   expect(Math.min(...bar)).toBeCloseTo(-0.2, 2);
-  expect(solidOf(drawing).colours).toEqual([null, '#ff0000']);
+  expect(solidOf(drawing).colours).toEqual(['#0000ff', '#ff0000']);
   expect(solidOf(drawing)).toBe(solidOf(drawing));
 });
 
 it('has no triangles where nothing is filled', () => {
   const line = loop([0, 0], [1, 0]);
-  const forms = [{ d: line, evenOdd: false, fill: null }];
+  const forms = [{ d: line, evenOdd: false, fill: '#0000ff' }];
   const solid = solidOf({ forms, outer: line, bottom: 0, holes: false });
   expect(solid.positions).toHaveLength(0);
 });

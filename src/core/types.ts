@@ -13,7 +13,10 @@ export interface GraphNode {
    * area of that circle, and an SVG shape reaches as far as its radius.
    */
   readonly size?: number | undefined;
-  /** The fill, any CSS colour; `--sfg-node` when omitted. */
+  /**
+   * The fill of a circle, square, sphere or cube, any CSS colour; `--sfg-node`
+   * when omitted. An SVG shape and a mesh have colours of their own.
+   */
   readonly color?: string | undefined;
   /** `circle` when omitted. */
   readonly shape?: 'circle' | 'square' | SvgShape | undefined;
@@ -22,7 +25,7 @@ export interface GraphNode {
    * for a square and a plate cut to the picture for an SVG shape.
    */
   readonly shape3D?: 'sphere' | 'cube' | GraphMesh | undefined;
-  /** On top of the colour; `none` when omitted. */
+  /** On top of `color`, and where that is drawn; `none` when omitted. */
   readonly pattern?: 'none' | 'dot' | 'hatch' | undefined;
   /** Further texts that the search finds the node by; never displayed. */
   readonly searchTerms?: readonly string[] | undefined;
@@ -56,6 +59,8 @@ export interface GraphMesh {
    * from outside.
    */
   readonly triangles: readonly number[];
+  /** Of the whole form, any CSS colour; the grey `#8a8883` when omitted. */
+  readonly color?: string | undefined;
 }
 
 /** A link from one node to another and, optionally, its look. */
