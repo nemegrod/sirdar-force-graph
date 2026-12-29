@@ -17,7 +17,11 @@ const dist = join(root, 'dist');
 const NAME = 'sirdar-force-graph';
 
 /** Bytes with gzip. */
-const LIMITS = { 'main-and-react': 80_000, 'three-d': 200_000 };
+const LIMITS = {
+  'main-and-react': 64_000,
+  'with-svg-shape': 68_000,
+  'three-d': 200_000,
+};
 
 /** @param {string} file */
 const short = (file) => relative(root, file).split(sep).join('/');
@@ -209,6 +213,15 @@ async function weightOf(name) {
   });
   if (!('output' in result))
     return fail(`scripts/size/${name}.js is not built`);
+  // It stands in the warnings of the helper and nowhere else in the core.
+  if (
+    name === 'main-and-react' &&
+    result.output.some(
+      (file) => file.type === 'chunk' && file.code.includes('svgShape'),
+    )
+  ) {
+    fail(`scripts/size/${name}.js: svgShape is not left out of the build`);
+  }
   const bytes = result.output
     .map((file) => (file.type === 'chunk' ? gzipSync(file.code).length : 0))
     .reduce((sum, size) => sum + size, 0);
@@ -218,7 +231,7 @@ async function weightOf(name) {
 }
 
 const weights = async () =>
-  `${await weightOf('main-and-react')}, ${await weightOf('three-d')} (gzip)`;
+  `${await weightOf('main-and-react')}, ${await weightOf('with-svg-shape')}, ${await weightOf('three-d')} (gzip)`;
 
 /** @type {[string, () => string | Promise<string>][]} */
 const checks = [
