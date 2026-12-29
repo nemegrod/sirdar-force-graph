@@ -13,13 +13,13 @@ import {
   loopsOf,
   sweep,
 } from '../core/data/plane.js';
-import type { PlaneForm, Span } from '../core/data/plane.js';
+import type { PlaneForm, Span, Sweep } from '../core/data/plane.js';
 import type { GraphMesh, MeshPart } from '../core/types.js';
 import { outlineOf } from './outline.js';
 
 /** Of the grid, for half the box: finer than a pixel at the largest zoom. */
 const STEPS = 2_048;
-/** The share of that half by which a curve may miss its pieces. */
+/** The share of that half by which a curve or a round corner may miss its pieces. */
 const TOLERANCE = 1 / 500;
 /** From one size to the next for which a line of so many px has its own plate. */
 const SIZE_STEP = 1.5;
@@ -220,6 +220,7 @@ type Corner = readonly [number, number];
 function plateOf({ forms, outer }: Drawing, size: number): Solid {
   // The ends of the curves are enough to say how fine their pieces must be.
   const { half } = boxOf(forms.flatMap(({ d }) => flatten(d, Infinity)));
+  const lined = forms.some(({ line }) => line !== undefined);
   /** Each fill, and over it the line of the same form. */
   const layers: (PlaneForm & {
     readonly colour: string;
@@ -311,29 +312,43 @@ function plateOf({ forms, outer }: Drawing, size: number): Solid {
     );
   };
 
-  strips.forEach((spans, strip) => {
-    const isGap = (span: number) => (spans[span]?.form ?? -1) < 0;
-    const at = (line: number) => (stop: number) => place(stop, lines[line]!);
-    spans.forEach(({ form, x }, span) => {
-      if (form < 0) return;
-      const upper = between(strip, x[0], x[1]);
-      const lower = between(strip + 1, x[2], x[3]);
-      const top = upper.map(at(strip));
-      const bottom = lower.map(at(strip + 1));
-      // From left to right, each time to the nearer of the two next points.
-      for (let i = 0, j = 0; i + 1 < top.length || j + 1 < bottom.length;) {
-        const onTop =
-          j + 1 >= bottom.length ||
-          (i + 1 < top.length && upper[i + 1]! <= lower[j + 1]!);
-        const next = onTop ? top[i + 1]! : bottom[j + 1]!;
-        both(top[i]!, bottom[j]!, next, form);
-        if (onTop) i += 1;
-        else j += 1;
-      }
-      if (isGap(span - 1)) wall(top[0]!, bottom[0]!, form);
-      if (isGap(span + 1)) wall(bottom.at(-1)!, top.at(-1)!, form);
+  // The area of a line is made of many small pieces, and each of their corners
+  // cuts the whole plate from side to side, so there the strips are joined again.
+  const runs = runsOf(swept, lined);
+  /** The points at the ends of the runs, by line; all others may be left out. */
+  const fixed = lines.map(() => new Set<number>());
+  for (const { left, right, top } of runs) {
+    for (const line of [top, top + left.length - 1]) {
+      const [from, to] = [left[line - top]!, right[line - top]!];
+      for (const x of between(line, from, to)) fixed[line]!.add(x);
+    }
+  }
+  for (const { form, top, left, right, open } of runs) {
+    if (form < 0) continue;
+    const bottom = top + left.length - 1;
+    const at = ([x, line]: Stop) => place(x, lines[line]!);
+    const [before, after] = [left, right].map((side) =>
+      straightened(side, top, lines, fixed),
+    ) as [Stop[], Stop[]];
+    before.slice(1).forEach((to, i) => {
+      const from = before[i]!;
+      if (open[from[1] - top]![0]) wall(at(from), at(to), form);
     });
-  });
+    after.slice(1).forEach((to, i) => {
+      const from = after[i]!;
+      if (open[from[1] - top]![1]) wall(at(to), at(from), form);
+    });
+    const [upper, lower] = [
+      between(top, left[0]!, right[0]!),
+      between(bottom, left.at(-1)!, right.at(-1)!),
+    ].map((row, i): Stop[] => row.map((x) => [x, i === 0 ? top : bottom]));
+    // Down the left side and along the bottom, along the top and down the right.
+    const sides = [
+      [...before, ...lower!.slice(1)],
+      [...upper!, ...after.slice(1)],
+    ] as const;
+    fillRun(sides, lines, (a, b, c) => both(at(a), at(b), at(c), form));
+  }
 
   // Level edges: where only one of the two strips at a line is filled.
   lines.forEach((y, line) => {
@@ -350,7 +365,7 @@ function plateOf({ forms, outer }: Drawing, size: number): Solid {
 
   let contour = flatten(outer, Infinity);
   let reach = 1;
-  if (forms.some(({ line }) => line !== undefined)) {
+  if (lined) {
     // The one that is given runs along the middle of the lines.
     const within = inside(swept);
     const border = boundary(swept, (strip, span) => within[strip]![span]!);
@@ -377,6 +392,120 @@ function plateOf({ forms, outer }: Drawing, size: number): Solid {
   };
 }
 
+/** A point on a line of a sweep: its x, and the number of the line. */
+type Stop = readonly [x: number, line: number];
+
+/** Spans of one form that stand right under one another. */
+interface Run {
+  readonly form: number;
+  /** The number of the uppermost line. */
+  readonly top: number;
+  /** x at the left and right on each line, the uppermost first. */
+  readonly left: number[];
+  readonly right: number[];
+  /** In each strip whether nothing is filled at the left and at the right. */
+  readonly open: (readonly [boolean, boolean])[];
+}
+
+/** The spans of a sweep, gaps too; each by itself unless they are `joined`. */
+function runsOf({ strips }: Sweep, joined: boolean): Run[] {
+  const runs: Run[] = [];
+  let above = new Map<number, Run>();
+  strips.forEach((spans, strip) => {
+    const isGap = (span: number) => (spans[span]?.form ?? -1) < 0;
+    const here = new Map<number, Run>();
+    spans.forEach(({ form, x }, span) => {
+      let run = above.get(x[0]);
+      if (run?.form !== form || run.right.at(-1) !== x[1] || x[0] === x[1]) {
+        run = { form, top: strip, left: [x[0]], right: [x[1]], open: [] };
+        runs.push(run);
+      }
+      run.left.push(x[2]);
+      run.right.push(x[3]);
+      run.open.push([isGap(span - 1), isGap(span + 1)]);
+      if (joined && x[2] < x[3]) here.set(x[2], run);
+    });
+    above = here;
+  });
+  return runs;
+}
+
+/**
+ * One side of a run without the points that a straight piece passes within a
+ * step. It is a matter of the points alone, so that the runs on both sides leave
+ * out the same and no gap opens.
+ */
+function straightened(
+  side: readonly number[],
+  top: number,
+  lines: readonly number[],
+  fixed: readonly ReadonlySet<number>[],
+): Stop[] {
+  const kept: Stop[] = [[side[0]!, top]];
+  let [least, most] = [-Infinity, Infinity];
+  for (let i = 1; i < side.length; i += 1) {
+    const line = top + i;
+    const slope = (play: number) => {
+      const [x, from] = kept.at(-1)!;
+      return (side[i]! + play - x) / (lines[line]! - lines[from]!);
+    };
+    if (slope(0) < least || slope(0) > most) {
+      kept.push([side[i - 1]!, line - 1]);
+      [least, most] = [-Infinity, Infinity];
+    }
+    if (fixed[line]!.has(side[i]!)) {
+      kept.push([side[i]!, line]);
+      [least, most] = [-Infinity, Infinity];
+    } else {
+      least = Math.max(least, slope(-1));
+      most = Math.min(most, slope(1));
+    }
+  }
+  return kept;
+}
+
+/**
+ * Triangles for what lies between two chains of points that never go upwards.
+ * They have their first and last point in common. Each point is joined to those
+ * before it that it can see, and only points that cannot be are left waiting.
+ */
+function fillRun(
+  chains: readonly [readonly Stop[], readonly Stop[]],
+  lines: readonly number[],
+  triangle: (a: Stop, b: Stop, c: Stop) => void,
+): void {
+  const add = (a: Stop, b: Stop, c: Stop, side: number): boolean => {
+    const [ay, by, cy] = [lines[a[1]]!, lines[b[1]]!, lines[c[1]]!];
+    const area = (b[0] - a[0]) * (cy - ay) - (by - ay) * (c[0] - a[0]);
+    if (side === 0 ? area >= 0 : area <= 0) return false;
+    if (side === 0) triangle(a, b, c);
+    else triangle(a, c, b);
+    return true;
+  };
+  const points = [
+    ...chains[0].map((at) => ({ at, side: 0 })),
+    ...chains[1].slice(1, -1).map((at) => ({ at, side: 1 })),
+  ].sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]);
+  let waiting = points.slice(0, 1);
+  points.slice(1).forEach((point, i) => {
+    const last = waiting.at(-1)!;
+    if (i > 0 && (point.side !== last.side || i === points.length - 2)) {
+      for (let j = 1; j < waiting.length; j += 1) {
+        add(waiting[j - 1]!.at, waiting[j]!.at, point.at, last.side);
+      }
+      waiting = [last];
+    } else {
+      while (
+        waiting.length > 1 &&
+        add(waiting.at(-2)!.at, waiting.at(-1)!.at, point.at, point.side)
+      ) {
+        waiting.pop();
+      }
+    }
+    waiting.push(point);
+  });
+}
+
 /** What a line covers on a node of a size. Its dashes are closed. */
 function areaOf(
   { width, fixed, join, cap }: DrawnLine,
@@ -388,7 +517,7 @@ function areaOf(
   // Each subpath is one of the loops.
   const closed = d.split(/(?=M)/).map((subpath) => subpath.includes('Z'));
   const within = Math.min(WIDEST, Math.max(THINNEST, half));
-  return outlineOf(loops, closed, within, join, cap);
+  return outlineOf(loops, closed, within, join, cap, TOLERANCE);
 }
 
 /** The outer contour in front and behind, and across the plate at each point. */

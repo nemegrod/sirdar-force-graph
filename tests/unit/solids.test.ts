@@ -203,6 +203,28 @@ describe('the lines of a picture', () => {
     }
   });
 
+  it('take few triangles, and stay closed where many of them cross', () => {
+    const lines = (d: string) =>
+      solidOf(
+        svgShape(
+          `<svg fill="none" stroke="red" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="${d}"/></svg>`,
+        ).drawing as Drawing,
+        10,
+      );
+    const icon = lines(
+      'M12 1v4M12 19v4M1 12h4M19 12h4M4.2 4.2l2.9 2.9M16.9 16.9l2.9 2.9M4.2 19.8l2.9-2.9M16.9 7.1l2.9-2.9',
+    );
+    expect(trianglesOf(icon).length).toBeLessThan(1500);
+    const crossed = lines('M2 2C9 4 4 20 22 21M2 21C8 3 18 22 22 3M1 9L23 14Z');
+    for (const solid of [icon, crossed]) {
+      const triangles = trianglesOf(solid);
+      expect(openEdges(triangles)).toEqual([]);
+      for (const { turned, normal } of triangles) {
+        expect(dot(turned, normal)).toBeGreaterThan(0);
+      }
+    }
+  });
+
   it('end at a width of ten sizes, and never fall out of the plate', () => {
     const wide = solidOf(framed({ width: 1e7 }), 10);
     expect(wide.reach).toBeLessThan(16);

@@ -23,6 +23,8 @@ const turnOf = (loop: readonly number[]) =>
   }, 0);
 
 const CORNER = [0, 0, 10, 0, 10, 10];
+/** How far what is round may be from its circle. */
+const FINE = 0.002;
 const HALF_ROUND = Math.PI / 2;
 
 it.each([
@@ -34,7 +36,7 @@ it.each([
 ] as const)('covers a corner of %s with ends of %s', (join, cap, area) => {
   // Each way round, two pieces of 10 by 2 that share a square of 1.
   for (const loop of [CORNER, [10, 10, 10, 0, 0, 0]]) {
-    const outline = outlineOf([loop], [false], 1, join, cap);
+    const outline = outlineOf([loop], [false], 1, join, cap, FINE);
     expect(areaOf(outline)).toBeCloseTo(area - 1, 1);
     for (const each of outline) expect(turnOf(each)).toBeLessThan(0);
   }
@@ -43,12 +45,12 @@ it.each([
 it('goes round a closed line, and cuts a corner that is too sharp', () => {
   const square = [0, 0, 10, 0, 10, 10, 0, 10];
   for (const loop of [square, [...square, 0, 0]]) {
-    const outline = outlineOf([loop], [true], 1, 'miter', 'round');
+    const outline = outlineOf([loop], [true], 1, 'miter', 'round', FINE);
     expect(areaOf(outline)).toBeCloseTo(144 - 64, 1);
   }
   const farthest = (x: number) =>
     Math.max(
-      ...outlineOf([[0, 0, 10, 0, 0, x]], [false], 1, 'miter', 'butt')
+      ...outlineOf([[0, 0, 10, 0, 0, x]], [false], 1, 'miter', 'butt', FINE)
         .flat()
         .filter((_, i) => i % 2 === 0),
     );
@@ -60,11 +62,18 @@ it('goes round a closed line, and cuts a corner that is too sharp', () => {
 it('is a dot where a line has no length, and turns back on itself', () => {
   const dot = [3, 3, 3, 3];
   const areas = (['butt', 'square', 'round'] as const).map((cap) =>
-    areaOf(outlineOf([dot], [false], 1, 'miter', cap)),
+    areaOf(outlineOf([dot], [false], 1, 'miter', cap, FINE)),
   );
   expect(areas[0]).toBe(0);
   expect(areas[1]).toBeCloseTo(4, 1);
   expect(areas[2]).toBeCloseTo(Math.PI, 1);
-  const back = outlineOf([[0, 0, 10, 0, 5, 0]], [false], 1, 'round', 'butt');
+  const back = outlineOf(
+    [[0, 0, 10, 0, 5, 0]],
+    [false],
+    1,
+    'round',
+    'butt',
+    FINE,
+  );
   expect(areaOf(back)).toBeCloseTo(20 + HALF_ROUND, 1);
 });

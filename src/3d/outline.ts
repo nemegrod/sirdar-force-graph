@@ -10,12 +10,11 @@ type Pair = readonly [x: number, y: number];
 
 /** The farthest tip of a corner, over half the width; beyond it is cut off. */
 const MITER_LIMIT = 4;
-/** One piece of a round corner or end: 32 go round a whole circle. */
-const ROUND_STEP = Math.PI / 16;
 
 /**
  * Along each of the loops, `half` to either side. One that is not `closed` has
- * two ends in place of its last piece.
+ * two ends in place of its last piece. What is round misses the circle by at most
+ * `tolerance`.
  */
 export function outlineOf(
   loops: readonly (readonly number[])[],
@@ -23,8 +22,14 @@ export function outlineOf(
   half: number,
   join: DrawnLine['join'],
   cap: DrawnLine['cap'],
+  tolerance: number,
 ): number[][] {
   const areas: number[][] = [];
+  /** The turn at which a piece of a round corner is so far from the circle. */
+  const roundStep = Math.min(
+    Math.PI / 4,
+    2 * Math.acos(1 - Math.min(1, tolerance / half)),
+  );
 
   /**
    * What lies between two directions from a point, on the outer side of a corner
@@ -41,7 +46,7 @@ export function outlineOf(
     const cosine = (from[0] * to[0] + from[1] * to[1]) / (half * half);
     if (look === 'round') {
       const angle = Math.acos(Math.min(1, Math.max(-1, cosine)));
-      const steps = Math.ceil(angle / ROUND_STEP);
+      const steps = Math.ceil(angle / roundStep);
       for (let i = 1; i < steps; i += 1) {
         const [cos, sin] = [
           Math.cos((angle * i) / steps),
