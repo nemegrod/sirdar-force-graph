@@ -424,7 +424,11 @@ describe('any graph', () => {
       '../data/compare-code-points.js',
     ]);
     expect(valueImports('data/compare-code-points')).toEqual([]);
-    expect(valueImports('stage/geometry')).toEqual(['../cut-label.js']);
+    expect(valueImports('stage/geometry')).toEqual([
+      '../cut-label.js',
+      './contour.js',
+    ]);
+    expect(valueImports('stage/contour')).toEqual([]);
     expect(valueImports('cut-label')).toEqual([]);
   });
 });
