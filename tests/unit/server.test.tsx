@@ -35,6 +35,6 @@ it('reads an SVG, without its colours', () => {
   const text =
     '<svg><rect width="4" height="4"/><path fill="red" d="M1 1h1v1"/></svg>';
   expect(core.svgShape(text)).toMatchObject({
-    drawing: { forms: [{ fill: null }, { fill: null }], holes: false },
+    drawing: { forms: [{ fill: '#000' }, { fill: '#000' }], holes: false },
   });
 });

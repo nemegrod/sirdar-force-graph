@@ -193,6 +193,13 @@ describe('a picture', () => {
     expect(Math.max(Math.abs(x!) / 8, Math.abs(y!) / 6)).toBeCloseTo(1);
   });
 
+  it('takes the room of the circle of its size, which holds all of it', () => {
+    const node = { radius: 10, square: false };
+    expect(nodeExtent({ ...node, picture: notched }, 'a', [], text)).toEqual(
+      nodeExtent({ ...node, picture: null }, 'a', [], text),
+    );
+  });
+
   it('has loops on its border that pass it by 28 px', () => {
     const node = at(0);
     const [x1, y1, , , , , x2, y2] = numbers(loopPath(node, 0, 1));

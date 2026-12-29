@@ -156,6 +156,10 @@ it('are marked round their contour, and circles as ever', async () => {
   expect(band.getAttribute('d')).toBe(outer);
   expect(band.style.strokeWidth).toBe('0.1px');
   expect(node('one').querySelector('.sfg-node-pin')).toBeNull();
+  // The pointer finds it near the middle, whatever its size, and in its holes.
+  const [near, , within] = node('one').querySelectorAll('*');
+  expect(near!.getAttribute('r')).toBe('10');
+  expect(within!.getAttribute('d')).toBe(outer);
 
   graph.select('one');
   graph.highlight('one');
