@@ -1,10 +1,12 @@
+import type { NodeForms } from './forms.js';
+
 /** The id the application gave the node. */
 export type NodeId = string;
 /** Made at the intake; never the id the application gave the link. */
 export type LinkId = string;
 
 /** A node with clean values only. */
-export interface ModelNode {
+export interface ModelNode extends NodeForms {
   readonly id: NodeId;
   /** Never empty. */
   readonly label: string;
@@ -12,8 +14,9 @@ export interface ModelNode {
   readonly spoken: string | null;
   readonly caption: string | null;
   readonly group: string | null;
-  readonly square: boolean;
-  /** Half the width in px at 100 % zoom. */
+  /** As given, in px at 100 % zoom. */
+  readonly size: number;
+  /** Half the width in 2D, in px at 100 % zoom. */
   readonly radius: number;
   readonly color: string | null;
   readonly pattern: 'none' | 'dot' | 'hatch';

@@ -115,7 +115,7 @@ export class GraphStore {
     this.ready = (options.status ?? 'ready') === 'ready';
     this.resolved = resolveSettings(options.settings);
     this.intake = buildGraph(options.nodes, options.links);
-    warnOfIgnored(this.intake.ignored);
+    warnOfFaults(this.intake);
     this.graph = this.intake.graph;
     this.view = initialViewState(this.resolved);
     this.mode = new ModeSwitch({
@@ -632,10 +632,19 @@ export class GraphStore {
   }
 
   private takeData(): void {
-    const intake = buildGraph(this.options.nodes, this.options.links);
-    const { given, ignored } = this.intake;
+    const intake = buildGraph(
+      this.options.nodes,
+      this.options.links,
+      this.graph,
+    );
+    const { given, ignored, unusable } = this.intake;
     // The same faults again are no reason for another warning.
-    if (!sameIgnored(ignored, intake.ignored)) warnOfIgnored(intake.ignored);
+    if (
+      !sameIgnored(ignored, intake.ignored) ||
+      !sameItems(unusable, intake.unusable)
+    ) {
+      warnOfFaults(intake);
+    }
     // Equal objects stay, so that equal data is no news. One that differs only
     // in members of the application's own is told, and nothing is drawn.
     this.intake = {
@@ -733,16 +742,21 @@ function sameIgnored(
 }
 
 /** One warning for each delivery, with counts only: the data may be private. */
-function warnOfIgnored({ nodes, links }: GraphState['ignored']): void {
+function warnOfFaults({ ignored, unusable }: Intake): void {
   const count = (many: number, name: string) =>
     many === 0 ? [] : [`${many} ${name}${many === 1 ? '' : 's'}`];
+  const { nodes, links } = ignored;
+  const left = [...count(nodes.length, 'node'), ...count(links.length, 'link')];
+  const verb = nodes.length + links.length === 1 ? 'was' : 'were';
   const parts = [
-    ...count(nodes.length, 'node'),
-    ...count(links.length, 'link'),
+    ...(left.length === 0
+      ? []
+      : [`${left.join(' and ')} ${verb} ignored; see state().ignored`]),
+    ...count(unusable.length, 'node').map(
+      (some) =>
+        `${some} ${unusable.length === 1 ? 'has' : 'have'} a shape or shape3D that cannot be used`,
+    ),
   ];
   if (parts.length === 0) return;
-  const verb = nodes.length + links.length === 1 ? 'was' : 'were';
-  console.warn(
-    `sirdar-force-graph: ${parts.join(' and ')} ${verb} ignored; see state().ignored`,
-  );
+  console.warn(`sirdar-force-graph: ${parts.join('. ')}`);
 }

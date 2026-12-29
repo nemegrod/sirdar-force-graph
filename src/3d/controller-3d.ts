@@ -458,7 +458,7 @@ export class Stage3DController implements Stage3D {
     if (slid) this.following = false;
     // A released node goes where the layout has it; following goes on.
     const tight =
-      input.diff?.size === true &&
+      input.diff?.size3D === true &&
       this.engine.isTight(input.diff.look.nodes, input.view.shownLinks);
     if (slid || respaced || unpinned || tight) this.heat(SLIDER_HEAT);
   }

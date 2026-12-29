@@ -1,12 +1,12 @@
 import type { GraphLink, GraphNode, GraphState } from '../types.js';
 import { isColour } from './colour.js';
 import { compareCodePoints } from './compare-code-points.js';
+import { formReader, halfWidth } from './forms.js';
+import type { NodeForms } from './forms.js';
 import type { Graph, LinkId, ModelLink, ModelNode, NodeId } from './graph.js';
 
 /** The radius of a circle that is given no size. */
 const DEFAULT_SIZE = 8;
-/** Half the side of a square over the radius of the circle of equal area. */
-const SQUARE_HALF = Math.sqrt(Math.PI) / 2;
 
 /** What the application's data comes to. */
 export interface Intake {
@@ -18,12 +18,18 @@ export interface Intake {
   };
   /** What stands twice or has no node at an end. */
   readonly ignored: GraphState['ignored'];
+  /** The nodes with a `shape` or `shape3D` that cannot be used. */
+  readonly unusable: readonly NodeId[];
 }
 
-/** Builds the graph from what the application gives, which is not altered. */
+/**
+ * Builds the graph from what the application gives, which is not altered. A
+ * drawing or mesh that is equal to one of the graph before is taken from there.
+ */
 export function buildGraph(
   nodes: readonly GraphNode[],
   links: readonly GraphLink[],
+  before: Graph | null = null,
 ): Intake {
   const givenNodes = new Map<NodeId, GraphNode>();
   const ignoredNodes: GraphNode[] = [];
@@ -69,20 +75,26 @@ export function buildGraph(
     neighbours.get(target)?.add(source);
   }
 
+  const readForms = formReader(before);
+  const modelNodes = new Map<NodeId, ModelNode>();
+  const unusable: NodeId[] = [];
+  for (const [id, node] of givenNodes) {
+    const { usable, ...forms } = readForms(node);
+    if (!usable) unusable.push(id);
+    const linkCount = linksByNode.get(id)?.length ?? 0;
+    modelNodes.set(id, toModelNode(node, forms, linkCount));
+  }
+
   return {
     graph: Object.freeze<Graph>({
-      nodes: new Map(
-        [...givenNodes].map(([id, node]) => [
-          id,
-          toModelNode(node, linksByNode.get(id)?.length ?? 0),
-        ]),
-      ),
+      nodes: modelNodes,
       links: modelLinks,
       linksByNode,
       neighbours,
     }),
     given: { nodes: givenNodes, links: givenLinks },
     ignored: { nodes: ignoredNodes, links: ignoredLinks },
+    unusable,
   };
 }
 
@@ -96,9 +108,12 @@ function linkId(link: GraphLink, equals: Map<string, number>): LinkId {
   return `d:${JSON.stringify([...look, before])}`;
 }
 
-function toModelNode(node: GraphNode, linkCount: number): ModelNode {
+function toModelNode(
+  node: GraphNode,
+  forms: NodeForms,
+  linkCount: number,
+): ModelNode {
   const label = textOf(node.label) || node.id;
-  const square = node.shape === 'square';
   const size = positive(node.size) ?? DEFAULT_SIZE;
   const { pattern, searchTerms } = node;
   return {
@@ -107,8 +122,9 @@ function toModelNode(node: GraphNode, linkCount: number): ModelNode {
     spoken: textOf(node.description),
     caption: textOf(node.caption),
     group: textOf(node.group),
-    square,
-    radius: square ? size * SQUARE_HALF : size,
+    size,
+    ...forms,
+    radius: halfWidth(size, forms.square),
     color: colourOf(node.color),
     pattern: pattern === 'dot' || pattern === 'hatch' ? pattern : 'none',
     terms: [label, ...(Array.isArray(searchTerms) ? searchTerms : [])].flatMap(

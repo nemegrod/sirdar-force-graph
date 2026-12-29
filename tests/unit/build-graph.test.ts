@@ -20,7 +20,10 @@ describe('a node', () => {
       spoken: null,
       caption: null,
       group: null,
+      size: 8,
       square: false,
+      picture: null,
+      form3D: 'sphere',
       radius: 8,
       color: null,
       pattern: 'none',
@@ -86,6 +89,67 @@ describe('a node', () => {
     for (const { radius, color } of nodes.values()) {
       expect([radius, color]).toEqual([8, null]);
     }
+  });
+});
+
+describe('an SVG shape from outside', () => {
+  const OUTER = 'M-0.8 -0.6L0.8,-0.6L0 0.6Z';
+  const intake = (outer: string, form: object = {}) =>
+    buildGraph(
+      [
+        {
+          id: 'n',
+          shape: {
+            drawing: {
+              forms: [{ d: OUTER, evenOdd: false, fill: null, ...form }],
+              outer,
+              bottom: 0.6,
+              holes: false,
+            },
+          },
+        },
+      ],
+      [],
+    );
+  const picture = ({ graph }: ReturnType<typeof intake>) =>
+    graph.nodes.get('n')!.picture;
+
+  it.each([
+    OUTER,
+    'M 0 0 L 30.5 0 C 1 2,3 4,5 -6.12345 Z M0 0L1 1Z',
+    `M0 0${'L1 1'.repeat(200_000)}Z`,
+  ])('is taken with path text in the form of the package', (d) => {
+    const taken = intake(OUTER, { d });
+    expect(taken.unusable).toEqual([]);
+    expect(picture(taken)?.forms[0]?.d).toBe(d);
+  });
+
+  it.each([
+    ['another command', 'M0 0Q1 1 2 2Z'],
+    ['a relative command', 'M0 0l1 1Z'],
+    ['an exponent', 'M0 0L1e3 1Z'],
+    ['a missing number', 'M0 0L1Z'],
+    ['a missing letter', 'M0 0L1 1 2 2Z'],
+    ['foreign text', 'M0 0L1 1Z url(x)'],
+    ['two spaces', 'M0 0L1  1Z'],
+    ['too many digits', 'M0 0L12345678 1Z'],
+    ['no end', 'M0 0L1 1'],
+    ['nothing but a start', 'M0 0Z'],
+    ['no start', 'L1 1Z'],
+    ['nothing', ''],
+  ])('counts as omitted with %s in a path text', (_, text) => {
+    for (const broken of [intake(OUTER, { d: text }), intake(text)]) {
+      expect(broken.unusable).toEqual(['n']);
+      expect(picture(broken)).toBeNull();
+    }
+  });
+
+  it.each([
+    ['a number above 1', 'M0 0L1.00001 1Z'],
+    ['a curve', 'M0 0C0 0 0 0 1 1Z'],
+  ])('counts as omitted with %s in the outer contour', (_, outer) => {
+    expect(intake(OUTER, { d: outer }).unusable).toEqual([]);
+    expect(intake(outer).unusable).toEqual(['n']);
   });
 });
 

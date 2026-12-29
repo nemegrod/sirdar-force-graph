@@ -22,6 +22,7 @@ describe('the settings', () => {
         linkDistance: { min: 30, max: 200, step: 10 },
       },
       spacing: { aroundNode: 6, minLinkLength: 40 },
+      tile: { thickness: 4 },
       zoom: { min: 0.2, max: 4, maxFit: 1.5 },
       labels: {
         maxLength: 24,
