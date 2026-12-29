@@ -1,5 +1,5 @@
 import type { SvgShape } from '../types.js';
-import { isColour } from './colour.js';
+import { isColour, written } from './colour.js';
 import type { Drawing } from './forms.js';
 import { boundary, boxOf, flatten, inside, loopsOf, sweep } from './plane.js';
 import { joined, lengthOf, matrixOf, pathText, UNMOVED } from './svg-path.js';
@@ -52,6 +52,8 @@ interface Open {
   readonly fill: string;
   /** What `CURRENT` stands for. */
   readonly color: string;
+  /** 1 or more: opaque; 0 or less: nothing is seen of the fill. */
+  readonly fillOpacity: number;
   readonly evenOdd: boolean;
   readonly stroke: boolean;
   /** Its strokes have the width 0. */
@@ -67,6 +69,7 @@ const ROOT: Open = {
   matrix: UNMOVED,
   fill: BLACK,
   color: BLACK,
+  fillOpacity: 1,
   evenOdd: false,
   stroke: false,
   thin: false,
@@ -229,9 +232,19 @@ function colorOf(value: string, inherited: string): string {
   return IS_CURRENT.test(value) || !isColour(value) ? inherited : value;
 }
 
-/** Whether a value of `opacity` lets something through. */
-const isThin = (value: string) =>
-  parseFloat(value) < (value.endsWith('%') ? 100 : 1);
+/** A value of `opacity`, or the other when it is none. */
+function opacityOf(value: string, other: number): number {
+  const number = Number(value.replace(/%$/, '') || NaN);
+  if (Number.isNaN(number)) return other;
+  return value.endsWith('%') ? number / 100 : number;
+}
+
+/**
+ * How the browser writes a colour that is wholly transparent, and one that has
+ * any transparency. A mixture of colours comes back as it was and is neither.
+ */
+const UNSEEN = /^(transparent|rgba\([^()]*, 0\)|[\w-]+\([^()]*\/ 0\))$/;
+const THIN = /^(rgba\(|[\w-]+\([^()]*\/)/;
 
 /** Reads one element, adds its form and says what it hands on. */
 function elementOf(
@@ -251,14 +264,13 @@ function elementOf(
   if (parent.holds === 'animation') return HIDDEN;
 
   const value = valuesOf(attributes);
-  if (/^none$/i.test(value('display'))) return HIDDEN;
+  const opacity = opacityOf(value('opacity'), 1);
+  if (/^none$/i.test(value('display')) || opacity <= 0) return HIDDEN;
   /** What an element hands on: its own, read anew, or what it was handed. */
   const handed = <T>(key: string, before: T, read: (own: string) => T): T =>
     INHERITED.test(value(key)) ? before : read(value(key));
   const effects = [
-    isThin(value('opacity')) || isThin(value('fill-opacity'))
-      ? 'transparency'
-      : null,
+    opacity < 1 ? 'transparency' : null,
     OFF.test(value('filter')) ? null : 'filters',
     OFF.test(value('mask')) && OFF.test(value('clip-path')) ? null : 'masks',
   ] as const;
@@ -267,6 +279,7 @@ function elementOf(
     matrix: joined(parent.matrix, matrixOf(attributes.get('transform') ?? '')),
     fill: handed('fill', parent.fill, fillOf),
     color: handed('color', parent.color, (own) => colorOf(own, parent.color)),
+    fillOpacity: opacityOf(value('fill-opacity'), parent.fillOpacity),
     evenOdd: handed('fill-rule', parent.evenOdd, (own) =>
       /^evenodd$/i.test(own),
     ),
@@ -312,8 +325,11 @@ function elementOf(
       return tell('embedded content');
   }
 
-  const { matrix, fill, color, evenOdd } = element;
-  const filled = fill !== NONE;
+  const { matrix, fill, color, fillOpacity, evenOdd } = element;
+  const gradient = fill === GRADIENT;
+  const colour = gradient ? BLACK : fill === CURRENT ? color : fill;
+  const seenAs = written(colour);
+  const filled = fill !== NONE && fillOpacity > 0 && !UNSEEN.test(seenAs);
   const data = dataOf(name, attributes);
   if (data === undefined) return HIDDEN;
   if (element.hidden || (!filled && !stroked)) return seen;
@@ -324,13 +340,10 @@ function elementOf(
   // A line alone fills nothing, and far away it would make the grid coarse.
   const areas = d.replace(/M[^MLCZ]*L[^MLCZ]*Z/g, '');
   if (filled && areas !== '') {
-    const gradient = fill === GRADIENT;
-    forms.push({
-      d: areas,
-      evenOdd,
-      fill: gradient ? BLACK : fill === CURRENT ? color : fill,
-      lost: gradient ? [...element.lost, 'gradients'] : element.lost,
-    });
+    const own: Kind[] = [...element.lost];
+    if (gradient) own.push('gradients');
+    if (fillOpacity < 1 || THIN.test(seenAs)) own.push('transparency');
+    forms.push({ d: areas, evenOdd, fill: colour, lost: own });
   }
   return seen;
 }

@@ -234,6 +234,45 @@ describe('a picture', () => {
     ]);
   });
 
+  it('leaves out what is wholly transparent, and tells what is partly so', () => {
+    const plate = '<rect width="4" height="4" fill="red"/>';
+    const frame = (attributes: string) =>
+      `<rect width="90" height="9" ${attributes}/>`;
+    for (const unseen of [
+      frame('fill="transparent"'),
+      frame('fill="#f000"'),
+      frame('fill="hsl(0 50% 50% / 0)"'),
+      frame('color="rgba(1,2,3,0)" fill="currentColor"'),
+      frame('opacity="0"'),
+      frame('style="fill-opacity:0%"'),
+      `<g opacity="-1" stroke="red">${frame('')}<text>a</text></g>`,
+      `<g fill-opacity="0">${frame('fill="url(#a)"')}</g>`,
+    ]) {
+      expect(drawn(svg(plate + unseen))).toEqual(drawn(svg(plate)));
+    }
+    // No transparency at all, or none that is in force.
+    drawn(
+      svg(`${frame('fill="rgb(1, 2, 0)" opacity="100%" fill-opacity="none"')}
+        <g fill-opacity=".5">${frame('fill-opacity="1"')}</g>`),
+    );
+    expect(warn).not.toHaveBeenCalled();
+
+    const told = (content: string) => {
+      warn.mockClear();
+      expect(drawnForms(plate + content)).toHaveLength(2);
+      return warnings();
+    };
+    const thin = ['sirdar-force-graph: svgShape left out transparency'];
+    expect(told(frame('fill="#f008"'))).toEqual(thin);
+    expect(told(frame('fill="lab(50 0 0 / .5)"'))).toEqual(thin);
+    expect(told(`<g fill-opacity="50%">${frame('')}</g>`)).toEqual(thin);
+    warn.mockClear();
+    drawn(svg(plate + frame('fill-opacity="0" stroke="red"')));
+    expect(warnings()).toEqual([
+      'sirdar-force-graph: svgShape left out strokes',
+    ]);
+  });
+
   it('is not measured by a line, whose stroke is told all the same', () => {
     const square = 'M0 0h9v9h-9z';
     const alone = drawn(svg(`<path d="${square}"/>`));

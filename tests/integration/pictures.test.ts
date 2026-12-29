@@ -3,7 +3,15 @@ import { afterEach, expect, it } from 'vitest';
 import type { Drawing } from '../../src/core/data/forms.js';
 import { svgShape } from '../../src/core/index.js';
 import type { GraphNode } from '../../src/core/index.js';
-import { closeAll, node, open, settled } from '../helpers/page.js';
+import {
+  at,
+  closeAll,
+  drag,
+  node,
+  numbers,
+  open,
+  settled,
+} from '../helpers/page.js';
 
 afterEach(closeAll);
 
@@ -33,14 +41,18 @@ const elements = (id: string) =>
 const forms = (id: string) => [
   ...node(id).querySelectorAll<SVGPathElement>('path.sfg-node-form'),
 ];
-const fills = (id: string) => forms(id).map(({ style }) => style.fill);
+/** Without the words that take the transparency from a colour. */
+const fills = (id: string) =>
+  forms(id).map(({ style }) =>
+    style.fill.replace(/^rgb\(from (.*) r g b \/ 1\)$/, '$1'),
+  );
 const scale = (id: string) =>
   node(id).querySelector('.sfg-node-body')!.getAttribute('transform');
 
 it('are drawn by their forms, each with its size', async () => {
   await open({ nodes: nodes(), links: [] });
   const expected = [
-    ...['sfg-node-hit', 'sfg-node-body'],
+    ...['sfg-node-hit', 'sfg-node-body', 'sfg-node-hit', 'sfg-node-band'],
     ...['sfg-node-form', 'sfg-node-form', 'sfg-node-label'],
   ];
   // No pattern.
@@ -96,7 +108,8 @@ it('cut holes by the rule of each form, and ignore a form of 3D', async () => {
   ]);
   expect(forms('two')[0]!.getAttribute('fill-rule')).toBe('nonzero');
   expect(elements('one')).toEqual([
-    ...['sfg-node-hit', 'sfg-node-body', 'sfg-node-form', 'sfg-node-label'],
+    ...['sfg-node-hit', 'sfg-node-body', 'sfg-node-hit', 'sfg-node-band'],
+    ...['sfg-node-form', 'sfg-node-label'],
   ]);
 });
 
@@ -123,4 +136,97 @@ it('follow another shape or size, each by itself', async () => {
   await given({});
   expect(fills('one')).toEqual([BLACK, 'red']);
   expect(node('one').querySelector('.sfg-node-shape')).toBeNull();
+});
+
+const part = (id: string, name: string) => node(id).querySelector(`.${name}`)!;
+
+it('are opaque, whatever the transparency of a colour', async () => {
+  const thin = svgShape('<svg><path fill="#f008" d="M0 0H9V9Z"/></svg>');
+  await open({ nodes: [{ id: 'one', shape: thin }], links: [] });
+  expect(forms('one')[0]!.style.fill).toMatch(/^rgb\(from .* r g b \/ 1\)$/);
+});
+
+it('are marked round their contour, and circles as ever', async () => {
+  const { graph } = await open({
+    nodes: nodes(),
+    links: [{ source: 'one', target: 'round' }],
+  });
+  const { outer } = shared.drawing as Drawing;
+  const band = part('one', 'sfg-node-band') as SVGElement;
+  expect(band.getAttribute('d')).toBe(outer);
+  expect(band.style.strokeWidth).toBe('0.1px');
+  expect(node('one').querySelector('.sfg-node-pin')).toBeNull();
+
+  graph.select('one');
+  graph.highlight('one');
+  await settled();
+  for (const name of ['sfg-ring-selected', 'sfg-ring-highlighted']) {
+    const ring = part('one', name);
+    expect(ring.tagName).toBe('path');
+    expect(ring.parentElement).toBe(node('one'));
+  }
+  // 20 by 10 at a size of 20: the half width, and the distance of the ring.
+  const across = numbers(
+    part('one', 'sfg-ring-selected').getAttribute('d')!,
+  ).filter((_, i) => i % 2 === 0);
+  expect(Math.max(...across)).toBeCloseTo(40 / Math.sqrt(5) + 4, 1);
+  // Dimming acts on the children of a node, and all of a picture is in one.
+  expect(
+    [...node('two').children].map((each) => each.getAttribute('class')),
+  ).toEqual(['sfg-node-hit', 'sfg-node-body', 'sfg-node-label']);
+
+  await drag('one', 40, 0);
+  await drag('round', 0, 40);
+  const pin = part('one', 'sfg-node-pin') as SVGElement;
+  expect(pin.nextElementSibling).toBe(part('one', 'sfg-node-band'));
+  expect(pin.getAttribute('d')).toBe(outer);
+  expect(pin.getAttribute('clip-path')).toBe(band.getAttribute('clip-path'));
+  expect(pin.style.strokeWidth).toBe('0.2px');
+  expect(node('round').querySelector('.sfg-node-pin')).toBeNull();
+  // The line begins at the border and not in the middle.
+  const [x, y] = numbers(
+    document.querySelector('path.sfg-link')!.getAttribute('d')!,
+  );
+  const [middleX, middleY] = at('one');
+  expect(Math.hypot(x! - middleX, y! - middleY)).toBeGreaterThan(8);
+
+  // Dressed again, it keeps its marks, each once.
+  const [one, ...others] = nodes();
+  graph.update({ nodes: [{ ...one!, size: 30 }, ...others] });
+  await settled();
+  for (const name of ['sfg-node-pin', 'sfg-ring-selected']) {
+    expect(node('one').querySelectorAll(`.${name}`)).toHaveLength(1);
+  }
+  graph.unpinAll();
+  graph.select(null);
+  await settled();
+  expect(node('one').querySelector('.sfg-node-pin')).toBeNull();
+  expect(node('one').querySelector('.sfg-ring-selected')).toBeNull();
+});
+
+it('with holes are cut off inside, by paths of their own graph', async () => {
+  const solid = svgShape('<svg><path d="M0 0H9V9Z"/></svg>');
+  const data = {
+    nodes: [...nodes(), { id: 'solid', shape: solid }],
+    links: [],
+  };
+  const first = await open(data);
+  const second = await open(data);
+  const paths = (element: Element) => [...element.querySelectorAll('clipPath')];
+  const [one, two] = [first, second].map(({ element }) => paths(element));
+  // Two nodes share the one drawing that has holes.
+  expect(one).toHaveLength(1);
+  expect(two).toHaveLength(1);
+  expect(one![0]!.id).not.toBe(two![0]!.id);
+  for (const { element } of [first, second]) {
+    const used = [...element.querySelectorAll('.sfg-node-band')].map((band) =>
+      band.getAttribute('clip-path'),
+    );
+    const own = `url(#${paths(element)[0]!.id})`;
+    expect(used).toEqual([own, own, null]);
+  }
+  first.graph.update({ nodes: [{ id: 'solid', shape: solid }] });
+  await settled();
+  expect(paths(first.element)).toEqual([]);
+  expect(paths(second.element)).toHaveLength(1);
 });

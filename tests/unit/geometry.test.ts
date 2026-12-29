@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { Drawing } from '../../src/core/data/forms.js';
+import { reach, ringPath } from '../../src/core/stage/contour.js';
 import {
   bendOffset,
   loopOf,
@@ -18,7 +20,7 @@ describe('nodeReach and nodeExtent', () => {
   it('hold the shape with its clearance, the label and the loops', () => {
     expect(nodeReach(10, false, 6)).toBe(16);
     expect(nodeReach(10, true, 6)).toBeCloseTo(6 + 10 * Math.SQRT2);
-    const node = { radius: 22, square: false };
+    const node = { radius: 22, square: false, picture: null };
     expect(nodeExtent(node, 'a', [], text)).toEqual({
       left: 38,
       right: 38,
@@ -42,12 +44,27 @@ describe('nodeReach and nodeExtent', () => {
 /** The numbers of a path, in order. */
 const numbers = (path: string) => path.match(/-?[\d.]+(e-?\d+)?/g)!.map(Number);
 
-const source: NodeOutline = { x: 0, y: 0, radius: 6, square: false };
+const source: NodeOutline = {
+  x: 0,
+  y: 0,
+  radius: 6,
+  square: false,
+  picture: null,
+};
 const target = (radius: number, square: boolean): NodeOutline => ({
   x: 200,
   y: 100,
   radius,
   square,
+  picture: null,
+});
+
+/** A drawing by its outer contour; nothing else is read here. */
+const drawing = (outer: string): Drawing => ({
+  forms: [{ d: outer, evenOdd: false, fill: 'red' }],
+  outer,
+  bottom: 0.6,
+  holes: true,
 });
 
 /** How far a point lies from the outline of a node, whose sides count. */
@@ -140,5 +157,90 @@ describe('what 2D and 3D share for curves and loops', () => {
       expect(Math.hypot(x, y)).toBeCloseTo(outline(angle));
     }
     expect(Math.hypot(far.x, far.y)).toBeCloseTo(outline(0) + 28);
+  });
+});
+
+describe('a picture', () => {
+  /** With a notch from the right to beyond the middle. */
+  const notched = drawing(
+    'M-0.8 -0.6L0.8 -0.6L0.8 -0.2L-0.4 -0.2L-0.4 0.2L0.8 0.2L0.8 0.6L-0.8 0.6Z',
+  );
+  const at = (x: number, picture: Drawing | null = notched): NodeOutline => ({
+    ...{ x, y: 0, radius: 10, square: false },
+    picture,
+  });
+  const straight = { index: 0, count: 1, flipped: false };
+
+  it('is reached where a line first meets it, else at its size', () => {
+    expect(reach(notched, -5, 0)).toBeCloseTo(0.8);
+    expect(reach(notched, 0, 3)).toBeCloseTo(0.6);
+    // Through the notch, whose bottom lies on the other side of the middle.
+    expect(reach(notched, 7, 0)).toBe(1);
+  });
+
+  it('has lines that end, and begin, on its border', () => {
+    const line = (a: NodeOutline, b: NodeOutline) =>
+      numbers(linkPath(a, b, straight));
+    const expected = (values: number[]) =>
+      values.map((value) => expect.closeTo(value));
+    expect(line(at(0), at(100))).toEqual(expected([10, 0, 92, 0]));
+    expect(line(at(100), at(0))).toEqual(expected([92, 0, 10, 0]));
+    // From the middle of a circle, as ever, and where two nodes overlap.
+    expect(line(at(0, null), at(100))).toEqual(expected([0, 0, 92, 0]));
+    expect(line(at(0), at(17))).toEqual(expected([0, 0, 9, 0]));
+    const curve = { index: 0, count: 2, flipped: false };
+    const [x, y] = numbers(linkPath(at(0), at(100), curve));
+    expect(Math.max(Math.abs(x!) / 8, Math.abs(y!) / 6)).toBeCloseTo(1);
+  });
+
+  it('has loops on its border that pass it by 28 px', () => {
+    const node = at(0);
+    const [x1, y1, , , , , x2, y2] = numbers(loopPath(node, 0, 1));
+    expect([y1, y2]).toEqual([expect.closeTo(-6), expect.closeTo(-6)]);
+    expect(x1).toBeCloseTo(-x2!);
+    expect(loopLabelPlace(node, 0, 1).y).toBeCloseTo(-38);
+  });
+
+  /** The distance of a point to the contour of a drawing, in px. */
+  const away = ({ outer }: Drawing, size: number, x: number, y: number) => {
+    const n = numbers(outer).map((value) => value * size);
+    let least = Infinity;
+    for (let i = 0; i < n.length; i += 2) {
+      const [x1, y1] = [n[i]!, n[i + 1]!];
+      const [dx, dy] = [
+        n[(i + 2) % n.length]! - x1,
+        n[(i + 3) % n.length]! - y1,
+      ];
+      const share = ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy);
+      const t = Math.min(1, Math.max(0, share));
+      least = Math.min(least, Math.hypot(x - x1 - t * dx, y - y1 - t * dy));
+    }
+    return least;
+  };
+
+  it.each([
+    [10, 4],
+    [10, 12],
+    [60, 8],
+    [400, 4],
+  ])('of size %i has one ring at an even %i px', (size, distance) => {
+    // A cavity whose mouth is narrower than any ring.
+    const jar = drawing(
+      'M-0.8 -0.6L-0.005 -0.6L-0.005 -0.4L-0.6 -0.4L-0.6 0.4L0.6 0.4L0.6 -0.4L0.005 -0.4L0.005 -0.6L0.8 -0.6L0.8 0.6L-0.8 0.6Z',
+    );
+    const ring = ringPath(jar, size, distance);
+    expect(ring.match(/M/g)).toHaveLength(1);
+    const points = numbers(ring);
+    for (let i = 0; i < points.length; i += 2) {
+      const far = away(jar, size, points[i]!, points[i + 1]!);
+      expect(Math.abs(far - distance)).toBeLessThan(0.1);
+    }
+  });
+
+  it('has a ring for each part, and one where they would cross', () => {
+    const parts = drawing('M-1 -0.1L-0.2 -0.1L-0.2 0Z M0.2 0L1 0L1 0.1Z');
+    // The parts are 40 px from each other, and then 4.
+    expect(ringPath(parts, 100, 4).match(/M/g)).toHaveLength(2);
+    expect(ringPath(parts, 10, 4).match(/M/g)).toHaveLength(1);
   });
 });

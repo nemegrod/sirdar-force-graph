@@ -122,7 +122,8 @@
   cursor: grabbing;
 }
 
-/* Unseen: it widens what the pointer finds on a small node. */
+/* Unseen: it widens what the pointer finds on a small node, and fills the holes
+   of a picture for it. */
 .sfg-node-hit {
   fill: transparent;
 }
@@ -153,6 +154,19 @@
   stroke-width: 1px;
 }
 
+/* Round a picture; their widths are set in code, since they are scaled with it. */
+.sfg-node-band,
+.sfg-node-pin {
+  fill: none;
+  stroke: var(--sfgi-background);
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.sfg-node-pin {
+  stroke: var(--sfgi-ring);
+}
+
 .sfg-node-label {
   fill: var(--sfgi-text);
   text-anchor: middle;
@@ -179,6 +193,7 @@
   fill: none;
   stroke: var(--sfgi-ring);
   stroke-width: 2px;
+  stroke-linejoin: round;
   pointer-events: none;
 }
 
