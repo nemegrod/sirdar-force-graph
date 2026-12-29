@@ -18,6 +18,7 @@ import { dimColour } from '../../src/3d/lines.js';
 import type { Rgb } from '../../src/3d/lines.js';
 import { nearLimit, project, screenAxes } from '../../src/3d/viewpoint.js';
 import type { Graph, NodeId } from '../../src/core/data/graph.js';
+import { svgShape } from '../../src/core/index.js';
 import type { GraphLink, GraphNode } from '../../src/core/index.js';
 import { FOCUS_MARGIN } from '../../src/core/stage/camera.js';
 import type { ForceGraphProps } from '../../src/react/index.js';
@@ -2202,6 +2203,38 @@ describe('tiles', () => {
     expect(uses()).toEqual([]);
     expect(drawn()).toEqual([]);
   });
+});
+
+it('gives tiles and meshes the colour of the node where they ask for it', async () => {
+  const { nodes, links } = bakery();
+  const flag = svgShape(
+    '<svg><path fill="red" d="M0 0H9V9Z"/><path fill="currentColor" d="M0 0V9H9Z"/></svg>',
+  );
+  const thin = 'rgba(0, 0, 255, 0.5)';
+  const mesh = handMesh();
+  const forms: Record<string, Partial<GraphNode>> = {
+    mixer: { shape: flag, color: thin },
+    oven: { shape: flag },
+    cooler: { shape: handShape('red'), color: thin },
+    slicer: { shape3D: mesh, color: thin },
+    packer: { shape3D: { ...mesh, color: 'red' }, color: thin },
+  };
+  const stage = await enter({
+    nodes: nodes.map((node) => ({ ...node, ...forms[node.id] })),
+    links,
+  });
+  // One tile, whatever the colours of its nodes.
+  expect(stage.picture().solids.at(-1)!.size).toBe(4);
+  const own = (id: string) => {
+    const index = [...stage.input().view.shownNodes].indexOf(id);
+    return stage.last().bodies[index]!.own;
+  };
+  // Opaque on a tile, and mixed with the ground, black here, on a mesh.
+  expect(own('mixer')).toEqual([0, 0, 1]);
+  expect(own('slicer')![2]).toBeCloseTo(0.5);
+  expect(['oven', 'cooler', 'packer', 'spare'].map(own)).toEqual([
+    ...[null, null, null, null],
+  ]);
 });
 
 it('draws meshes in their own colour and tells once of those it cannot use', async () => {

@@ -14,7 +14,10 @@ const STEPS = 2_048;
 /** The share of that half by which a curve may miss its pieces. */
 const TOLERANCE = 1 / 500;
 
-/** Of a mesh without a colour that can be used. On black no light would show. */
+/**
+ * Of a mesh without a colour that can be used, on a node without one. On black no
+ * light would show.
+ */
 const MESH_COLOUR = '#8a8883';
 
 export interface Solid {
@@ -30,6 +33,8 @@ export interface Solid {
   readonly fills: Float32Array;
   /** Of the forms, or of the mesh. */
   readonly colours: readonly string[];
+  /** For each of them: the colour of the node goes before it. */
+  readonly current: readonly boolean[];
   /** For the rim: x, y and z of both ends of each edge that can be an outline. */
   readonly edges: Float32Array;
   /**
@@ -131,14 +136,14 @@ function meshOf({ corners, triangles, color }: GraphMesh): Solid | null {
     const normal = across.map((part) => part / length);
     normals.push(...normal, ...normal, ...normal);
   }
+  const hasColour = typeof color === 'string' && isColour(color);
   return {
     kind: 'mesh',
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),
     fills: new Float32Array(positions.length / 3),
-    colours: [
-      typeof color === 'string' && isColour(color) ? color : MESH_COLOUR,
-    ],
+    colours: [hasColour ? color : MESH_COLOUR],
+    current: [!hasColour],
     edges: new Float32Array(edges),
     border: new Float32Array(),
   };
@@ -291,6 +296,7 @@ function plateOf({ forms, outer }: Drawing): Solid {
     normals: new Float32Array(normals),
     fills: new Float32Array(fills),
     colours: forms.map(({ fill }) => fill),
+    current: forms.map(({ current }) => current === true),
     edges: new Float32Array(edgesOf(outer)),
     border: new Float32Array(border),
   };

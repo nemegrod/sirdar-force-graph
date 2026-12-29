@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useId, useRef, useState } from 'react';
 import type { FocusEvent, KeyboardEvent } from 'react';
 import { cutLabel } from '../../core/cut-label.js';
+import { showsColour } from '../../core/data/forms.js';
 import type { GraphTexts } from '../../core/texts.js';
 import type {
   ForceGraphHandle,
@@ -205,6 +206,8 @@ export function SearchCard({
                 const about = graph!.node(node.id);
                 const label = node.label || node.id;
                 const reason = about?.reasons[0];
+                const color = about?.color ?? null;
+                const picture = hasPicture(node);
                 return (
                   <li
                     key={node.id}
@@ -219,9 +222,12 @@ export function SearchCard({
                     onClick={() => choose(node.id)}
                   >
                     <Swatch
-                      color={about?.color ?? null}
-                      pattern={about?.pattern ?? 'none'}
-                      empty={hasPicture(node)}
+                      color={color}
+                      // It is not drawn on a picture.
+                      pattern={picture ? 'none' : (about?.pattern ?? 'none')}
+                      empty={
+                        picture && (color === null || !showsColour(node.shape))
+                      }
                     />
                     <div className="sfg-result-text">
                       <div className="sfg-result-line">

@@ -2,8 +2,8 @@ import { svgShape } from 'sirdar-force-graph';
 import type { GraphMesh } from 'sirdar-force-graph';
 
 /**
- * A graph store, drawn for this example, with its colours in it: the `color` of
- * a node does not colour a picture. Made once, here, and shared by all stores; in
+ * A graph store, drawn for this example, with all its colours in it, so that the
+ * `color` of a node does not count. Made once, here, and shared by all stores; in
  * 3D it becomes a tile.
  */
 export const storePicture = svgShape(`
@@ -13,8 +13,8 @@ export const storePicture = svgShape(`
   </svg>`);
 
 /**
- * An upright crystal of eight triangles, for 3D. It has a colour of its own; the
- * `color` of a node does not colour a mesh.
+ * An upright crystal of eight triangles, for 3D. It has a colour of its own, which
+ * goes before the `color` of a node.
  */
 export const crystal: GraphMesh = {
   // prettier-ignore

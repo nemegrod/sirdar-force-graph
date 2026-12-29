@@ -122,6 +122,7 @@ it('has the picture on both faces, without what is covered', () => {
     .flatMap(({ corners }) => corners.map(([, y]) => y));
   expect(Math.min(...bar)).toBeCloseTo(-0.2, 2);
   expect(solidOf(drawing).colours).toEqual(['#0000ff', '#ff0000']);
+  expect(solidOf(drawing).current).toEqual([false, false]);
   expect(solidOf(drawing)).toBe(solidOf(drawing));
   // Four corners outside: in front, behind and across; none in the hole.
   expect(solidOf(drawing).edges).toHaveLength(4 * 3 * 6);
@@ -176,13 +177,15 @@ describe('a mesh', () => {
       [1, 0, 0],
     ]);
     expect(solid.colours).toEqual(['teal']);
+    expect(solid.current).toEqual([false]);
     expect(solid.edges).toHaveLength(6 * 6);
   });
 
-  it('is grey without a colour, and with one that cannot be used', () => {
+  it('has the colour of the node, else grey, without one of its own', () => {
     for (const color of [undefined, 'no colour', 'var(--x)', 7]) {
       const given = { ...mesh, color } as GraphMesh;
       expect(solidOf(given)!.colours).toEqual(['#8a8883']);
+      expect(solidOf(given)!.current).toEqual([true]);
     }
   });
 

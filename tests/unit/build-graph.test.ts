@@ -5,6 +5,8 @@ import {
   compareGraphs,
   sameContent,
 } from '../../src/core/data/compare-graphs.js';
+import { showsColour } from '../../src/core/data/forms.js';
+import type { Drawing } from '../../src/core/data/forms.js';
 import type { GraphLink, GraphNode } from '../../src/core/index.js';
 import type { SvgShape } from '../../src/core/types.js';
 import { handMesh, handShape, linksOf } from '../helpers/graphs.js';
@@ -260,6 +262,36 @@ describe('the forms of a node', () => {
       ...circle,
       unusable: 1,
     });
+  });
+});
+
+describe('the colour of a node in its picture', () => {
+  const asking = (current: unknown) => {
+    const { drawing } = handShape() as { drawing: Drawing };
+    const forms = drawing.forms.map((form) => ({ ...form, current }));
+    return { drawing: { ...drawing, forms } };
+  };
+
+  it('is asked for by a form, and by nothing but true', () => {
+    const read = (shape: SvgShape) =>
+      buildGraph([{ id: 'n', shape }], []).unusable.length;
+    expect(read(asking(true))).toBe(0);
+    for (const wrong of [false, null, 1]) {
+      expect(read(asking(wrong))).toBe(1);
+      expect(showsColour(asking(wrong))).toBe(false);
+    }
+    expect(showsColour(asking(true))).toBe(true);
+    expect(showsColour(handShape())).toBe(false);
+  });
+
+  it('is not seen in what is no shape', () => {
+    for (const broken of [
+      ...[undefined, null, 'circle', {}, { drawing: null }, { drawing: {} }],
+      ...[{ drawing: { forms: 7 } }, { drawing: { forms: [null] } }],
+      { drawing: { forms: new Array(2 ** 32 - 1) } },
+    ]) {
+      expect(showsColour(broken)).toBe(false);
+    }
   });
 });
 

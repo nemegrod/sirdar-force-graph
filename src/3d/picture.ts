@@ -53,6 +53,8 @@ const CONE_SIDES = 16;
 /** From one stripe of the hatch of 2D to the next, and its width, in CSS px. */
 const HATCH_PERIOD = 4;
 const HATCH_WIDTH = 1;
+/** In place of a colour that a node does not give, and never seen. */
+const BLACK: Rgb = [0, 0, 0];
 /** The values of the shader for a mark. */
 const MARKS = { dot: 1, hatch: 2 } as const;
 
@@ -71,9 +73,14 @@ export interface Body {
   readonly square: boolean;
   /**
    * The plate or mesh that is drawn in place of a sphere or cube. It has colours
-   * of its own, and those of the body do not count.
+   * of its own, and that of the body does not count.
    */
   readonly solid: Solid | null;
+  /**
+   * The colour of the node, not faded, for the parts of a plate or mesh that ask
+   * for it; null when there are none or the node gives none.
+   */
+  readonly own: Rgb | null;
   readonly colour: Rgb;
   readonly mark: 'dot' | 'hatch' | null;
   /** Its colour is faded already; its shade is faded with it. */
@@ -199,23 +206,27 @@ void main() {${light('vNormal')}
 `;
 
 /*
- * A plate or mesh, with one colour on all corners of a triangle. Triangles are
+ * A plate or mesh, with one colour on all corners of a triangle: its own, or that
+ * of the node when the solid asks for it and the node gives one. Each of the two
+ * says so by a fourth number that is 0 or 1. Triangles are
  * drawn from both sides, since a mesh can be open: the light on the back of one
  * is that of a surface which faces the viewer there.
  */
 const TILE_VERTEX = `
 uniform vec3 backgroundColour;
 uniform float dimStrength;
-attribute vec3 formColour;
+attribute vec4 formColour;
+attribute vec4 nodeColour;
 attribute vec2 bodyLook;
 varying vec3 vColour;
 varying vec3 vNormal;
 varying vec2 vLook;
 void main() {
   // Faces and edges fade alike, as the colour of a sphere does before it comes.
+  vec3 seen = mix(formColour.rgb, nodeColour.rgb, formColour.a * nodeColour.a);
   vColour = bodyLook.y > 0.5
-    ? mix(backgroundColour, formColour, dimStrength)
-    : formColour;
+    ? mix(backgroundColour, seen, dimStrength)
+    : seen;
   vLook = bodyLook;
   // The thickness of a plate has a scale of its own. It turns no normal, as each
   // lies either along it or across it.
@@ -473,19 +484,23 @@ export const createPicture: CreatePicture = (
       .setAttribute('position', new BufferAttribute(positions, 3))
       .setAttribute('normal', new BufferAttribute(normals, 3));
     const formColours = new BufferAttribute(
-      new Float32Array(positions.length),
-      3,
+      new Float32Array((positions.length / 3) * 4),
+      4,
     );
-    const looks = new InstancedBufferAttribute(
-      new Float32Array(places * 2),
-      2,
-    ).setUsage(DynamicDrawUsage);
+    const instanced = (size: number) =>
+      new InstancedBufferAttribute(
+        new Float32Array(places * size),
+        size,
+      ).setUsage(DynamicDrawUsage);
+    const looks = instanced(2);
+    const nodeColours = instanced(4);
     geometry
       .setAttribute('formColour', formColours)
+      .setAttribute('nodeColour', nodeColours)
       .setAttribute('bodyLook', looks);
     const mesh = instances(geometry, tileMaterial, places);
     const rim = makeRim(edges, places);
-    return { mesh, geometry, formColours, looks, rim, places };
+    return { mesh, geometry, formColours, nodeColours, looks, rim, places };
   };
   type Tile = ReturnType<typeof makeTile>;
   const tiles = new Map<Solid, Tile>();
@@ -594,10 +609,10 @@ export const createPicture: CreatePicture = (
     // All plates have one axis. This is how much of it lies along the view.
     const along = Math.abs(new Vector3(0, 0, 1).applyQuaternion(view.turn).z);
     const across = Math.sqrt(Math.max(0, 1 - along * along));
-    for (const { solid, at, radius, dimmed, pinned } of bodies) {
+    for (const { solid, at, radius, own, dimmed, pinned } of bodies) {
       const tile = solid === null ? undefined : tiles.get(solid);
       if (solid === null || tile === undefined) continue;
-      const { mesh, looks } = tile;
+      const { mesh, looks, nodeColours } = tile;
       const index = mesh.count;
       mesh.count += 1;
       const isMesh = solid.kind === 'mesh';
@@ -607,6 +622,7 @@ export const createPicture: CreatePicture = (
         .setPosition(at);
       mesh.setMatrixAt(index, matrix);
       looks.setXY(index, 0, dimmed ? 1 : 0);
+      nodeColours.setXYZW(index, ...(own ?? BLACK), own === null ? 0 : 1);
 
       // Behind the farthest point of the plate, or of the sphere round a mesh.
       const { depth } = project(at, view, frame);
@@ -628,9 +644,10 @@ export const createPicture: CreatePicture = (
         addRim(PINNED_RIM_WIDTH, ringColour(dimmed), gap);
       }
     }
-    for (const { mesh, looks, rim } of tiles.values()) {
+    for (const { mesh, looks, nodeColours, rim } of tiles.values()) {
       mesh.instanceMatrix.needsUpdate = true;
       looks.needsUpdate = true;
+      nodeColours.needsUpdate = true;
       rim.mesh.instanceMatrix.needsUpdate = true;
       rim.colours.needsUpdate = true;
       rim.looks.needsUpdate = true;
@@ -693,7 +710,8 @@ export const createPicture: CreatePicture = (
         }
         const { formColours } = tile;
         solid.fills.forEach((form, corner) => {
-          formColours.setXYZ(corner, ...colours[form]!);
+          const asks = solid.current[form] ? 1 : 0;
+          formColours.setXYZW(corner, ...colours[form]!, asks);
         });
         formColours.needsUpdate = true;
       }

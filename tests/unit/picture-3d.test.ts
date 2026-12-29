@@ -45,6 +45,7 @@ it('makes, grows, colours and disposes the plates', () => {
     radius: 18,
     square: false,
     solid,
+    own: null,
     colour: [0, 0, 1],
     mark: null,
     dimmed: false,
@@ -115,7 +116,7 @@ it('makes, grows, colours and disposes the plates', () => {
   const second = draw(body(0), body(50));
   expect(second.map(({ count }) => count)).toEqual([2]);
   const colours = second[0]!.geometry.getAttribute('formColour').array;
-  expect([...colours].slice(0, 3)).toEqual([1, 0, 0]);
+  expect([...colours].slice(0, 4)).toEqual([1, 0, 0, 0]);
 
   // Only the node that is not highlighted is told to fade.
   const faded = draw(body(0), { ...body(50), dimmed: true });
@@ -128,12 +129,23 @@ it('makes, grows, colours and disposes the plates', () => {
   // its rim, behind the sphere round it.
   const mesh = solidOf(handMesh())!;
   picture.setSolids(new Map([[mesh, { nodes: 1, colours: [[0, 1, 0]] }]]));
-  const [own] = draw({ ...body(0), solid: mesh, pinned: true });
+  const [own] = draw({
+    ...body(0),
+    solid: mesh,
+    own: [0, 0, 1],
+    pinned: true,
+  });
+  // It has no colour of its own, and the node gives one; both say so.
+  const valuesOf = (name: string) =>
+    [...own!.geometry.getAttribute(name).array].slice(0, 4);
+  expect(valuesOf('formColour')).toEqual([0, 1, 0, 1]);
+  expect(valuesOf('nodeColour')).toEqual([0, 0, 1, 1]);
   expect([0, 5, 10].map((i) => own!.instanceMatrix.array[i])).toEqual([
     18, 18, 18,
   ]);
   expect(rimLooks()).toEqual([[2, expect.closeTo(middle + 18.5, 3)]]);
   draw({ ...body(0), solid: mesh });
+  expect(valuesOf('nodeColour')[3]).toBe(0);
   expect(rimLooks()).toEqual([[1, expect.closeTo(middle + 18.5, 3)]]);
 
   picture.setSolids(new Map());

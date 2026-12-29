@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { ForceGraph } from '../../src/react/index.js';
+import { svgShape } from '../../src/core/index.js';
 import { bakery, handShape } from '../helpers/graphs.js';
 import { STAGE_SIZE } from '../helpers/setup.js';
 import { at, camera, marked, names, node } from '../helpers/page.js';
@@ -64,13 +65,23 @@ async function open(props: Parameters<typeof show>[0] = {}) {
 describe('the card', () => {
   it('lists hits with look and caption, and changes nothing', async () => {
     const data = bakery();
+    const asking = svgShape(
+      '<svg><path fill="currentColor" d="M0 0H9V9Z"/></svg>',
+    );
     const { type } = await open({
       nodes: data.nodes.map((each) =>
         each.id === 'mixer'
           ? { ...each, caption: 'Machine', color: '#3e6fa3', pattern: 'dot' }
           : each.id === 'cooler'
-            ? { ...each, shape: handShape() }
-            : each,
+            ? { ...each, shape: handShape(), color: 'teal' }
+            : each.id === 'packer' || each.id === 'bakery'
+              ? {
+                  ...each,
+                  shape: asking,
+                  pattern: 'dot',
+                  color: each.id === 'packer' ? 'teal' : undefined,
+                }
+              : each,
       ),
     });
     const before = { view: camera(), names: names() };
@@ -84,9 +95,16 @@ describe('the card', () => {
     const swatch = mixer.querySelector<HTMLElement>('.sfg-swatch-dot')!;
     expect(swatch.style.getPropertyValue('--sfgi-fill')).toBe('#3e6fa3');
     expect(swatch.style.visibility).toBe('');
-    // A picture has colours of its own, which no swatch shows.
-    const cooler = option('Cooler').querySelector<HTMLElement>('.sfg-swatch')!;
-    expect(cooler.style.visibility).toBe('hidden');
+    // Of a picture it shows only a colour that the node gives and the picture
+    // asks for, without the pattern.
+    const swatchOf = (name: string) =>
+      option(name).querySelector<HTMLElement>('.sfg-swatch')!;
+    expect(swatchOf('Cooler').style.visibility).toBe('hidden');
+    expect(swatchOf('Bakery').style.visibility).toBe('hidden');
+    const { style, className } = swatchOf('Packer');
+    expect(style.visibility).toBe('');
+    expect(style.getPropertyValue('--sfgi-fill')).toBe('teal');
+    expect(className).toBe('sfg-swatch');
     expect(field().getAttribute('aria-expanded')).toBe('true');
     expect(field().getAttribute('aria-activedescendant')).toBe(
       options()[0]!.id,

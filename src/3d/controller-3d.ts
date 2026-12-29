@@ -369,8 +369,7 @@ export class Stage3DController implements Stage3D {
 
   /**
    * Hands over the plates and meshes of the full graph, each with the nodes that
-   * have it. A form of a picture covers what is under it, as in 2D, whatever its
-   * colour says. The colour of a mesh is read as that of a sphere.
+   * have it.
    */
   private giveSolids(): void {
     const solids = new Map<Solid, SolidUse>();
@@ -382,14 +381,20 @@ export class Stage3DController implements Stage3D {
         nodes: (use?.nodes ?? 0) + 1,
         colours:
           use?.colours ??
-          solid.colours.map((colour) =>
-            solid.kind === 'tile'
-              ? this.colours.opaqueOf(colour)
-              : this.colours.rgbOf(colour),
-          ),
+          solid.colours.map((colour) => this.colourOn(solid, colour)),
       });
     }
     this.picture.setSolids(solids);
+  }
+
+  /**
+   * A form of a picture covers what is under it, as in 2D, whatever its colour
+   * says. A colour on a mesh is read as that of a sphere.
+   */
+  private colourOn({ kind }: Solid, colour: string): Rgb {
+    return kind === 'tile'
+      ? this.colours.opaqueOf(colour)
+      : this.colours.rgbOf(colour);
   }
 
   /** Follows the variables of the style sheet; true when one is another. */
@@ -755,6 +760,10 @@ export class Stage3DController implements Stage3D {
         square,
         solid,
         colour: dimmed ? fade(colour) : colour,
+        own:
+          color !== null && solid?.current.includes(true)
+            ? this.colourOn(solid, color)
+            : null,
         // A plate shows its picture and a mesh its colour, without a pattern.
         mark: pattern === 'none' || solid !== null ? null : pattern,
         dimmed,

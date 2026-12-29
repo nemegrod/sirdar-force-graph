@@ -50,7 +50,7 @@ interface Open {
   readonly matrix: Matrix;
   /** A colour, `NONE`, `GRADIENT` or `CURRENT`. */
   readonly fill: string;
-  /** What `CURRENT` stands for. */
+  /** What `CURRENT` stands for when the node gives no colour. */
   readonly color: string;
   /** 1 or more: opaque; 0 or less: nothing is seen of the fill. */
   readonly fillOpacity: number;
@@ -85,8 +85,9 @@ type Form = Drawing['forms'][number] & {
 
 /**
  * Turns the text of an SVG into a shape for nodes, to be made once and given to
- * any number of them. Read are the filled forms and their colours; a form
- * without a colour is black, whatever the `color` of the node. Everything else,
+ * any number of them. Read are the filled forms and their colours. A form whose
+ * fill is `currentColor` takes the `color` of each node, and what the SVG says
+ * when the node gives none; one without a fill is black. Everything else,
  * strokes and gradients among it, is dropped, and a warning in the console names
  * its kinds. A text without filled forms gives a shape that cannot be used, and
  * never an error.
@@ -343,7 +344,9 @@ function elementOf(
     const own: Kind[] = [...element.lost];
     if (gradient) own.push('gradients');
     if (fillOpacity < 1 || THIN.test(seenAs)) own.push('transparency');
-    forms.push({ d: areas, evenOdd, fill: colour, lost: own });
+    // Without the word a drawing has no such member at all.
+    const current = fill === CURRENT ? ({ current: true } as const) : {};
+    forms.push({ d: areas, evenOdd, fill: colour, ...current, lost: own });
   }
   return seen;
 }
@@ -444,12 +447,11 @@ function drawingOf(given: readonly Form[], lost: Set<Kind>): Drawing | null {
   ] as const;
   const forms = given
     .filter((_, form) => fills[form])
-    .map(({ d, evenOdd, fill, lost: kinds }) => {
+    .map(({ d, lost: kinds, ...look }) => {
       for (const kind of kinds) lost.add(kind);
       return Object.freeze({
+        ...look,
         d: placed(d, centre, radius * step),
-        evenOdd,
-        fill,
       });
     });
   return Object.freeze({

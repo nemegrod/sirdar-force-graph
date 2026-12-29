@@ -250,7 +250,7 @@ A node is a circle or a square, or a picture that you give as an SVG. In 3D it i
 
 `shape3D` replaces the form in 3D, whatever `shape` is, and changes nothing in 2D. It is `'sphere'`, `'cube'` or a [mesh](#a-mesh), whose farthest corner is at the distance `size` from the middle. It cannot be an SVG.
 
-**Colours.** `color` and `pattern` of a node are for circles, squares, spheres and cubes only. A picture and a mesh have colours of their own, which are the same on every node. The same form in another colour is another shape or another mesh.
+**Colours.** A picture and a mesh have the colours you write in them. The `color` of a node goes into a picture where the SVG says `currentColor`, and on a mesh that has no colour of its own. One shape or mesh can so serve nodes of any colour. `pattern` is for circles, squares, spheres and cubes only.
 
 ### A picture from an SVG
 
@@ -294,7 +294,7 @@ The tile is `tile.thickness` thick and turns with the graph. Both sides show the
 
 **What is read.** The filled forms `path`, `rect`, `circle`, `ellipse`, `polygon` and `polyline`, also in groups, with the attribute `transform` and both fill rules. The fill comes from the attribute `fill` or from the element's own `style`, and is inherited as in any SVG. `viewBox` and empty margins count for nothing. A form that is hidden, wholly transparent or has the fill `none` is left out.
 
-**Which colour a form gets.** A form without a fill is black, as in any SVG. So is one whose fill cannot be used: a gradient, or a value that is not a [colour](#colours). `currentColor` is the `color` given in the SVG, and black when it gives none.
+**Which colour a form gets.** A form without a fill is black, as in any SVG. So is one whose fill cannot be used: a gradient, or a value that is not a [colour](#colours). `currentColor` is the `color` of the node. When the node has none, it is the `color` given in the SVG, and black when that gives none either.
 
 **What is dropped.** Strokes, markers, gradients, partial transparency, filters, masks and clip paths, text, images, `use` and what is only defined for it, an SVG inside the SVG, `foreignObject`, a `transform` inside `style`, style sheets, animation, scripts and links. A form with lengths in per cent or in units other than `px` is dropped too. A form that is partly transparent is drawn opaque. When something that would be seen is dropped, one warning in the console names the kinds, for example `strokes, gradients`. Markers and a `transform` inside `style` are not among them.
 
@@ -304,34 +304,37 @@ The tile is `tile.thickness` thick and turns with the graph. Both sides show the
 
 - Turn strokes into filled forms in your drawing program. An icon of strokes alone gives no shape.
 - Write colours as `fill` on the forms or on a group, not as classes of a style sheet.
-- An icon that uses `currentColor` or gives no fill comes out black, and the node's `color` does not change that. One `color` or one `fill` on the `svg` element is often enough: `color` for `currentColor`, `fill` for forms without a fill.
+- Write `currentColor` where the `color` of the node shall go. One shape then serves every colouring.
+- An icon that gives no fill comes out black, whatever the `color` of the node. One `fill="currentColor"` on the `svg` element is often enough.
 - Give an icon of thin forms a plate, for instance a circle in the SVG itself. It is then easier to read and to take hold of, and makes a better tile.
 
-All of this in an icon with two colourings, each a shape of its own:
+All of this in an icon that takes the colour of its node:
 
 ```ts
 import { svgShape } from 'sirdar-force-graph';
+import type { GraphNode } from 'sirdar-force-graph';
 
-const flag = (color: string) =>
-  svgShape(`
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" color="${color}">
-      <circle cx="12" cy="12" r="12" fill="#eceae4"/>
-      <path fill="currentColor" d="M7 5H9V19H7Z M10 5H18L16 8.5L18 12H10Z"/>
-    </svg>`);
+const flag = svgShape(`
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="12" fill="#eceae4"/>
+    <path fill="currentColor" d="M7 5H9V19H7Z M10 5H18L16 8.5L18 12H10Z"/>
+  </svg>`);
 
-export const openFlag = flag('#4e8a57');
-export const closedFlag = flag('#b3402e');
+export const nodes: GraphNode[] = [
+  { id: 'open', shape: flag, color: '#4e8a57' },
+  { id: 'closed', shape: flag, color: '#b3402e' },
+];
 ```
 
 ### A mesh
 
 A mesh is an object with plain arrays of numbers:
 
-| Attribute   | Type       | Default   | Meaning                                                                                            |
-| ----------- | ---------- | --------- | -------------------------------------------------------------------------------------------------- |
-| `corners`   | `number[]` | Required  | x, y and z of each corner, one after the other, in any unit                                        |
-| `triangles` | `number[]` | Required  | Three numbers of corners for each triangle, counted from 0, counterclockwise seen from the outside |
-| `color`     | `string`   | `#8a8883` | The colour of the whole form; see [Colours](#colours)                                              |
+| Attribute   | Type       | Default                                 | Meaning                                                                                            |
+| ----------- | ---------- | --------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `corners`   | `number[]` | Required                                | x, y and z of each corner, one after the other, in any unit                                        |
+| `triangles` | `number[]` | Required                                | Three numbers of corners for each triangle, counted from 0, counterclockwise seen from the outside |
+| `color`     | `string`   | The `color` of the node, else `#8a8883` | The colour of the whole form; see [Colours](#colours)                                              |
 
 As 3D is first seen, x runs to the right, y up and z toward the viewer. The middle of the box round the corners, along the axes, stands at the node's place.
 
@@ -341,13 +344,12 @@ import type { GraphMesh, GraphNode } from 'sirdar-force-graph';
 const pyramid: GraphMesh = {
   corners: [-1, 0, 1, 1, 0, 1, 1, 0, -1, -1, 0, -1, 0, 2, 0],
   triangles: [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4, 0, 3, 2, 0, 2, 1],
-  color: '#b3402e',
 };
 
 export const nodes: GraphNode[] = [
-  // `color` is for the circle in 2D; the mesh has its own.
+  // The colour of the circle in 2D, and of the mesh, which has none itself.
   { id: 'a', color: '#b3402e', size: 12, shape3D: pyramid },
-  { id: 'b', color: '#b3402e', size: 12, shape3D: pyramid },
+  { id: 'b', color: '#4e8a57', size: 12, shape3D: pyramid },
 ];
 ```
 
@@ -361,7 +363,7 @@ Make a shape or a mesh once, outside the render, and give the same object to all
 
 ### Colours and contrast are yours
 
-The package draws pictures and meshes in the colours they have, in 3D under its light. No CSS variable replaces them, and nothing checks their contrast. A black icon can disappear on a dark `--sfg-background`, and a pale one on a white. See to it that they read on the backgrounds you use, at the size they are drawn, or give a picture a plate.
+The package draws pictures and meshes in the colours that they and their nodes have, in 3D under its light. No CSS variable replaces them, and nothing checks their contrast. A black icon can disappear on a dark `--sfg-background`, and a pale one on a white. See to it that they read on the backgrounds you use, at the size they are drawn, or give a picture a plate.
 
 ## Reference
 
@@ -372,7 +374,7 @@ The package draws pictures and meshes in the colours they have, in 3D under its 
 | `id`          | `string`                           | Required      | Unique among the nodes                                                                                                           |
 | `label`       | `string`                           | The `id`      | The text under the node                                                                                                          |
 | `size`        | `number`                           | `8`           | The radius of a circle in px at 100 % zoom. A square has the area of that circle; a picture or mesh reaches as far as its radius |
-| `color`       | `string`                           | `--sfg-node`  | The fill of a circle, square, sphere or cube; see [Colours](#colours). Pictures and meshes have their own                        |
+| `color`       | `string`                           | `--sfg-node`  | The fill of a circle, square, sphere or cube, and of a picture or mesh that asks for it; see [Colours](#colours)                 |
 | `shape`       | `'circle'`, `'square'`, `SvgShape` | `'circle'`    | An `SvgShape` is a picture made with `svgShape`; see [Pictures and 3D forms](#pictures-and-3d-forms)                             |
 | `shape3D`     | `'sphere'`, `'cube'`, `GraphMesh`  | From `shape`  | The form in 3D. Without it a circle becomes a sphere, a square a cube and a picture a tile                                       |
 | `pattern`     | `'none'`, `'dot'`, `'hatch'`       | `'none'`      | On top of `color`, and only where that is drawn; for those who do not tell colours apart                                         |
@@ -754,7 +756,7 @@ The graph is one tab stop. In 2D every node is a button for a screen reader; in 
 - **React** 19 only. **`three`** 0.188 only, since any of its releases may break; other versions are not admitted until they are tried.
 - **Modules.** ECMAScript modules with types for strict TypeScript. There is no CommonJS version. The main and the React entry can be imported and rendered on a server; the graph is drawn in the browser.
 - **Size of graph.** Made for up to about 1,000 nodes and 5,000 links. An automatic test draws and filters 3,000 nodes and 10,000 links, but no speed has been measured. Beyond that nothing is promised and nothing is blocked. The reason is that 2D uses at least one SVG element for each node and link, which is also what makes nodes reachable for a screen reader.
-- **Pictures and meshes.** Made for up to 20 different SVG shapes in a graph, each of at most 5 filled forms and 2,000 characters, and up to 20 different meshes, each of at most 1,000 triangles. Any number of nodes may share one. Each object counts, equal ones and other colourings too. More and richer ones work, but nothing is promised about speed, and none has been measured.
+- **Pictures and meshes.** Made for up to 20 different SVG shapes in a graph, each of at most 5 filled forms and 2,000 characters, and up to 20 different meshes, each of at most 1,000 triangles. Any number of nodes may share one. Each object counts, also one that is equal to another or differs only in a colour written in it. More and richer ones work, but nothing is promised about speed, and none has been measured.
 - **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 63 kB, or 70 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 170 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
 - **Content security policy.** Works where only scripts and styles from the page's own origin are allowed. It needs no exception.
 - **Privacy.** It makes no request, sets no cookie, stores nothing and has no telemetry. Your data stays in memory.

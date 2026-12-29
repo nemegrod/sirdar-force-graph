@@ -138,6 +138,27 @@ it('follow another shape or size, each by itself', async () => {
   expect(node('one').querySelector('.sfg-node-shape')).toBeNull();
 });
 
+it('take the colour of each node where they ask for it', async () => {
+  const flag = svgShape(
+    '<svg color="navy"><path fill="red" d="M0 0H9V9Z"/><path fill="currentColor" d="M0 0V9H9Z"/></svg>',
+  );
+  const data = (color: string) => ({
+    nodes: [
+      { id: 'one', shape: flag, color },
+      { id: 'two', shape: flag, color: '#00ff00' },
+      { id: 'none', shape: flag },
+    ],
+    links: [],
+  });
+  const { graph } = await open(data('teal'));
+  expect(fills('one')).toEqual(['red', 'teal']);
+  expect(fills('two')).toEqual(['red', 'rgb(0, 255, 0)']);
+  expect(fills('none')).toEqual(['red', 'navy']);
+  graph.update(data('orange'));
+  await settled();
+  expect(fills('one')).toEqual(['red', 'orange']);
+});
+
 const part = (id: string, name: string) => node(id).querySelector(`.${name}`)!;
 
 it('are opaque, whatever the transparency of a colour', async () => {

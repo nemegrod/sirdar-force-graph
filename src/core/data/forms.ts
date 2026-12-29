@@ -16,6 +16,8 @@ export interface Drawing {
     readonly evenOdd: boolean;
     /** A colour that the browser takes. */
     readonly fill: string;
+    /** The colour of the node goes before `fill`, when it gives one. */
+    readonly current?: true;
   }[];
   /** The outer contour, path text without C and with numbers from -1 to 1. */
   readonly outer: string;
@@ -49,6 +51,23 @@ export function followingForm({
   picture,
 }: Pick<NodeForms, 'square' | 'picture'>): 'sphere' | 'cube' | Drawing {
   return picture ?? (square ? 'cube' : 'sphere');
+}
+
+/**
+ * Whether the colour of a node is seen in the picture it is given. It looks at
+ * what the application gave, before any check, and stops where that is not built
+ * as a shape is.
+ */
+export function showsColour(shape: unknown): boolean {
+  if (!isObject(shape) || !('drawing' in shape)) return false;
+  const { drawing } = shape;
+  if (!isObject(drawing) || !('forms' in drawing)) return false;
+  if (!Array.isArray(drawing.forms)) return false;
+  for (const form of drawing.forms as readonly unknown[]) {
+    if (!isObject(form)) return false;
+    if ('current' in form && form.current === true) return true;
+  }
+  return false;
 }
 
 /**
@@ -159,14 +178,15 @@ function areForms(values: readonly unknown[]): boolean {
 
 function isForm(value: unknown): boolean {
   if (!isObject(value)) return false;
-  const { d, evenOdd, fill } = value as Partial<
+  const { d, evenOdd, fill, current } = value as Partial<
     Record<keyof Drawing['forms'][number], unknown>
   >;
   return (
     isPathText(d) &&
     typeof evenOdd === 'boolean' &&
     typeof fill === 'string' &&
-    isColour(fill)
+    isColour(fill) &&
+    (current === undefined || current === true)
   );
 }
 

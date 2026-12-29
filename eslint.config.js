@@ -55,7 +55,7 @@ const BOUNDARIES = [
     allowed: [
       '\\./',
       '\\.\\./(?!\\.\\./|core/|3d/)',
-      '\\.\\./\\.\\./core/(index|types|texts|cut-label)\\.js$',
+      '\\.\\./\\.\\./core/(index|types|texts|cut-label|data/forms)\\.js$',
       'react(-dom)?(/|$)',
     ],
   },

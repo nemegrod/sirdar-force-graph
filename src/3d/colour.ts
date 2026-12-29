@@ -14,6 +14,7 @@ const BLACK: Rgba = [0, 0, 0, 1];
 export class Colours {
   private readonly host: HTMLElement;
   private readonly kept = new Map<string, Rgb>();
+  private readonly opaque = new Map<string, Rgb>();
   private background: Rgb = WHITE;
 
   constructor(host: HTMLElement) {
@@ -22,6 +23,7 @@ export class Colours {
 
   /** The ground of every colour that is not solid; forgets what was kept. */
   setBackground(text: string): Rgb {
+    this.opaque.clear();
     this.kept.clear();
     this.background = WHITE;
     this.background = this.rgbOf(text);
@@ -42,10 +44,15 @@ export class Colours {
     return colour;
   }
 
-  /** The same colour as if it covered its ground; not kept. */
+  /** The same colour as if it covered its ground. */
   opaqueOf(text: string): Rgb {
-    const [r, g, b] = this.read(text);
-    return [r, g, b];
+    let colour = this.opaque.get(text);
+    if (colour === undefined) {
+      const [r, g, b] = this.read(text);
+      colour = [r, g, b];
+      this.opaque.set(text, colour);
+    }
+    return colour;
   }
 
   private read(given: string): Rgba {

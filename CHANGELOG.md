@@ -15,3 +15,4 @@ The first version.
 - A React component with search, controls, settings, node menu and status row, each of which can be left out or replaced.
 - The same graph in 3D, loaded only when it is asked for.
 - An SVG as the shape of a node, and in 3D a tile cut from it, a sphere, a cube or a mesh of your own.
+- The `color` of a node goes into its picture where the SVG says `currentColor`, so that one shape serves every colouring. A mesh without a colour takes the `color` of the node too; before, it was grey.

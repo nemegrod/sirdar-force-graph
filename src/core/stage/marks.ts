@@ -105,7 +105,10 @@ function dressNode(
     group.append('circle').attr('class', 'sfg-node-hit').attr('r', HIT_RADIUS);
   }
   if (picture === null) appendOutline(group, node, radius, hatchId);
-  else appendPicture(group, picture, radius, outsides.reference(picture));
+  else {
+    const outside = outsides.reference(picture);
+    appendPicture(group, picture, node.color, radius, outside);
+  }
   const lowest = picture === null ? radius : picture.bottom * radius;
   group
     .append('text')
@@ -115,10 +118,14 @@ function dressNode(
     .text(cutLabel(node.label, maxLength));
 }
 
-/** The forms of a picture in their order and in colours of their own. */
+/**
+ * The forms of a picture in their order and in colours of their own, but for
+ * those that ask for the colour of the node, which is null when it gives none.
+ */
 function appendPicture(
   group: Layer,
   { forms, outer, holes }: Drawing,
+  color: string | null,
   radius: number,
   outside: string | null,
 ): void {
@@ -135,7 +142,8 @@ function appendPicture(
     .attr('d', outer)
     .attr('clip-path', outside)
     .style('stroke-width', `${2 / radius}px`);
-  for (const { d, evenOdd, fill } of forms) {
+  for (const { d, evenOdd, fill: own, current } of forms) {
+    const fill = current ? (color ?? own) : own;
     const form = body
       .append('path')
       .attr('class', 'sfg-node-form')

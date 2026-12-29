@@ -188,6 +188,23 @@ describe('a picture', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('marks what asks for the colour of the node, and nothing else', () => {
+    const box = 'width="4" height="4"';
+    const forms = drawnForms(`<g fill="CurrentColor">
+        <rect ${box}/>
+        <rect ${box} color="red"/>
+        <rect ${box} fill="blue" color="red"/>
+      </g>
+      <rect ${box}/>`);
+    expect(forms.map(({ fill, current }) => [fill, current])).toEqual([
+      [BLACK, true],
+      ['red', true],
+      ['blue', undefined],
+      [BLACK, undefined],
+    ]);
+    expect(Object.keys(forms[3]!).sort()).toEqual(['d', 'evenOdd', 'fill']);
+  });
+
   it('takes colours from attribute, style and group', () => {
     const box = 'width="4" height="4"';
     expect(
