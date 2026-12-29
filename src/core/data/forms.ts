@@ -62,10 +62,12 @@ export function formReader(
   const known = [...(before?.nodes.values() ?? [])];
   const drawings = new Kept(
     isDrawing,
+    sameContent,
     known.flatMap(({ picture }) => picture ?? []),
   );
   const meshes = new Kept(
     isMesh,
+    sameMesh,
     known.flatMap(({ form3D }) => (isMesh(form3D) ? form3D : [])),
   );
 
@@ -91,12 +93,18 @@ export function formReader(
 /** Finds for a value the usable object of equal content that was met first. */
 class Kept<T extends object> {
   private readonly usable: (value: unknown) => value is T;
+  private readonly same: (a: T, b: T) => boolean;
   private readonly known: Set<T>;
   /** Each object is examined once, however many nodes share it. */
   private readonly answers = new Map<unknown, T | null>();
 
-  constructor(usable: (value: unknown) => value is T, known: Iterable<T>) {
+  constructor(
+    usable: (value: unknown) => value is T,
+    same: (a: T, b: T) => boolean,
+    known: Iterable<T>,
+  ) {
     this.usable = usable;
+    this.same = same;
     this.known = new Set(known);
   }
 
@@ -113,7 +121,7 @@ class Kept<T extends object> {
   private find(item: T): T {
     if (this.known.has(item)) return item;
     for (const other of this.known) {
-      if (sameContent(other, item)) return other;
+      if (this.same(other, item)) return other;
     }
     this.known.add(item);
     return item;
@@ -132,14 +140,21 @@ function isDrawing(value: unknown): value is Drawing {
   >;
   return (
     Array.isArray(forms) &&
-    forms.length > 0 &&
-    // Copied, since `every` passes over a gap in an array.
-    [...forms].every(isForm) &&
+    areForms(forms) &&
     isPathText(outer, true) &&
     typeof bottom === 'number' &&
     Math.abs(bottom) <= 1 &&
     typeof holes === 'boolean'
   );
+}
+
+/**
+ * Ends at the first that is none. A gap counts as one, which `every` would pass
+ * over, and nothing is copied, since a length can be claimed without content.
+ */
+function areForms(values: readonly unknown[]): boolean {
+  for (const value of values) if (!isForm(value)) return false;
+  return values.length > 0;
 }
 
 function isForm(value: unknown): boolean {
@@ -202,6 +217,21 @@ function isMesh(value: unknown): value is GraphMesh {
     Record<keyof GraphMesh, unknown>
   >;
   return Array.isArray(corners) && Array.isArray(triangles);
+}
+
+/**
+ * Equal content. Meshes often have the same triangles and differ in a corner,
+ * so the corners are looked at first, up to the first number that differs.
+ */
+function sameMesh(a: GraphMesh, b: GraphMesh): boolean {
+  return (
+    a.corners.length === b.corners.length &&
+    !a.corners.some(
+      (value, index) =>
+        typeof value === 'number' && !Object.is(value, b.corners[index]),
+    ) &&
+    sameContent(a, b)
+  );
 }
 
 function isObject(value: unknown): value is object {

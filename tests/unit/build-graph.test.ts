@@ -144,6 +144,16 @@ describe('an SVG shape from outside', () => {
     }
   });
 
+  it('counts as omitted with gaps among its forms, however many', () => {
+    const form = { d: OUTER, evenOdd: false, fill: null };
+    for (const forms of [[], [form]]) {
+      forms.length = 2 ** 32 - 1;
+      const drawing = { forms, outer: OUTER, bottom: 0.6, holes: false };
+      const { unusable } = buildGraph([{ id: 'n', shape: { drawing } }], []);
+      expect(unusable).toEqual(['n']);
+    }
+  });
+
   it.each([
     ['a number above 1', 'M0 0L1.00001 1Z'],
     ['a curve', 'M0 0C0 0 0 0 1 1Z'],
