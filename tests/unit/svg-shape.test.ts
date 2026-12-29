@@ -118,6 +118,10 @@ describe('a picture', () => {
       '<path d="M-4 0a4 2 0 1 0 8 0a4 2 0 1 0-8 0M0 2h1v5H0z"/>',
     ],
     ['<polygon points="0,0 4,0 0,3"/>', '<path d="M0 0 4 0 0 3"/>'],
+    [
+      '<polygon points="0,0 10,0 10,10 a 20 20 0 0 1 30 30"/>',
+      '<path d="M0 0H10V10"/>',
+    ],
     ['<polyline points="0 0 4 0 0 3 9"/>', '<path d="m0 0 4 0-4 3"/>'],
     // Smooth curves, and numbers and flags without anything between.
     [
@@ -181,6 +185,38 @@ describe('a picture', () => {
       </g><rect ${box}/>`),
     ).toEqual(['red', 'blue', 'green', 'red', null, null, '#abc', 'red', null]);
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('leaves out what is hidden, but not what is visible in it', () => {
+    const plate = '<rect width="4" height="4"/>';
+    const hidden = (content: string) =>
+      svg(`${plate}<g visibility="hidden" opacity=".5">
+        <rect width="90" height="9" stroke="red"/><text>a</text>
+        <g style="visibility:collapse"><path d="M0 0h50v50"><set/></path></g>
+        ${content}</g>`);
+    expect(drawn(hidden(''))).toEqual(drawn(svg(plate)));
+    expect(warn).not.toHaveBeenCalled();
+    expect(
+      drawn(hidden('<rect width="8" height="4" visibility="visible"/>')).forms,
+    ).toHaveLength(2);
+    expect(warnings()).toEqual([
+      'sirdar-force-graph: svgShape left out transparency',
+    ]);
+  });
+
+  it('is not measured by a line, whose stroke is told all the same', () => {
+    const square = 'M0 0h9v9h-9z';
+    const alone = drawn(svg(`<path d="${square}"/>`));
+    const line = 'M1e9 0L1e9 1';
+    expect(drawn(svg(`<path d="${square}${line}"/>`))).toEqual(alone);
+    expect(drawn(svg(`<path d="${square}"/><path d="${line}"/>`))).toEqual(
+      alone,
+    );
+    expect(warn).not.toHaveBeenCalled();
+    drawn(svg(`<path d="${square}"/><path stroke="red" d="${line}"/>`));
+    expect(warnings()).toEqual([
+      'sirdar-force-graph: svgShape left out strokes',
+    ]);
   });
 
   it('is read past a prolog, comments and with a prefix', () => {
@@ -301,6 +337,10 @@ describe('hostile text', () => {
     ['small forms', filled('<circle r="1"/>')],
     ['spaces in a tag', filled(' ', '<rect')],
     ['spaces in a path', filled(' ', '<path d="M0 0h9', 'v9"/>')],
+    ['moves', filled('M1 1', '<path d="', '"/>')],
+    ['lines alone', filled('M1 1h1', '<path d="', '"/>')],
+    ['one long line', filled('h1', '<path d="M0 0', '"/>')],
+    ['letters in points', filled('a ', '<polygon points="', '"/>')],
     ['digits', filled('1', '<rect height="9" width="', 'x"/>')],
     ['openings of comments', filled('/*', '<rect fill="', '"/>')],
     ['a comment without end', filled('<!-', '<!--')],

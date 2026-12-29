@@ -50,6 +50,8 @@ interface Open {
   readonly stroke: boolean;
   /** Its strokes have the width 0. */
   readonly thin: boolean;
+  /** Not seen, but a form further in can be. */
+  readonly hidden: boolean;
   /** Told once a form is seen. */
   readonly lost: readonly Kind[];
 }
@@ -61,6 +63,7 @@ const ROOT: Open = {
   evenOdd: false,
   stroke: false,
   thin: false,
+  hidden: false,
   lost: [],
 };
 const HIDDEN: Open = { ...ROOT, holds: 'nothing' };
@@ -226,7 +229,7 @@ function elementOf(
   if (name === 'style') lost.add('style sheets');
   if (parent.holds === 'nothing') return HIDDEN;
   if (/^(animate(Motion|Transform)?|set)$/.test(name)) {
-    lost.add('animation');
+    if (!parent.hidden) lost.add('animation');
     return HIDDEN;
   }
   if (parent.holds === 'animation') return HIDDEN;
@@ -256,6 +259,9 @@ function elementOf(
       (own) => !/^(none|transparent|initial)$/i.test(own),
     ),
     thin: handed('stroke-width', parent.thin, (own) => parseFloat(own) === 0),
+    hidden: handed('visibility', parent.hidden, (own) =>
+      /^(hidden|collapse)$/i.test(own),
+    ),
     // Each kind once, however deep the groups.
     lost: [
       ...new Set([...parent.lost, ...effects.filter((kind) => kind !== null)]),
@@ -263,7 +269,9 @@ function elementOf(
   };
   const seen: Open = { ...element, holds: 'animation' };
   const tell = (...kinds: readonly Kind[]) => {
-    for (const kind of [...element.lost, ...kinds]) lost.add(kind);
+    if (!element.hidden) {
+      for (const kind of [...element.lost, ...kinds]) lost.add(kind);
+    }
     return seen;
   };
   const stroked = element.stroke && !element.thin;
@@ -291,15 +299,17 @@ function elementOf(
   const filled = fill !== NONE;
   const data = dataOf(name, attributes);
   if (data === undefined) return HIDDEN;
-  if (!filled && !stroked) return seen;
+  if (element.hidden || (!filled && !stroked)) return seen;
   if (data === null) return tell('relative lengths');
   const d = pathText(data, matrix);
   if (d === '') return seen;
   if (stroked) tell('strokes');
-  if (filled) {
+  // A line alone fills nothing, and far away it would make the grid coarse.
+  const areas = d.replace(/M[^MLCZ]*L[^MLCZ]*Z/g, '');
+  if (filled && areas !== '') {
     const gradient = fill === GRADIENT;
     forms.push({
-      d,
+      d: areas,
       evenOdd,
       fill: gradient || fill === '' ? null : fill,
       lost: gradient ? [...element.lost, 'gradients'] : element.lost,
@@ -318,7 +328,9 @@ function dataOf(
 ): string | null | undefined {
   if (name === 'path') return attributes.get('d') ?? '';
   if (/^poly(gon|line)$/.test(name)) {
-    return `M${attributes.get('points') ?? ''}`;
+    // Read as a path, of which a letter would be a command: there they end.
+    const points = attributes.get('points') ?? '';
+    return `M${points.replace(/[a-df-z][^]*/i, '')}`;
   }
   if (!/^(rect|circle|ellipse)$/.test(name)) return undefined;
   let relative = false;
