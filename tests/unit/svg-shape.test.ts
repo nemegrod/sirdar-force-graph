@@ -405,3 +405,74 @@ describe('hostile text', () => {
     expect(warn.mock.calls.length).toBeLessThanOrEqual(2);
   });
 });
+
+describe('a drawing that a user could have made', () => {
+  /** The distance of each point of the outer contour from the middle. */
+  const distances = ({ outer }: Drawing) => {
+    const all = numbers(outer);
+    return all.flatMap((x, i) => (i % 2 ? [] : [Math.hypot(x, all[i + 1]!)]));
+  };
+
+  it('has a ring of arcs in nested groups, with a mark in its hole', () => {
+    // The inner circle runs the other way round, so it is a hole by the
+    // nonzero rule.
+    const drawing = drawn(`<?xml version="1.0" encoding="UTF-8"?>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+        <g transform="translate(12 12)">
+          <g transform="scale(2)" fill="currentColor">
+            <path d="M0-5A5 5 0 1 1 0 5A5 5 0 1 1 0-5Z
+                     M0-2A2 2 0 1 0 0 2A2 2 0 1 0 0-2Z"/>
+          </g>
+          <g transform="rotate(90)">
+            <rect x="-1" y="-1" width="2" height="2" style="fill: #ff8800"/>
+          </g>
+        </g>
+      </svg>`);
+    expect(drawing.forms.map(({ fill }) => fill)).toEqual([null, '#ff8800']);
+    expect(drawing.holes).toBe(true);
+    expect(drawing.outer.match(/M/g)).toHaveLength(1);
+    for (const distance of distances(drawing)) {
+      expect(distance).toBeCloseTo(1, 2);
+    }
+    box(drawing).forEach((value, i) =>
+      expect(value).toBeCloseTo(i < 2 ? -1 : 1, 2),
+    );
+    expect(drawing.bottom).toBeCloseTo(1, 2);
+    expect(drawing.forms[0]!.d.match(/M/g)).toHaveLength(2);
+    expect(drawing.forms[0]!.d).toContain('C');
+    // The mark is a tenth of the radius to each side, and stays in the middle.
+    numbers(drawing.forms[1]!.d).forEach((value) =>
+      expect(Math.abs(value)).toBeCloseTo(0.1, 3),
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('has a folder with rounded corners and a window by the even-odd rule', () => {
+    const drawing = drawn(`<svg xmlns="http://www.w3.org/2000/svg"
+        width="48" height="48" viewBox="0 0 48 48">
+      <title>Folder</title>
+      <g style="fill:#336699; fill-rule:evenodd">
+        <g transform="translate(4,8)">
+          <path d="M0 4a4 4 0 0 1 4-4h10l4 4h18a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4Z
+                   M14 14h12v10H14z"/>
+        </g>
+      </g>
+      <g transform="matrix(1 0 0 1 4 8) translate(16 16)">
+        <circle r="3" style="fill:gold;stroke:none"/>
+      </g>
+    </svg>`);
+    expect(drawing.forms.map(({ evenOdd, fill }) => [evenOdd, fill])).toEqual([
+      [true, '#336699'],
+      [false, 'gold'],
+    ]);
+    expect(drawing.holes).toBe(true);
+    expect(drawing.outer.match(/M/g)).toHaveLength(1);
+    // The box is 40 by 32; the rounded corners lie 24 from its middle.
+    box(drawing).forEach((value, i) =>
+      expect(value).toBeCloseTo([-20, -16, 20, 16][i]! / 24, 3),
+    );
+    expect(Math.max(...distances(drawing))).toBeCloseTo(1, 4);
+    expect(drawing.bottom).toBeCloseTo(16 / 24, 3);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
