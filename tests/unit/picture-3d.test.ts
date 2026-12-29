@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 /** What the picture of 3D keeps for plates, with a renderer that draws nothing. */
 import { InstancedMesh, Vector3 } from 'three';
-import type { Scene as ThreeScene } from 'three';
+import type { InstancedBufferAttribute, Scene as ThreeScene } from 'three';
 import { expect, it, vi } from 'vitest';
 import { createPicture } from '../../src/3d/picture.js';
 import type { Body } from '../../src/3d/picture.js';
 import { solidOf } from '../../src/3d/solids.js';
-import { frontView } from '../../src/3d/viewpoint.js';
+import { frontView, project } from '../../src/3d/viewpoint.js';
 import type { Drawing } from '../../src/core/data/forms.js';
 import { handShape } from '../helpers/graphs.js';
 
-const drawn = vi.hoisted(() => ({ scene: null as unknown }));
+const drawn = vi.hoisted(() => ({ scene: null as unknown, far: 0 }));
 vi.mock('three', async (original) => ({
   ...(await original<typeof import('three')>()),
   WebGLRenderer: class {
@@ -19,13 +19,16 @@ vi.mock('three', async (original) => ({
     getPixelRatio = () => 1;
     getDrawingBufferSize() {}
     setSize() {}
-    render(scene: unknown) {
+    render(scene: unknown, camera: { far: number }) {
       drawn.scene = scene;
+      drawn.far = camera.far;
     }
     dispose() {}
     forceContextLoss() {}
   },
 }));
+
+const FRAME = { width: 100, height: 100, middle: { x: 50, y: 50 } };
 
 it('makes, grows, colours and disposes the plates', () => {
   const tokens = {
@@ -47,13 +50,14 @@ it('makes, grows, colours and disposes the plates', () => {
     dimmed: false,
     pinned: false,
   });
+  let thickness = 4;
+  let rims: InstancedMesh[] = [];
   const draw = (...bodies: Body[]) => {
-    const middle = { x: 50, y: 50 };
     picture.draw({
       view: frontView(),
-      frame: { width: 100, height: 100, middle },
+      frame: FRAME,
       bodies,
-      thickness: 4,
+      thickness,
       cones: [],
       strips: [],
     });
@@ -62,7 +66,10 @@ it('makes, grows, colours and disposes the plates', () => {
     const plates = meshes.filter(({ geometry }) =>
       geometry.hasAttribute('formColour'),
     );
-    const others = meshes.filter((mesh) => !plates.includes(mesh));
+    rims = meshes.filter(({ geometry }) => geometry.hasAttribute('rimLook'));
+    const others = meshes.filter(
+      (mesh) => !plates.includes(mesh) && !rims.includes(mesh),
+    );
     // A plate is drawn as nothing else.
     expect(others.map(({ count }) => count)).toEqual(others.map(() => 0));
     return plates;
@@ -78,10 +85,33 @@ it('makes, grows, colours and disposes the plates', () => {
   ]);
   const disposed = vi.fn();
   first!.geometry.addEventListener('dispose', disposed);
+  rims[0]!.geometry.addEventListener('dispose', disposed);
+
+  // One rim, and a second, wider one behind it for a pin; both behind the plate.
+  const rimLooks = () => {
+    const { geometry, count } = rims[0]!;
+    const look = geometry.getAttribute('rimLook') as InstancedBufferAttribute;
+    return Array.from({ length: count }, (_, i) => [
+      look.getX(i),
+      look.getY(i),
+    ]);
+  };
+  const [plain] = rimLooks();
+  draw({ ...body(0), pinned: true });
+  expect(rimLooks()).toEqual([plain, [2, plain![1]! + 0.5]]);
+  expect(plain![0]).toBe(1);
+  const middle = project(new Vector3(), frontView(), FRAME).depth;
+  expect(plain![1]).toBeCloseTo(middle + 2 + 0.5, 3);
+
+  // All of a plate thicker than its node is before the far limit.
+  thickness = 400;
+  draw(body(0));
+  expect(drawn.far).toBeGreaterThan(middle + 200);
+  thickness = 4;
 
   // More nodes than room, and another colour.
   picture.setSolids(new Map([[solid, { nodes: 2, colours: [[1, 0, 0]] }]]));
-  expect(disposed).toHaveBeenCalledTimes(1);
+  expect(disposed).toHaveBeenCalledTimes(2);
   const second = draw(body(0), body(50));
   expect(second.map(({ count }) => count)).toEqual([2]);
   const colours = second[0]!.geometry.getAttribute('formColour').array;
@@ -93,9 +123,11 @@ it('makes, grows, colours and disposes the plates', () => {
   expect([...looks].slice(0, 4)).toEqual([0, 0, 0, 1]);
 
   second[0]!.geometry.addEventListener('dispose', disposed);
+  rims[0]!.geometry.addEventListener('dispose', disposed);
   picture.setSolids(new Map());
-  expect(disposed).toHaveBeenCalledTimes(2);
+  expect(disposed).toHaveBeenCalledTimes(4);
   expect(draw()).toEqual([]);
+  expect(rims).toEqual([]);
 
   // A drawing whose forms fill nothing has a plate without triangles.
   const line = 'M0 0L1 0Z';

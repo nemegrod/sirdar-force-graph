@@ -20,6 +20,10 @@ export interface Solid {
   readonly fills: Float32Array;
   /** Of the forms. */
   readonly colours: readonly string[];
+  /** For the rim: x, y and z of both ends of each edge that can be an outline. */
+  readonly edges: Float32Array;
+  /** Round what is filled, holes included: x and y of both ends of each piece. */
+  readonly border: Float32Array;
 }
 
 const made = new WeakMap<Drawing, Solid>();
@@ -42,7 +46,7 @@ type Corner = readonly [number, number];
  * triangles where another covers it. Neighbouring triangles share whole edges,
  * so that no gap shows between them.
  */
-function plateOf({ forms }: Drawing): Solid {
+function plateOf({ forms, outer }: Drawing): Solid {
   // The ends of the curves are enough to say how fine their pieces must be.
   const { half } = boxOf(forms.flatMap(({ d }) => flatten(d, Infinity)));
   const swept = sweep(
@@ -56,6 +60,7 @@ function plateOf({ forms }: Drawing): Solid {
   const positions: number[] = [];
   const normals: number[] = [];
   const fills: number[] = [];
+  const border: number[] = [];
 
   /** From the grid, where y runs down. */
   const place = (x: number, y: number): Corner => [
@@ -98,6 +103,7 @@ function plateOf({ forms }: Drawing): Solid {
 
   /** An edge of the plate; the filled side is on the left. */
   const wall = (from: Corner, to: Corner, fill: number) => {
+    border.push(...from, ...to);
     const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
     const length = Math.hypot(dx, dy);
     const normal = [dy / length, -dx / length, 0] as const;
@@ -163,7 +169,61 @@ function plateOf({ forms }: Drawing): Solid {
     normals: new Float32Array(normals),
     fills: new Float32Array(fills),
     colours: forms.map(({ fill }) => fill),
+    edges: new Float32Array(edgesOf(outer)),
+    border: new Float32Array(border),
   };
+}
+
+/** The outer contour in front and behind, and across the plate at each point. */
+function edgesOf(outer: string): number[] {
+  return flatten(outer, Infinity).flatMap((loop) => {
+    const edges: number[] = [];
+    let [fromX, fromY] = [loop.at(-2)!, -loop.at(-1)!];
+    for (let i = 0; i < loop.length; i += 2) {
+      const [x, y] = [loop[i]!, -loop[i + 1]!];
+      edges.push(fromX, fromY, 0.5, x, y, 0.5);
+      edges.push(fromX, fromY, -0.5, x, y, -0.5);
+      edges.push(x, y, 0.5, x, y, -0.5);
+      [fromX, fromY] = [x, y];
+    }
+    return edges;
+  });
+}
+
+/**
+ * Where a line that comes along the unit vector `u` toward the middle of a solid
+ * of radius 1 ends, as a distance from the middle: on a face, on the edge of a
+ * hole or notch, or, when nothing filled is in its way, at 1. `half` is half the
+ * thickness.
+ */
+export function solidReach(
+  { border }: Solid,
+  half: number,
+  u: { readonly x: number; readonly y: number; readonly z: number },
+): number {
+  const flat = Math.hypot(u.x, u.y);
+  const [dx, dy] = flat > 0 ? [u.x / flat, u.y / flat] : [1, 0];
+  // Here it comes between the two faces, and in the plane so far out.
+  const enters = half / Math.abs(u.z);
+  const from = enters === Infinity ? Infinity : enters * flat;
+  let filled = false;
+  let next = 0;
+  for (let i = 0; i < border.length; i += 4) {
+    const [x1, y1, x2, y2] = border.subarray(i, i + 4) as unknown as [
+      ...from: Corner,
+      ...to: Corner,
+    ];
+    const [a, b] = [dx * y1 - dy * x1, dx * y2 - dy * x2];
+    // An end that lies on the line belongs to one side, so that it counts once.
+    if (a > 0 === b > 0) continue;
+    const share = a / (a - b);
+    const at = dx * (x1 + (x2 - x1) * share) + dy * (y1 + (y2 - y1) * share);
+    // Outside nothing is filled, and each crossing on the way in changes that.
+    if (at > from) filled = !filled;
+    else next = Math.max(next, at);
+  }
+  if (filled) return enters;
+  return next > 0 ? next / flat : 1;
 }
 
 /**

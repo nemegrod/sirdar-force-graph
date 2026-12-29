@@ -2179,7 +2179,9 @@ describe('tiles', () => {
     expect(drawn().map(({ mark }) => mark)).toEqual([null, null]);
     expect(stage.last().thickness).toBe(4);
 
-    await stage.page.set({ nodes: tiled('#ff0000', 'mixer', 'oven', 'spare') });
+    // What a colour lets through is dropped, and not mixed with the background.
+    const thin = 'rgba(255, 0, 0, 0.5)';
+    await stage.page.set({ nodes: tiled(thin, 'mixer', 'oven', 'spare') });
     await frame();
     expect(uses()).toEqual([{ nodes: 3, colours: [[1, 0, 0]] }]);
 

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /** The force layout in three dimensions, reduced to numbers. */
 import { describe, expect, it } from 'vitest';
 import { Engine3D } from '../../src/3d/engine-3d.js';

@@ -367,7 +367,7 @@ export class Stage3DController implements Stage3D {
 
   /**
    * Hands over the plates of the full graph, each with the nodes that have it.
-   * Their colours depend on the background, over which one may be mixed.
+   * A form covers what is under it, as in 2D, whatever its colour says.
    */
   private giveSolids(): void {
     const solids = new Map<Solid, SolidUse>();
@@ -379,7 +379,7 @@ export class Stage3DController implements Stage3D {
         nodes: (use?.nodes ?? 0) + 1,
         colours:
           use?.colours ??
-          solid.colours.map((colour) => this.colours.rgbOf(colour)),
+          solid.colours.map((colour) => this.colours.opaqueOf(colour)),
       });
     }
     this.picture.setSolids(solids);
@@ -655,8 +655,10 @@ export class Stage3DController implements Stage3D {
   }
 
   private lineEnd(id: NodeId): LineEnd {
-    const { x, y, z, radius, square, body } = this.engine.node(id);
-    return { at: new Vector3(x, y, z), radius, square, body };
+    const { x, y, z, radius, square, solid, body } = this.engine.node(id);
+    const thickness = this.input?.settings.tile.thickness ?? 0;
+    const half = thickness / 2 / radius;
+    return { at: new Vector3(x, y, z), radius, square, solid, half, body };
   }
 
   /** The shown links as they are drawn, computed once for each picture. */

@@ -5,6 +5,8 @@
 import { CubicBezierCurve3, QuadraticBezierCurve3, Vector3 } from 'three';
 import { bendOffset, loopOf } from '../core/stage/geometry.js';
 import type { Bend } from '../core/stage/geometry.js';
+import { solidReach } from './solids.js';
+import type { Solid } from './solids.js';
 import { eye, nearLimit, project, screenAxes } from './viewpoint.js';
 import type { Frame, Projected, Viewpoint } from './viewpoint.js';
 
@@ -46,6 +48,10 @@ export interface LineEnd {
   /** Half the width: the radius of a sphere, half the side of a cube. */
   readonly radius: number;
   readonly square: boolean;
+  /** What is drawn in place of a sphere or cube, as large as `radius` says. */
+  readonly solid: Solid | null;
+  /** Half its thickness, in units of the radius. */
+  readonly half: number;
   /** The radius of the sphere that holds the node. */
   readonly body: number;
 }
@@ -75,7 +81,11 @@ export interface LinkLine {
 }
 
 /** From the middle of a node to its surface, in the direction of a unit `u`. */
-function surfaceDistance({ radius, square }: LineEnd, u: Vector3): number {
+function surfaceDistance(
+  { radius, square, solid, half }: LineEnd,
+  u: Vector3,
+): number {
+  if (solid !== null) return radius * solidReach(solid, half, u);
   return square
     ? radius / Math.max(Math.abs(u.x), Math.abs(u.y), Math.abs(u.z))
     : radius;
@@ -117,6 +127,25 @@ function arrival(
   return { ray, tip, end };
 }
 
+/**
+ * Where a line begins: at the middle of its source, which covers it, but on the
+ * surface of a plate, where it would show through a hole. Two nodes that are so
+ * near that nothing is between their surfaces keep a line from the middle.
+ */
+function departure(
+  source: LineEnd,
+  toward: Vector3,
+  target: LineEnd,
+  tip: Vector3,
+): Vector3 {
+  if (source.solid === null) return source.at;
+  const ray = toward.clone().sub(source.at).normalize();
+  const out = surfaceDistance(source, ray);
+  return out + tip.distanceTo(target.at) < source.at.distanceTo(target.at)
+    ? source.at.clone().addScaledVector(ray, out)
+    : source.at;
+}
+
 /** A straight line, or a curve when other links join the same two nodes. */
 function between(
   { source, target, bend, open }: LineInput,
@@ -126,7 +155,8 @@ function between(
   const middle = source.at.clone().add(target.at).multiplyScalar(0.5);
   if (bend.count === 1) {
     const { ray, tip, end } = arrival(target, source.at, open);
-    return { spine: [source.at, end], ray, tip, name: middle };
+    const start = departure(source, target.at, target, tip);
+    return { spine: [start, end], ray, tip, name: middle };
   }
   // Seen from the front this is the side of 2D. A link that points at the
   // viewer has none; then it is the right of the screen, mirrored with the
@@ -138,7 +168,9 @@ function between(
   const control = middle.clone().addScaledVector(side, offset);
   const toward = control.distanceToSquared(target.at) > 0 ? control : source.at;
   const { ray, tip, end } = arrival(target, toward, open);
-  const curve = new QuadraticBezierCurve3(source.at, control, end);
+  const away = control.distanceToSquared(source.at) > 0 ? control : target.at;
+  const start = departure(source, away, target, tip);
+  const curve = new QuadraticBezierCurve3(start, control, end);
   return {
     spine: curve.getPoints(CURVE_PIECES),
     ray,
@@ -153,12 +185,18 @@ function around({ target, bend, open }: LineInput, view: Viewpoint): Course {
   /** A point of the loop's plane, y down as in 2D. */
   const place = (x: number, y: number) =>
     target.at.clone().addScaledVector(right, x).addScaledVector(up, -y);
+  const { far } = loopOf(() => target.radius, bend.index, bend.count);
   const loop = loopOf(
-    (angle) =>
-      surfaceDistance(
-        target,
-        place(Math.sin(angle), -Math.cos(angle)).sub(target.at),
-      ),
+    (angle) => {
+      const [x, y] = [Math.sin(angle), -Math.cos(angle)];
+      // The far end of the loop is reckoned from the sphere round a plate, not
+      // from a notch that may lie in that direction.
+      const outmost =
+        x * far.x + y * far.y > (1 - 1e-9) * Math.hypot(far.x, far.y);
+      return target.solid !== null && outmost
+        ? target.radius
+        : surfaceDistance(target, place(x, y).sub(target.at));
+    },
     bend.index,
     bend.count,
   );

@@ -124,6 +124,8 @@ it('has the picture on both faces, without what is covered', () => {
   expect(Math.min(...bar)).toBeCloseTo(-0.2, 2);
   expect(solidOf(drawing).colours).toEqual(['#0000ff', '#ff0000']);
   expect(solidOf(drawing)).toBe(solidOf(drawing));
+  // Four corners outside: in front, behind and across; none in the hole.
+  expect(solidOf(drawing).edges).toHaveLength(4 * 3 * 6);
 });
 
 it('has no triangles where nothing is filled', () => {

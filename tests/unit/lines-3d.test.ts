@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { linkLabelPlace } from '../../src/core/stage/geometry.js';
 import { linkLine, stripTriangles } from '../../src/3d/lines.js';
 import { pick } from '../../src/3d/pick.js';
+import { solidOf } from '../../src/3d/solids.js';
 import type { LineEnd, LineInput } from '../../src/3d/lines.js';
 import {
   frontView,
@@ -31,6 +32,8 @@ const end = (
   at: new Vector3(x, y, z),
   radius,
   square,
+  solid: null,
+  half: 0,
   body: square ? radius * Math.sqrt(3) : radius,
 });
 
@@ -106,6 +109,61 @@ describe('a straight link', () => {
       }
     },
   );
+});
+
+describe('a link of a tile', () => {
+  const box = (h: number) => `M-${h} -${h}L${h} -${h}L${h} ${h}L-${h} ${h}Z`;
+  /** A frame from 0.4 to 0.6 of the size on each side. */
+  const solid = solidOf({
+    forms: [{ d: box(0.6) + box(0.4), evenOdd: true, fill: 'red' }],
+    outer: box(0.6),
+    bottom: 0.6,
+    holes: true,
+  });
+  const tile = (x: number, y: number, z: number): LineEnd => ({
+    ...end(x, y, z, { radius: 20 }),
+    solid,
+    // 4 px thick.
+    half: 0.1,
+  });
+  const source = end(0, 0, 0);
+  const tipAt = (target: LineEnd) =>
+    linkLine(link(source, target), front, frame)
+      .cone!.tip.sub(target.at)
+      .toArray();
+  const expectTip = (target: LineEnd, place: readonly number[]) =>
+    tipAt(target).forEach((value, axis) =>
+      expect(value).toBeCloseTo(place[axis]!, 1),
+    );
+
+  it('ends on its edge, its face, or through a hole on the sphere', () => {
+    // In the plane of the tile: the outer edge.
+    expectTip(tile(-100, 0, 0), [12, 0, 0]);
+    // Down on the face, 10 out for 2 up.
+    expectTip(tile(-100, 0, -20), [10, 0, 2]);
+    // Steeper it comes into the hole and goes through.
+    const steep = new Vector3(4, 0, 2).setLength(20);
+    expectTip(tile(-100, 0, -50), steep.toArray());
+    expectTip(tile(0, 0, -100), [0, 0, 20]);
+  });
+
+  it('starts at the tile, unless the two are too near', () => {
+    const first = (from: LineEnd, to: LineEnd, count = 1) =>
+      linkLine(link(from, to, { count }), front, frame).points[0]!;
+    expect(first(tile(-100, 0, 0), end(100, 0, 0)).x).toBeCloseTo(412, 0);
+    expect(first(tile(-100, 0, 0), end(100, 0, 0), 2).x).toBeGreaterThan(411);
+    expect(first(tile(-10, 0, 0), end(10, 0, 0)).x).toBeCloseTo(490, 0);
+  });
+
+  it('is a loop from the tile and back, as long as that of a sphere', () => {
+    const [own, round] = [tile(0, 0, 0), end(0, 0, 0, { radius: 20 })].map(
+      (node) => linkLine(link(node, node), front, frame),
+    );
+    expect(own!.name!.x).toBeCloseTo(round!.name!.x);
+    expect(own!.name!.y).toBeCloseTo(round!.name!.y);
+    const { x, y } = own!.cone!.tip;
+    expect(Math.max(Math.abs(x), Math.abs(y))).toBeCloseTo(12, 1);
+  });
 });
 
 describe('two links between the same two nodes', () => {
