@@ -26,6 +26,7 @@ import {
 } from 'three';
 import { CONE_LENGTH, dimColour, stripTriangles } from './lines.js';
 import type { Rgb, Strip } from './lines.js';
+import type { Solid } from './solids.js';
 import { eye, FIELD_ANGLE, nearLimit, project } from './viewpoint.js';
 import type { Frame, Viewpoint } from './viewpoint.js';
 
@@ -46,6 +47,8 @@ const HATCH_PERIOD = 4;
 const HATCH_WIDTH = 1;
 /** The values of the shader for a mark. */
 const MARKS = { dot: 1, hatch: 2 } as const;
+/** Where a form of a plate has the colour of the node. */
+const NO_COLOUR: Rgb = [0, 0, 0];
 
 export interface PictureTokens {
   readonly background: Rgb;
@@ -60,6 +63,8 @@ export interface Body {
   /** Half the width: the radius of a sphere, half the side of a cube. */
   readonly radius: number;
   readonly square: boolean;
+  /** The plate that is drawn in place of a sphere or cube. */
+  readonly solid: Solid | null;
   readonly colour: Rgb;
   readonly mark: 'dot' | 'hatch' | null;
   /** Its colour is faded already; its shade is faded with it. */
@@ -79,6 +84,8 @@ export interface Scene {
   readonly view: Viewpoint;
   readonly frame: Frame;
   readonly bodies: readonly Body[];
+  /** That of the plates, in space. */
+  readonly thickness: number;
   readonly cones: readonly Cone[];
   readonly strips: readonly Strip[];
 }
@@ -89,8 +96,17 @@ export interface Room {
   readonly cones: number;
 }
 
+/** The nodes that have a plate, and the colours of its forms. */
+export interface SolidUse {
+  readonly nodes: number;
+  /** Null: the colour of the node. */
+  readonly colours: readonly (Rgb | null)[];
+}
+
 export interface Picture {
   setTokens(tokens: PictureTokens): void;
+  /** All plates of the graph; one that is no longer among them is disposed. */
+  setSolids(solids: ReadonlyMap<Solid, SolidUse>): void;
   /** Makes room for more; it never takes any away. */
   reserve(room: Room): void;
   resize(width: number, height: number): void;
@@ -140,6 +156,12 @@ void main() {
 }
 `;
 
+const LIGHT = `
+  vec3 light = normalize(vec3(-0.4, 0.6, 0.7));
+  float lit = clamp(dot(normalize(vNormal), light) / 0.7, 0.0, 1.0);
+  float shade = 0.25 * (vLook.y > 0.5 ? dimStrength : 1.0);
+  vec3 colour = vColour * (1.0 - shade + shade * lit);`;
+
 const BODY_FRAGMENT = `
 uniform vec3 backgroundColour;
 uniform float dimStrength;
@@ -149,11 +171,7 @@ varying vec3 vNormal;
 varying vec2 vLook;
 varying vec2 vMiddle;
 varying float vDotRadius;
-void main() {
-  vec3 light = normalize(vec3(-0.4, 0.6, 0.7));
-  float lit = clamp(dot(normalize(vNormal), light) / 0.7, 0.0, 1.0);
-  float shade = 0.25 * (vLook.y > 0.5 ? dimStrength : 1.0);
-  vec3 colour = vColour * (1.0 - shade + shade * lit);
+void main() {${LIGHT}
   // How much of this pixel is mark, from 0 to 1, which smooths its edge.
   float mark = 0.0;
   if (vLook.x > 1.5) {
@@ -165,6 +183,39 @@ void main() {
     mark = clamp(vDotRadius - distance(gl_FragCoord.xy, vMiddle) + 0.5, 0.0, 1.0);
   }
   gl_FragColor = vec4(mix(colour, backgroundColour, mark), 1.0);
+}
+`;
+
+/*
+ * A plate: a form has its own colour, or like the edges that of the node, on
+ * all corners of a triangle alike.
+ */
+const TILE_VERTEX = `
+attribute vec4 formColour;
+attribute vec3 bodyColour;
+attribute vec2 bodyLook;
+varying vec3 vColour;
+varying vec3 vNormal;
+varying vec2 vLook;
+void main() {
+  // The last number is 1 for a colour of the form's own.
+  vColour = mix(bodyColour, formColour.rgb, formColour.a);
+  vLook = bodyLook;
+  // The thickness has a scale of its own. It turns no normal, since each lies
+  // either along it or across it.
+  vNormal = mat3(modelViewMatrix) * mat3(instanceMatrix) * normal;
+  gl_Position =
+    projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+}
+`;
+
+const TILE_FRAGMENT = `
+uniform float dimStrength;
+varying vec3 vColour;
+varying vec3 vNormal;
+varying vec2 vLook;
+void main() {${LIGHT}
+  gl_FragColor = vec4(colour, 1.0);
 }
 `;
 
@@ -238,6 +289,11 @@ export const createPicture: CreatePicture = (
       pixelRatio: { value: 1 },
     },
   });
+  const tileMaterial = new ShaderMaterial({
+    vertexShader: TILE_VERTEX,
+    fragmentShader: TILE_FRAGMENT,
+    uniforms: { dimStrength },
+  });
   const rimMaterial = new ShaderMaterial({
     vertexShader: FLAT_VERTEX,
     fragmentShader: LINE_FRAGMENT,
@@ -307,6 +363,36 @@ export const createPicture: CreatePicture = (
       geometry.dispose();
     }
     for (const { rim } of [spheres, cubes]) rim.removeFromParent().dispose();
+  };
+
+  /** One plate for all nodes that have it. */
+  const makeTile = ({ positions, normals }: Solid, places: number) => {
+    const geometry = new BufferGeometry()
+      .setAttribute('position', new BufferAttribute(positions, 3))
+      .setAttribute('normal', new BufferAttribute(normals, 3));
+    const formColours = new BufferAttribute(
+      new Float32Array((positions.length / 3) * 4),
+      4,
+    );
+    geometry.setAttribute('formColour', formColours);
+    const attribute = (name: string, size: number) => {
+      const values = new InstancedBufferAttribute(
+        new Float32Array(places * size),
+        size,
+      ).setUsage(DynamicDrawUsage);
+      geometry.setAttribute(name, values);
+      return values;
+    };
+    const colours = attribute('bodyColour', 3);
+    const looks = attribute('bodyLook', 2);
+    const mesh = instances(geometry, tileMaterial, places);
+    return { mesh, geometry, formColours, colours, looks, places };
+  };
+  type Tile = ReturnType<typeof makeTile>;
+  const tiles = new Map<Solid, Tile>();
+  const disposeTile = ({ mesh, geometry }: Tile) => {
+    mesh.removeFromParent().dispose();
+    geometry.dispose();
   };
 
   const lineMaterial = new ShaderMaterial({
@@ -385,6 +471,26 @@ export const createPicture: CreatePicture = (
     target.rimColours.needsUpdate = true;
   };
 
+  const placeTiles = ({ bodies, thickness }: Scene) => {
+    for (const { mesh } of tiles.values()) mesh.count = 0;
+    for (const { solid, at, radius, colour, dimmed } of bodies) {
+      const tile = solid === null ? undefined : tiles.get(solid);
+      if (tile === undefined) continue;
+      const { mesh, colours, looks } = tile;
+      const index = mesh.count;
+      mesh.count += 1;
+      matrix.makeScale(radius, radius, thickness).setPosition(at);
+      mesh.setMatrixAt(index, matrix);
+      colours.setXYZ(index, ...colour);
+      looks.setXY(index, 0, dimmed ? 1 : 0);
+    }
+    for (const { mesh, colours, looks } of tiles.values()) {
+      mesh.instanceMatrix.needsUpdate = true;
+      colours.needsUpdate = true;
+      looks.needsUpdate = true;
+    }
+  };
+
   const up = new Vector3(0, 1, 0);
   const rotation = new Quaternion();
   const placeCones = (drawn: readonly Cone[]) => {
@@ -424,6 +530,28 @@ export const createPicture: CreatePicture = (
       tokens = next;
       backgroundColour.value.set(...next.background);
       dimStrength.value = next.dimmed;
+    },
+
+    setSolids(wanted) {
+      for (const [solid, tile] of tiles) {
+        if (wanted.has(solid)) continue;
+        disposeTile(tile);
+        tiles.delete(solid);
+      }
+      for (const [solid, { nodes, colours }] of wanted) {
+        let tile = tiles.get(solid);
+        if (tile === undefined || tile.places < nodes) {
+          if (tile !== undefined) disposeTile(tile);
+          tile = makeTile(solid, nodes);
+          tiles.set(solid, tile);
+        }
+        const { formColours } = tile;
+        solid.fills.forEach((form, corner) => {
+          const own = colours[form] ?? null;
+          formColours.setXYZW(corner, ...(own ?? NO_COLOUR), own ? 1 : 0);
+        });
+        formColours.needsUpdate = true;
+      }
     },
 
     reserve({ bodies, cones }) {
@@ -476,7 +604,7 @@ export const createPicture: CreatePicture = (
       bodyMaterial.uniforms.pixelRatio!.value = renderer.getPixelRatio(); // Declared above.
       place(
         solids.spheres,
-        drawn.bodies.filter(({ square }) => !square),
+        drawn.bodies.filter(({ square, solid }) => !square && solid === null),
         1,
         drawn,
       );
@@ -486,6 +614,7 @@ export const createPicture: CreatePicture = (
         2,
         drawn,
       );
+      placeTiles(drawn);
       placeCones(drawn.cones);
       placeLines(drawn);
       renderer.render(scene, camera);
@@ -496,9 +625,11 @@ export const createPicture: CreatePicture = (
       // First, so that the loss that ends the context is not reported.
       canvas.removeEventListener('webglcontextlost', onLost);
       disposeSolids();
+      for (const tile of tiles.values()) disposeTile(tile);
       coneMaterial.dispose();
       lines.geometry.dispose();
       bodyMaterial.dispose();
+      tileMaterial.dispose();
       rimMaterial.dispose();
       lineMaterial.dispose();
       renderer.dispose();

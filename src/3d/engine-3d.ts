@@ -13,6 +13,7 @@ import {
   forceZ,
 } from 'd3-force-3d';
 import type { ForceSimulation } from 'd3-force-3d';
+import { followingForm, halfWidth } from '../core/data/forms.js';
 import type {
   Graph,
   ModelLink,
@@ -28,6 +29,8 @@ import {
 } from '../core/stage/layout-engine.js';
 import type { ResolvedSettings } from '../core/types.js';
 import type { Point, Point3D } from '../core/view/types.js';
+import { solidOf } from './solids.js';
+import type { Solid } from './solids.js';
 
 /** How far from the plane of the 2D graph a node starts, at most. */
 const START_DEPTH = 20;
@@ -40,9 +43,12 @@ const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 export interface Node3D {
   readonly id: NodeId;
-  /** Half the width, as in 2D. */
+  /** Half the side of a cube, else the size of the node. */
   radius: number;
+  /** A cube. */
   square: boolean;
+  /** The plate that is drawn in place of a sphere or cube. */
+  solid: Solid | null;
   /** The radius of the sphere that holds the node. */
   body: number;
   /** The sphere it takes against collision. */
@@ -415,9 +421,19 @@ export class Engine3D {
   }
 }
 
-/** The size and shape of a node in space. */
-function formOf({ radius, square }: ModelNode) {
-  return { radius, square, body: square ? radius * Math.sqrt(3) : radius };
+/** The size and form of a node in space, whatever it is in 2D. */
+function formOf(node: ModelNode) {
+  const { form3D, size } = node;
+  // A mesh of the application's is not drawn yet.
+  const form = typeof form3D === 'string' ? form3D : followingForm(node);
+  const square = form === 'cube';
+  const radius = halfWidth(size, square);
+  return {
+    radius,
+    square,
+    body: square ? radius * Math.sqrt(3) : radius,
+    solid: typeof form === 'string' ? null : solidOf(form),
+  };
 }
 
 /** Puts the node at a place, without velocity, and holds it there. */

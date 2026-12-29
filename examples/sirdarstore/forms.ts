@@ -1,0 +1,12 @@
+import { svgShape } from 'sirdar-force-graph';
+
+/**
+ * A graph store, drawn for this example. The block has no colour of its own and
+ * takes that of the node. Made once, here, and shared by all stores; in 3D it
+ * becomes a tile.
+ */
+export const storePicture = svgShape(`
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+    <path fill-rule="evenodd" d="M6 14H34L42 4H58V26L46 34L58 42V60H18L6 48Z M14 30a8 8 0 1 0 16 0a8 8 0 1 0-16 0Z"/>
+    <path fill="#f2c14e" d="M28 44H48V52H28Z"/>
+  </svg>`);

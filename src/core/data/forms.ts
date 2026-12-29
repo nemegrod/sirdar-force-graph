@@ -47,7 +47,7 @@ export function halfWidth(size: number, square: boolean): number {
 export function followingForm({
   square,
   picture,
-}: Pick<NodeForms, 'square' | 'picture'>): NodeForms['form3D'] {
+}: Pick<NodeForms, 'square' | 'picture'>): 'sphere' | 'cube' | Drawing {
   return picture ?? (square ? 'cube' : 'sphere');
 }
 

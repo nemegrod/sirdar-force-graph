@@ -2,7 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import { Engine3D } from '../../src/3d/engine-3d.js';
 import { DEFAULT_SETTINGS } from '../../src/core/settings.js';
-import { bakery, graphOf, withSizes } from '../helpers/graphs.js';
+import {
+  bakery,
+  graphOf,
+  handMesh,
+  handShape,
+  withSizes,
+} from '../helpers/graphs.js';
 
 const graph = graphOf(withSizes(bakery()));
 const LINE_ROOM = DEFAULT_SETTINGS.spacing.minLinkLength;
@@ -359,5 +365,42 @@ describe('new data', () => {
     layout.setGraph(more);
     expect(layout.dragged).toBeNull();
     arrange(layout);
+  });
+});
+
+describe('the form of a node', () => {
+  it('is its own, else the one that follows from its shape', () => {
+    const shape = handShape();
+    const size = 10;
+    const forms = graphOf({
+      nodes: [
+        { id: 'circle', size },
+        { id: 'square', size, shape: 'square' },
+        { id: 'picture', size, shape },
+        { id: 'sphere', size, shape: 'square', shape3D: 'sphere' },
+        { id: 'cube', size, shape, shape3D: 'cube' },
+        { id: 'mesh', size, shape: 'square', shape3D: handMesh() },
+      ],
+      links: [],
+    });
+    const layout = new Engine3D(forms, new Map(), {
+      tick: () => {},
+      settled: () => {},
+    });
+    const measures = (id: string) => {
+      const { radius, square, body, solid } = layout.node(id);
+      return [radius, square, body, solid !== null];
+    };
+    const side = (size * Math.sqrt(Math.PI)) / 2;
+    const cube = [side, true, side * Math.sqrt(3), false];
+    const sphere = [size, false, size, false];
+
+    expect(measures('circle')).toEqual(sphere);
+    expect(measures('sphere')).toEqual(sphere);
+    expect(measures('square')).toEqual(cube);
+    expect(measures('cube')).toEqual(cube);
+    // Not drawn yet: the form that follows from the shape.
+    expect(measures('mesh')).toEqual(cube);
+    expect(measures('picture')).toEqual([size, false, size, true]);
   });
 });

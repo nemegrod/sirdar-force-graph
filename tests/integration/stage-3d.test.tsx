@@ -27,7 +27,7 @@ import {
   pointOnBody,
   recordedGraph3D,
 } from '../helpers/fake-stage-3d.js';
-import { bakery } from '../helpers/graphs.js';
+import { bakery, handShape } from '../helpers/graphs.js';
 import type { GraphData } from '../helpers/graphs.js';
 import { announced, node as node2D } from '../helpers/page.js';
 import { nodes as nodes2D, nameOf as label, tooltip } from '../helpers/page.js';
@@ -2150,5 +2150,51 @@ describe('new data with another size or form in 3D', () => {
     await stage.page.set({ nodes: altered({ size: 90 }) });
     await frame();
     await waitFor(() => expect(places()).not.toEqual(before));
+  });
+});
+
+describe('tiles', () => {
+  it('are handed over with their colours and follow new data', async () => {
+    const data = bakery();
+    const tiled = (fill: string | null, ...ids: string[]) =>
+      data.nodes.map((node) =>
+        ids.includes(node.id)
+          ? { ...node, shape: handShape(fill), pattern: 'dot' as const }
+          : node,
+      );
+    const stage = await enter({ ...data, nodes: tiled(null, 'mixer', 'oven') });
+    const given = () => [...stage.picture().solids.at(-1)!];
+    const uses = () => given().map(([, use]) => use);
+    const drawn = () => stage.last().bodies.filter(({ solid }) => solid);
+
+    expect(uses()).toEqual([{ nodes: 2, colours: [null] }]);
+    expect(drawn().map(({ solid }) => solid)).toEqual([
+      given()[0]![0],
+      given()[0]![0],
+    ]);
+    // The pattern is not on a tile.
+    expect(drawn().map(({ mark }) => mark)).toEqual([null, null]);
+    expect(stage.last().thickness).toBe(4);
+
+    await stage.page.set({ nodes: tiled('#ff0000', 'mixer', 'oven', 'spare') });
+    await frame();
+    expect(uses()).toEqual([{ nodes: 3, colours: [[1, 0, 0]] }]);
+
+    const places = () => stage.last().bodies.map(({ at }) => at.toArray());
+    await waitFor(async () => {
+      const before = places();
+      await frame();
+      expect(places()).toEqual(before);
+    });
+    const before = places();
+    await stage.page.set({ settings: { tile: { thickness: 9 } } });
+    await frame();
+    expect(stage.last().thickness).toBe(9);
+    expect(places()).toEqual(before);
+
+    await stage.page.set({ nodes: data.nodes });
+    await frame();
+    expect(uses()).toEqual([]);
+    expect(drawn()).toEqual([]);
   });
 });

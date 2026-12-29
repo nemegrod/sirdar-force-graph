@@ -3,11 +3,12 @@ import type { GraphLink, GraphNode } from 'sirdar-force-graph';
 import { ForceGraph } from 'sirdar-force-graph/react';
 import { relations, things } from './data.js';
 import type { Thing } from './data.js';
+import { storePicture } from './forms.js';
 
 // The graph draws what it is given. What a colour, a size or a shape means is
 // decided here, by the application.
 const LOOKS: Record<Thing['group'], Partial<GraphNode>> = {
-  Store: { color: '#3e6fa3', size: 14 },
+  Store: { color: '#3e6fa3', size: 18, shape: storePicture },
   Licence: { color: '#c9702e' },
   'Query language': { color: '#4e8a57', size: 10 },
   Kind: { color: '#8a5fa0', size: 10, shape: 'square' },

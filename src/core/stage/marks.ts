@@ -1,5 +1,6 @@
 import { select } from 'd3-selection';
 import type { Selection } from 'd3-selection';
+import type { Drawing } from '../data/forms.js';
 import type {
   Graph,
   LinkId,
@@ -84,18 +85,62 @@ export function joinNodes(
     });
 }
 
-/** Puts the shape, the pattern and the label into the element of a node. */
+/** Puts the shape or picture and the label into the element of a node. */
 function dressNode(
   element: SVGGElement,
   node: ModelNode,
   radius: number,
   { maxLength, hatchId }: NodeDress,
 ): void {
+  const { picture } = node;
   const group = select(element).classed('is-square', node.square);
-  // Under the shape; it only widens what the pointer finds on a small node.
-  if (radius < HIT_RADIUS) {
-    group.append('circle').attr('class', 'sfg-node-hit').attr('r', HIT_RADIUS);
+  // Under the shape; it widens what the pointer finds on a small node, and
+  // fills the holes and notches of a picture.
+  if (radius < HIT_RADIUS || picture !== null) {
+    group
+      .append('circle')
+      .attr('class', 'sfg-node-hit')
+      .attr('r', Math.max(radius, HIT_RADIUS));
   }
+  if (picture === null) appendOutline(group, node, radius, hatchId);
+  else appendPicture(group, picture, node);
+  const lowest = picture === null ? radius : picture.bottom * radius;
+  group
+    .append('text')
+    .attr('class', 'sfg-node-label')
+    .attr('y', lowest + LABEL_GAP)
+    .attr('dominant-baseline', 'hanging')
+    .text(cutLabel(node.label, maxLength));
+}
+
+/** The forms of a picture in their order, without the pattern of the node. */
+function appendPicture(
+  group: Layer,
+  { forms }: Drawing,
+  { size, color }: ModelNode,
+): void {
+  // One body, so that dimming takes all forms as one.
+  const body = group
+    .append('g')
+    .attr('class', 'sfg-node-body')
+    .attr('transform', `scale(${size})`);
+  for (const { d, evenOdd, fill } of forms) {
+    body
+      .append('path')
+      .attr('class', 'sfg-node-form')
+      .attr('d', d)
+      .attr('fill-rule', evenOdd ? 'evenodd' : 'nonzero')
+      .style('fill', () => fill ?? color);
+  }
+}
+
+/** A circle or square with its pattern. */
+function appendOutline(
+  group: Layer,
+  node: ModelNode,
+  radius: number,
+  hatchId: string,
+): void {
   // One body, so that dimming takes the colour and its hatch as one.
   const body =
     node.pattern === 'hatch'
@@ -120,12 +165,6 @@ function dressNode(
   } else if (node.pattern === 'dot') {
     group.append('circle').attr('class', 'sfg-node-dot').attr('r', 1);
   }
-  group
-    .append('text')
-    .attr('class', 'sfg-node-label')
-    .attr('y', radius + LABEL_GAP)
-    .attr('dominant-baseline', 'hanging')
-    .text(cutLabel(node.label, maxLength));
 }
 
 /** The arrowheads of one graph: one for each head and colour in use. */

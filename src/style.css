@@ -127,7 +127,8 @@
   fill: transparent;
 }
 
-.sfg-node-shape {
+.sfg-node-shape,
+.sfg-node-form {
   fill: var(--sfgi-node);
 }
 

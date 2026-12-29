@@ -25,6 +25,14 @@ it('draws its data, 3D included', async () => {
   expect(names().sort()).toEqual([...LICENCES, ...OTHERS].sort());
   expect(document.querySelectorAll('path.sfg-link')).toHaveLength(9);
   expect(node('Graph store').querySelector('rect')).not.toBeNull();
+  for (const store of ['Sirdarstore', 'Oxigraph']) {
+    const forms =
+      node(store).querySelectorAll<SVGPathElement>('.sfg-node-form');
+    expect([...forms].map(({ style }) => style.fill)).toEqual([
+      'rgb(62, 111, 163)',
+      'rgb(242, 193, 78)',
+    ]);
+  }
   expect(viewButton('3D view')).toBeTruthy();
 });
 

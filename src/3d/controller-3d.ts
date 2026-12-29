@@ -47,7 +47,9 @@ import type {
   Picture,
   PictureTokens,
   Room,
+  SolidUse,
 } from './picture.js';
+import type { Solid } from './solids.js';
 import {
   centreView,
   fitView,
@@ -241,6 +243,7 @@ export class Stage3DController implements Stage3D {
       this.canvas.remove();
       throw error;
     }
+    this.giveSolids();
     this.overlay = createOverlay(host);
     host.setAttribute('tabindex', '0');
     host.setAttribute('role', 'application');
@@ -311,11 +314,13 @@ export class Stage3DController implements Stage3D {
     const previous = this.input;
     // A node that goes is put back before anything else reads its place.
     this.cancelHiddenMove(input);
-    if (input.graph !== this.graph) this.setGraph(input.graph);
+    const renewed = input.graph !== this.graph;
+    if (renewed) this.setGraph(input.graph);
     this.input = input;
     const { settings } = input;
     this.host.setAttribute('aria-label', settings.texts.graphName3D);
     const relooked = this.takeLook();
+    if (renewed || relooked) this.giveSolids();
     // Nothing that is drawn is another, as when an application renders again.
     if (previous !== null && !relooked && sameInput(previous, input)) return;
     if (
@@ -359,6 +364,28 @@ export class Stage3DController implements Stage3D {
     this.picture.reserve(roomFor(graph));
     // The tooltip under a resting pointer is asked for anew.
     if (this.hovered !== null) this.hovered = '';
+  }
+
+  /**
+   * Hands over the plates of the full graph, each with the nodes that have it.
+   * Their colours depend on the background, over which one may be mixed.
+   */
+  private giveSolids(): void {
+    const solids = new Map<Solid, SolidUse>();
+    for (const id of this.graph.nodes.keys()) {
+      const { solid } = this.engine.node(id);
+      if (solid === null) continue;
+      const use = solids.get(solid);
+      solids.set(solid, {
+        nodes: (use?.nodes ?? 0) + 1,
+        colours:
+          use?.colours ??
+          solid.colours.map((colour) =>
+            colour === null ? null : this.colours.rgbOf(colour),
+          ),
+      });
+    }
+    this.picture.setSolids(solids);
   }
 
   /** Follows the variables of the style sheet; true when one is another. */
@@ -715,12 +742,15 @@ export class Stage3DController implements Stage3D {
       const colour =
         color === null ? this.tokens.node : this.colours.rgbOf(color);
       const dimmed = highlight !== null && id !== highlight;
+      const { solid } = this.engine.node(id);
       bodies.push({
         at,
         radius,
         square,
+        solid,
         colour: dimmed ? fade(colour) : colour,
-        mark: pattern === 'none' ? null : pattern,
+        // A plate shows its picture and no pattern.
+        mark: pattern === 'none' || solid !== null ? null : pattern,
         dimmed,
         pinned: input.state.pins3D.has(id),
       });
@@ -739,7 +769,14 @@ export class Stage3DController implements Stage3D {
         strips.push({ points, width: OPEN_WIDTH, dash: null, colour });
       }
     }
-    this.picture.draw({ view: this.view, frame, bodies, cones, strips });
+    this.picture.draw({
+      view: this.view,
+      frame,
+      bodies,
+      thickness: input.settings.tile.thickness,
+      cones,
+      strips,
+    });
     // In the same task as the picture, so that both show in the same frame.
     this.label(input, frame, nodes);
     this.shown = true;
