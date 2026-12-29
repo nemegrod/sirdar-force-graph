@@ -167,6 +167,22 @@ it('are tried once when they fail, for any node, without a word', async () => {
   for (const spy of spies) expect(spy).not.toHaveBeenCalled();
 });
 
+it('are tried again as data only when no node had them any more', async () => {
+  const nodes = (...ids: string[]) =>
+    ids.map((id) => ({ id, image: { src: B } }));
+  const { graph } = await show(nodes('a'));
+  images.fail(B);
+  graph.update({ nodes: nodes('a', 'b') });
+  await settled();
+  expect(images.asked()).toEqual([B]);
+  graph.update({ nodes: [{ id: 'a' }] });
+  graph.update({ nodes: [{ id: 'a' }] });
+  await settled();
+  graph.update({ nodes: nodes('a') });
+  await settled();
+  expect(images.asked()).toEqual([B, B]);
+});
+
 it('follow new data, and keep focus, marks and the place of a pin', async () => {
   const nodes = (image?: GraphNode['image']) => [{ id: 'a', size: 20, image }];
   const { graph } = await show(nodes());
@@ -244,6 +260,7 @@ it('reach the browser only by an address of the right kind', async () => {
     'file:///bad.example',
     'data:text/html,bad.example',
     `https://[bad.example/${'x'.repeat(100_000)}`,
+    ...['', '  ', '#'],
     { toString: () => 'https://bad.example/x.png' },
   ];
   const { graph } = await show(
@@ -259,7 +276,7 @@ it('reach the browser only by an address of the right kind', async () => {
   expect(document.body.innerHTML).not.toMatch(/bad\.example|javascript/i);
   expect(warned.mock.calls).toEqual([
     [
-      'sirdar-force-graph: 7 nodes have a shape, shape3D or image that cannot be used',
+      'sirdar-force-graph: 10 nodes have a shape, shape3D or image that cannot be used',
     ],
   ]);
 });

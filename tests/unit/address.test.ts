@@ -46,6 +46,27 @@ describe('the address of an image', () => {
     expect(imageAddress(given)).toBeNull();
   });
 
+  it('is not the page itself, however it is written', () => {
+    const page = '/app/page?token=1';
+    history.replaceState(null, '', `${page}#here`);
+    const own = ['', ' \n\t', '#', '#other', page, `${page}#x`, '?token=1'];
+    for (const text of [...own, location.href]) {
+      expect(imageAddress(text), text).toBeNull();
+    }
+    expect(imageAddress('x.png')).toBe(`${location.origin}/app/x.png`);
+
+    // With a base the empty text is read as that, and the page stays the page.
+    const base = document.createElement('base');
+    base.href = 'https://b.example/files/';
+    document.head.append(base);
+    for (const text of ['', '#', 'https://b.example/files/', location.href]) {
+      expect(imageAddress(text), text).toBeNull();
+    }
+    expect(imageAddress('x.png')).toBe('https://b.example/files/x.png');
+    base.remove();
+    history.replaceState(null, '', '/');
+  });
+
   it.each([
     undefined,
     null,

@@ -417,14 +417,14 @@ export const nodes: GraphNode[] = [
 
 The image fills the node and keeps its proportions, and what is too much is cut off equally on both sides. It lies over the fill, the pattern and the filled forms of a picture, and under the border and the lines of a picture. Nothing moves when it comes. 3D shows no images, and screen readers are not told of them: say what matters in `label` or `description`.
 
-**Which addresses are taken.** `http:` and `https:`, those relative to the page, and `data:` of an image type. Any other, such as `javascript:`, `blob:` and `file:`, counts as omitted and is never handed to the browser; the console then says how many nodes have something that cannot be used.
+**Which addresses are taken.** `http:` and `https:`, those relative to the page, and `data:` of an image type. Any other, such as `javascript:`, `blob:` and `file:`, and an empty text or the address of the page itself, counts as omitted and is never handed to the browser; the console then says how many nodes have something that cannot be used.
 
-**When an image does not come**, the node is drawn as if it had none, and nobody is told. An address that has failed is not tried again by the same graph.
+**When an image does not come**, the node is drawn as if it had none, and nobody is told. An address that has failed is not tried again by the same graph; a failed `data:` text is forgotten when no node has it any more.
 
-**The browser fetches the image**, for shown nodes only and once for each address. The package itself makes no request and reads nothing of the image. That means for you:
+**The browser fetches the image**, only for nodes that are shown, in 2D or while 3D is in view, and once for each address. The package itself makes no request and reads nothing of the image. That means for you:
 
 - A content security policy of your page has to allow the addresses in `img-src`, `data:` included if you use it. Else the plain nodes are seen.
-- The server behind an address learns that your page is looked at, and from which network address. What more it is told of the page follows from the referrer policy of your page, as for its other images.
+- The server behind an address learns that your page is looked at, and from which network address. What more it is told of the page follows from the referrer policy of your page, as for its other images. The browser also sends the cookies it has for that server, as with any picture on a page.
 - Do not hand on addresses that you do not trust.
 
 ## Levels
@@ -956,7 +956,7 @@ The graph is one tab stop. In 2D every node is a button for a screen reader; in 
 - **Pictures and meshes.** Made for up to 20 different SVG shapes in a graph, each of at most 5 forms and 2,000 characters, and up to 20 different meshes, each of at most 1,000 triangles, those of all its parts together. Any number of nodes may share one. Each object counts, also one that is equal to another or differs only in a colour written in it. More and richer ones work, but nothing is promised about speed, and none has been measured.
 - **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 69 kB, or 76 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 173 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
 - **Content security policy.** Works where only scripts and styles from the page's own origin are allowed. It needs no exception, unless you give nodes [images](#images): `img-src` then has to allow those.
-- **Privacy.** It makes no request of its own; the browser fetches the [images](#images) that you give shown nodes, and nothing else. It sets no cookie, stores nothing and has no telemetry. Your data stays in memory.
+- **Privacy.** It makes no request of its own; the browser fetches the [images](#images) that you give nodes, only for nodes that are shown, in 2D or while 3D is in view, and nothing else. It sets no cookie, stores nothing and has no telemetry. Your data stays in memory.
 
 ## Development
 

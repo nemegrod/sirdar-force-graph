@@ -53,15 +53,21 @@ export class Images {
     return ids;
   }
 
-  /** Forgets what no node of the graph has, but not what has failed. */
+  /**
+   * Forgets what no node of the graph has. An address that has failed stays
+   * known, but for `data:`, which can be long and asks no server again.
+   */
   keep(graph: Graph): void {
-    if (this.loads.size === 0) return;
+    if (this.loads.size + this.failed.size === 0) return;
     const wanted = new Set<string>();
     for (const { image } of graph.nodes.values()) {
       if (image !== null) wanted.add(image.src);
     }
     for (const [src, load] of this.loads) {
       if (!wanted.has(src)) this.forget(src, load);
+    }
+    for (const src of this.failed) {
+      if (src.startsWith('data:') && !wanted.has(src)) this.failed.delete(src);
     }
   }
 
