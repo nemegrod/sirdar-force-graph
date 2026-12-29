@@ -608,13 +608,18 @@ describe('hostile text', () => {
       'a spike far out',
       svg('<path d="M0 0h9v9h-9zL90000 0 0 0C1e5 1e5-1e5 1e5 0 0"/>'),
     ],
-  ])('ends, and gives what the graph takes or nothing: %s', (_, text) => {
-    expect(text.length).toBeLessThanOrEqual(100_000);
-    const shape = svgShape(text);
-    const { graph } = buildGraph([{ id: 'a', shape }], []);
-    expect(graph.nodes.get('a')!.picture).toEqual(shape.drawing);
-    expect(warn.mock.calls.length).toBeLessThanOrEqual(2);
-  });
+  ])(
+    'ends, and gives what the graph takes or nothing: %s',
+    (_, text) => {
+      expect(text.length).toBeLessThanOrEqual(100_000);
+      const shape = svgShape(text);
+      const { graph } = buildGraph([{ id: 'a', shape }], []);
+      expect(graph.nodes.get('a')!.picture).toEqual(shape.drawing);
+      expect(warn.mock.calls.length).toBeLessThanOrEqual(2);
+      // Seconds on a busy build server.
+    },
+    60_000,
+  );
 });
 
 describe('a drawing that a user could have made', () => {

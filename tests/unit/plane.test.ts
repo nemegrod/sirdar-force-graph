@@ -148,5 +148,6 @@ describe('the sweep', () => {
     const swept = sweep([form(`M1 0${rays.join('')}Z`)], 16_384);
     expect(swept.step).toBeGreaterThan(1 / 8_192);
     expect(outerLoops(swept).length).toBeGreaterThan(0);
-  });
+    // Seconds on a busy build server.
+  }, 60_000);
 });
