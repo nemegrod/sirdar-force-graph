@@ -3,9 +3,21 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import { render } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../../examples/sirdarstore/App.js';
+import { offerWebGL2 } from '../helpers/fake-stage-3d.js';
 import { names, node } from '../helpers/page.js';
 import { button, flush, watchErrors } from '../helpers/react.js';
 import { viewButton } from '../helpers/view-card.js';
+
+const drawn = vi.hoisted(() => ({
+  pictures: [] as import('../helpers/fake-stage-3d.js').FakePicture[],
+}));
+// The 3D of the package, with a picture that records instead of WebGL.
+vi.mock('sirdar-force-graph/3d', async () => {
+  const fake = await import('../helpers/fake-stage-3d.js');
+  const { load3D, pictures } = fake.recordedGraph3D();
+  drawn.pictures = pictures;
+  return load3D();
+});
 
 beforeEach(watchErrors);
 
@@ -34,6 +46,23 @@ it('draws its data, 3D included', async () => {
     ]);
   }
   expect(viewButton('3D view')).toBeTruthy();
+});
+
+it('shows both stores as tiles in 3D', async () => {
+  offerWebGL2();
+  await open();
+  fireEvent.click(viewButton('3D view'));
+  await act(() =>
+    vi.waitFor(() =>
+      expect(drawn.pictures.at(-1)?.scenes.length).toBeGreaterThan(0),
+    ),
+  );
+  const picture = drawn.pictures.at(-1)!;
+  const [use, ...more] = [...picture.solids.at(-1)!];
+  expect(more).toEqual([]);
+  expect(use![1].nodes).toBe(2);
+  const { bodies } = picture.scenes.at(-1)!;
+  expect(bodies.filter(({ solid }) => solid === use![0])).toHaveLength(2);
 });
 
 it('names the selected node', async () => {

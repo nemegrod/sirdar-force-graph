@@ -75,3 +75,48 @@ it('stay for equal data and follow other data', async () => {
   expect(fills('one')).toEqual(['navy', 'blue']);
   expect(scale('one')).toBe('scale(30)');
 });
+
+it('cut holes by the rule of each form, and ignore a form of 3D', async () => {
+  const pierced = svgShape(
+    `<svg><path fill-rule="evenodd" d="M0 0H20V20H0ZM5 5H15V15H5Z"/></svg>`,
+  );
+  await open({
+    nodes: [
+      { id: 'one', shape: pierced, shape3D: 'cube' },
+      { id: 'two', shape: shared },
+    ],
+    links: [],
+  });
+  expect(forms('one').map((form) => form.getAttribute('fill-rule'))).toEqual([
+    'evenodd',
+  ]);
+  expect(forms('two')[0]!.getAttribute('fill-rule')).toBe('nonzero');
+  expect(elements('one')).toEqual([
+    ...['sfg-node-hit', 'sfg-node-body', 'sfg-node-form', 'sfg-node-label'],
+  ]);
+});
+
+it('follow another shape, size or colour, each by itself', async () => {
+  const data = (one: Partial<GraphNode>) => ({
+    nodes: [{ id: 'one', shape: shared, size: 20, color: 'teal', ...one }],
+    links: [],
+  });
+  const { graph } = await open(data({}));
+  const given = async (one: Partial<GraphNode>) => {
+    graph.update(data(one));
+    await settled();
+  };
+
+  await given({ shape: shape('blue') });
+  expect(fills('one')).toEqual(['teal', 'blue']);
+  await given({ size: 30 });
+  expect(scale('one')).toBe('scale(30)');
+  await given({ color: 'navy' });
+  expect(fills('one')).toEqual(['navy', 'red']);
+  await given({ shape: 'circle' });
+  expect(forms('one')).toEqual([]);
+  expect(node('one').querySelector('circle.sfg-node-shape')).not.toBeNull();
+  await given({});
+  expect(fills('one')).toEqual(['teal', 'red']);
+  expect(node('one').querySelector('.sfg-node-shape')).toBeNull();
+});

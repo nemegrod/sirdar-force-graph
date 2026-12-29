@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest';
 import { solidOf } from '../../src/3d/solids.js';
 import type { Drawing } from '../../src/core/data/forms.js';
+import { svgShape } from '../../src/core/index.js';
 
 const loop = (...points: [number, number][]) =>
   `${points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join('')}Z`;
@@ -118,4 +119,20 @@ it('has no triangles where nothing is filled', () => {
   const forms = [{ d: line, evenOdd: false, fill: null }];
   const solid = solidOf({ forms, outer: line, bottom: 0, holes: false });
   expect(solid.positions).toHaveLength(0);
+});
+
+it("has the node's place at its middle, and the size of the picture", () => {
+  const shape = svgShape('<svg><path d="M100 50H140V60L130 80H100Z"/></svg>');
+  const { positions } = solidOf(shape.drawing as Drawing);
+  const along = (axis: number) => positions.filter((_, i) => i % 3 === axis);
+  for (const axis of [0, 1, 2]) {
+    const values = along(axis);
+    expect(Math.min(...values) + Math.max(...values)).toBeCloseTo(0, 2);
+  }
+  expect([Math.min(...along(2)), Math.max(...along(2))]).toEqual([-0.5, 0.5]);
+  const [x, y] = [along(0), along(1)];
+  const farthest = Math.max(
+    ...[...x].map((value, i) => Math.hypot(value, y[i]!)),
+  );
+  expect(farthest).toBeCloseTo(1, 2);
 });
