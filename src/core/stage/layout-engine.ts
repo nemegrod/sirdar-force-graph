@@ -102,8 +102,8 @@ export class LayoutEngine {
   private frame: number | null = null;
   private held: readonly SimNode[] = [];
   private pins: ReadonlySet<NodeId> = new Set();
-  /** The node being dragged and where it was before. */
-  private drag: { readonly node: SimNode; readonly from: Point } | null = null;
+  /** The nodes being dragged and where they were before; first the one held. */
+  private readonly drag = new Map<SimNode, Point>();
   private linkDistance = 0;
   /** What the reaches and extents were last measured for. */
   private measured = '';
@@ -154,8 +154,9 @@ export class LayoutEngine {
     ) {
       return;
     }
-    if (this.drag !== null && !graph.nodes.has(this.drag.node.id)) {
-      this.endDrag();
+    // There is no half drag.
+    if ([...this.drag.keys()].some(({ id }) => !graph.nodes.has(id))) {
+      this.cancelDrag();
     }
     this.held = this.held.filter(({ id }) => graph.nodes.has(id));
     this.pins = new Set([...this.pins].filter((id) => graph.nodes.has(id)));
@@ -298,13 +299,17 @@ export class LayoutEngine {
   }
 
   /**
-   * Takes hold of a node. With `animate` the other nodes adjust around it while
-   * it moves, warming up gradually; without, no run is started.
+   * Takes hold of nodes, the first of which follows the pointer. With `animate`
+   * the other nodes adjust around them while they move, warming up gradually;
+   * without, no run is started.
    */
-  beginDrag(id: NodeId, animate: boolean): void {
-    const node = this.node(id);
-    this.drag = { node, from: { x: node.x, y: node.y } };
-    fix(node);
+  beginDrag(ids: readonly NodeId[], animate: boolean): void {
+    this.drag.clear();
+    for (const id of ids) {
+      const node = this.node(id);
+      this.drag.set(node, { x: node.x, y: node.y });
+      fix(node);
+    }
     if (!animate) return;
     // A drag is a new reaction: nodes held for the one before are free.
     this.release();
@@ -314,24 +319,31 @@ export class LayoutEngine {
       .restart();
   }
 
-  dragTo({ x, y }: Point): void {
-    if (this.drag === null) return;
-    Object.assign(this.drag.node, { x, y, fx: x, fy: y, vx: 0, vy: 0 });
+  /** Moves the first node there, and the others by the same offset. */
+  dragTo(at: Point): void {
+    const [first] = this.drag.values();
+    if (first === undefined) return;
+    for (const [node, from] of this.drag) {
+      const x = at.x + (from.x - first.x);
+      const y = at.y + (from.y - first.y);
+      Object.assign(node, { x, y, fx: x, fy: y, vx: 0, vy: 0 });
+    }
   }
 
-  /** Leaves the node fixed where it is; the pin follows from the view state. */
+  /** Leaves the nodes fixed where they are; the pins follow from the state. */
   endDrag(): void {
-    this.drag = null;
+    this.drag.clear();
     this.simulation.alphaTarget(0);
   }
 
-  /** Puts the node back to its place, fixed only if it is pinned. */
+  /** Puts the nodes back to their places, fixed only if they are pinned. */
   cancelDrag(): void {
-    if (this.drag === null) return;
-    const { node, from } = this.drag;
-    Object.assign(node, { ...from, vx: 0, vy: 0 });
-    if (this.pins.has(node.id)) fix(node);
-    else free(node);
+    if (this.drag.size === 0) return;
+    for (const [node, from] of this.drag) {
+      Object.assign(node, { ...from, vx: 0, vy: 0 });
+      if (this.pins.has(node.id)) fix(node);
+      else free(node);
+    }
     this.endDrag();
   }
 
@@ -358,9 +370,7 @@ export class LayoutEngine {
     const positions = new Map<NodeId, Point>(
       [...this.nodes].map(([id, { x, y }]) => [id, { x, y }]),
     );
-    if (this.drag !== null) {
-      positions.set(this.drag.node.id, { ...this.drag.from });
-    }
+    for (const [{ id }, from] of this.drag) positions.set(id, { ...from });
     return { positions, alpha: this.simulation.alpha() };
   }
 
@@ -492,7 +502,7 @@ export class LayoutEngine {
   }
 
   private isDragged(node: SimNode): boolean {
-    return this.drag?.node === node;
+    return this.drag.has(node);
   }
 
   private slice(): void {

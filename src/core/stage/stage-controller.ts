@@ -60,6 +60,7 @@ import {
   acted,
   endsFocusByRestore,
   endsReset,
+  groupOf,
   revealedNode,
   showsSame,
 } from './stage-input.js';
@@ -277,6 +278,10 @@ export class StageController {
         this.following = false;
         this.hover(null);
       },
+      group: (node) =>
+        this.input === null
+          ? [node]
+          : groupOf(this.input.state, this.input.view, node),
       moved: () => this.place(),
       reveal: (at) => this.reveal(at),
       scale: () => this.camera.k,
@@ -1000,7 +1005,7 @@ export class StageController {
       this.linkLayer,
       new Set(
         [
-          this.input?.state.selection,
+          ...(this.input?.state.selected ?? []),
           this.input?.state.highlight,
           hovered?.dataset.node,
           ringed?.dataset.node,
@@ -1016,7 +1021,7 @@ export class StageController {
       state.highlight !== null && view.shownNodes.has(state.highlight),
     );
     markNodes(this.nodeLayer, this.graph, {
-      selection: state.selection,
+      selected: new Set(state.selected),
       highlight: state.highlight,
       focusRoot: state.focus?.root ?? null,
       pins: state.pins,
@@ -1104,10 +1109,16 @@ export class StageController {
   }
 
   /** The browser sends no click after a pan, so this is a press that stayed. */
-  private click({ target }: MouseEvent): void {
+  private click(event: MouseEvent): void {
     if (this.nodeDrag.takesClick()) return;
     this.unclicked = false;
-    const node = nodeElement(target)?.dataset.node;
+    const node = nodeElement(event.target)?.dataset.node;
+    if (this.addsToSelection(event)) {
+      if (node !== undefined) {
+        this.callbacks.dispatch({ type: 'toggleNode', node });
+      }
+      return;
+    }
     this.callbacks.dispatch(
       node === undefined
         ? { type: 'clearSelection' }
@@ -1115,15 +1126,22 @@ export class StageController {
     );
   }
 
+  /** With Shift, while several nodes can be selected. */
+  private addsToSelection({ shiftKey }: MouseEvent): boolean {
+    return shiftKey && (this.input?.settings.selection.max ?? 1) > 1;
+  }
+
   /**
    * The two clicks before it have selected the node. The browser also sends it
    * when the second press panned or dragged, or counts a drag as the first
    * click; neither is a double-click.
    */
-  private doubleClick({ target }: MouseEvent): void {
+  private doubleClick(event: MouseEvent): void {
     if (this.unclicked || this.nodeDrag.afterDrag) return;
+    // Its two clicks have added the node and taken it out, or the reverse.
+    if (this.addsToSelection(event)) return;
     if (this.input?.actions.includes('expand') !== true) return;
-    const node = nodeElement(target)?.dataset.node;
+    const node = nodeElement(event.target)?.dataset.node;
     if (node !== undefined) {
       this.callbacks.dispatch({ type: 'expandNode', node });
     }

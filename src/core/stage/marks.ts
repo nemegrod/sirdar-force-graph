@@ -610,7 +610,7 @@ export function markLinkNames(layer: Layer, marked: ReadonlySet<NodeId>): void {
 
 /** What the view state says about the shown nodes. */
 export interface NodeMarks {
-  readonly selection: NodeId | null;
+  readonly selected: ReadonlySet<NodeId>;
   readonly highlight: NodeId | null;
   readonly focusRoot: NodeId | null;
   readonly pins: ReadonlySet<NodeId>;
@@ -624,11 +624,11 @@ export interface NodeMarks {
 export function markNodes(
   layer: Layer,
   graph: Graph,
-  { selection, highlight, focusRoot, pins, pinnedSpoken, hasMenu }: NodeMarks,
+  { selected, highlight, focusRoot, pins, pinnedSpoken, hasMenu }: NodeMarks,
 ): void {
   layer
     .selectChildren<SVGGElement, SimNode>('g.sfg-node')
-    .classed('is-selected', ({ id }) => id === selection)
+    .classed('is-selected', ({ id }) => selected.has(id))
     .classed('is-highlighted', ({ id }) => id === highlight)
     .classed('is-focus-root', ({ id }) => id === focusRoot)
     .classed('is-pinned', ({ id }) => pins.has(id))
@@ -648,7 +648,7 @@ export function markNodes(
       else if (this.classList.contains('is-framed')) {
         setFramePin(this, nodeOf(graph, id).square, radius, pins.has(id));
       }
-      setRing(this, 'sfg-ring-selected', SELECTED_RING, id === selection);
+      setRing(this, 'sfg-ring-selected', SELECTED_RING, selected.has(id));
       setRing(this, 'sfg-ring-highlighted', HIGHLIGHT_RING, id === highlight);
     });
 }

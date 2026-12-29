@@ -577,7 +577,11 @@ graph.state().selected; // the oven, then the mixer
 graph.state().selection; // the mixer
 ```
 
-**What is selected** is in `state().selected`, in the order chosen. `selection` is the last of them, and so means what it does with one node. `onSelect` gets both, each time the list is another. `select(id)` selects the node alone.
+`selection.max` is a whole number from 1. Anything else, `Infinity` included, counts as 1.
+
+**With the mouse**, a click with Shift adds a node to the selection, or takes it out; on the background it does nothing. A plain click selects the node alone. Drag one of several selected nodes, and all of them move by the same distance, pinned ones too; the drop pins each, and Escape puts all back. A node that is not selected moves alone. In 3D they move in the plane that faces you, and a drag with Shift pans, also from a node.
+
+**What is selected** is in `state().selected`, in the order chosen. `selection` is the last of them, and so means what it does with one node. `onSelect` gets both, each time the list is another. The array is a new one in each new state, so compare what is in it, or use `onSelect`. `select(id)` selects the node alone.
 
 **`selectNodes(ids)`** replaces the selection, and an empty list clears it. Ids of nodes that are unknown or not shown are passed over. When more than `selection.max` are left, the selection stays as it was, and `state().notice` tells it for 3 seconds: `{ kind: 'selectionFull', max }`. `ForceGraph` shows it in the row at the top. A `selection.max` that you lower takes no node out.
 
@@ -990,12 +994,15 @@ A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal
 | ------------------------------ | -------------------- | -------------------- |
 | Click on a node                | Selects              | Selects              |
 | Click on the background        | Clears the selection | Clears the selection |
+| Shift + click on a node        | Adds or takes out    | Adds or takes out    |
 | Double-click on a node         | Expands              | Expands              |
 | Right-click on a node          | Opens its menu       | Opens its menu       |
 | Drag a node                    | Moves and pins it    | Moves and pins it    |
 | Drag the background            | Pans                 | Turns                |
 | Shift + drag, or middle button | -                    | Pans                 |
 | Wheel                          | Zooms at the pointer | Zooms at the pointer |
+
+Shift + click adds to the selection only where [several nodes can be selected](#several-selected-nodes); otherwise it is a plain click. A drag of one of several selected nodes moves and pins them all.
 
 | Key                   | 2D                                                                                  | 3D, for the selected node |
 | --------------------- | ----------------------------------------------------------------------------------- | ------------------------- |
@@ -1012,7 +1019,7 @@ A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal
 
 The graph is one tab stop. In 2D every node is a button for a screen reader; in 3D the nodes are not read out one by one. Those who have asked their system for reduced motion get the graph without movement.
 
-**What needs a mouse.** The keyboard does what the table above says and nothing more is promised. The [node limit](#many-nodes) and its question are made for the mouse, or for commands of yours, and `pin(id)` and `selectNodes(ids)` are commands only.
+**What needs a mouse.** The keyboard does what the table above says and nothing more is promised. The [node limit](#many-nodes) and its question, and [several selected nodes](#several-selected-nodes), are made for the mouse, or for commands of yours, and `pin(id)` is a command only.
 
 ## Environments and limits
 

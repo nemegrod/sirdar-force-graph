@@ -161,7 +161,7 @@ describe('layout engine with pins', () => {
     const snapshot = layout.snapshot();
     const [leaf1, leaf2] = [place(layout, 'leaf1'), place(layout, 'leaf2')];
     for (const name of ['leaf1', 'leaf2']) {
-      layout.beginDrag(name, false);
+      layout.beginDrag([name], false);
       layout.dragTo({ x: 500, y: 500 });
       layout.endDrag();
     }
@@ -178,10 +178,31 @@ describe('layout engine with pins', () => {
     const layout = engine();
     const from = place(layout, 'leaf1');
 
-    layout.beginDrag('leaf1', false);
+    layout.beginDrag(['leaf1'], false);
     layout.dragTo({ x: 500, y: 500 });
 
     expect(layout.snapshot().positions.get('leaf1')).toEqual(from);
+  });
+
+  it('drags several by one offset and puts all back, fixed when pinned', () => {
+    const layout = engine();
+    layout.setPins(new Set(['leaf2']));
+    const names = ['leaf1', 'leaf2', 'hub'];
+    const before = names.map((name) => place(layout, name));
+
+    layout.beginDrag(names, false);
+    layout.dragTo({ x: before[0]!.x + 30, y: before[0]!.y - 20 });
+    names.forEach((name, index) => {
+      expect(place(layout, name).x).toBeCloseTo(before[index]!.x + 30);
+      expect(place(layout, name).y).toBeCloseTo(before[index]!.y - 20);
+    });
+    const { positions } = layout.snapshot();
+    expect(names.map((name) => positions.get(name))).toEqual(before);
+
+    layout.cancelDrag();
+    expect(names.map((name) => place(layout, name))).toEqual(before);
+    const fixed = names.map((name) => layout.node(name).fx ?? null);
+    expect(fixed).toEqual([null, before[1]!.x, null]);
   });
 
   it('placeAround keeps a pinned newcomer and the angles of the others', () => {
