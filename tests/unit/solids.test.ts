@@ -6,7 +6,7 @@ import { solidOf, solidReach } from '../../src/3d/solids.js';
 import type { Solid } from '../../src/3d/solids.js';
 import type { Drawing } from '../../src/core/data/forms.js';
 import { svgShape } from '../../src/core/index.js';
-import type { GraphMesh } from '../../src/core/index.js';
+import type { GraphMesh, WholeMesh } from '../../src/core/index.js';
 
 const loop = (...points: [number, number][]) =>
   `${points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join('')}Z`;
@@ -230,7 +230,7 @@ it("has the node's place at its middle, and the size of the picture", () => {
 
 describe('a mesh', () => {
   /** A pyramid of three sides without a base, far from its origin. */
-  const mesh: GraphMesh = {
+  const mesh: WholeMesh = {
     corners: [100, 0, 0, 104, 0, 0, 100, 2, 0, 100, 0, 1],
     triangles: [0, 1, 2, 0, 3, 1, 0, 2, 3],
     color: 'teal',
@@ -266,6 +266,36 @@ describe('a mesh', () => {
     }
   });
 
+  it('has a colour of its own for each part, and the measures of the whole', () => {
+    const whole = solidOf(mesh, 10)!;
+    const [first, ...rest] = [0, 3, 6].map((i) =>
+      mesh.triangles.slice(i, i + 3),
+    );
+    const parts = [
+      { triangles: first, color: 'teal' },
+      { triangles: rest.flat(), color: 'red' },
+    ];
+    const solid = solidOf({ corners: mesh.corners, parts } as GraphMesh, 10)!;
+    expect(solid.colours).toEqual(['teal', 'red']);
+    expect(solid.current).toEqual([false, false]);
+    expect([...solid.fills]).toEqual([0, 0, 0, 1, 1, 1, 1, 1, 1]);
+    expect(solid.positions).toEqual(whole.positions);
+    expect(solid.normals).toEqual(whole.normals);
+    expect(solid.edges).toEqual(whole.edges);
+  });
+
+  it('is grey in a part without a usable colour, whatever stands beside', () => {
+    const { corners, triangles } = mesh;
+    const parts = [undefined, 'no colour', 'var(--x)', 7].map((color) => ({
+      triangles,
+      color,
+    }));
+    const given = { corners, parts, color: 'teal' } as unknown as GraphMesh;
+    const solid = solidOf(given, 10)!;
+    expect(solid.colours).toEqual(Array(4).fill('#8a8883'));
+    expect(solid.current).toEqual(Array(4).fill(false));
+  });
+
   it('is made of very large numbers too', () => {
     const corners = [-1e308, 0, 0, 1e308, 0, 0, 0, 1e308, 0];
     const { positions } = solidOf({ corners, triangles: [0, 1, 2] }, 10)!;
@@ -291,5 +321,22 @@ describe('a mesh', () => {
     ['a claimed number of triangles', corners, claimed],
   ])('cannot be used with %s', (_, corners, triangles) => {
     expect(solidOf({ corners, triangles } as GraphMesh, 10)).toBeNull();
+  });
+
+  const part = { triangles, color: 'teal' };
+  const gap = [part];
+  gap.length = 2 ** 30;
+  it.each<[string, object]>([
+    ['neither triangles nor parts', {}],
+    ['both', { triangles, parts: [part] }],
+    ['parts that are no list', { triangles, parts: null }],
+    ['no part', { parts: [] }],
+    ['a gap for a part', { parts: gap }],
+    ['a part that is nothing', { parts: [part, null] }],
+    ['a part without triangles', { parts: [part, { color: 'teal' }] }],
+    ['a part with no triangle', { parts: [part, { ...part, triangles: [] }] }],
+    ['a faulty part', { parts: [part, { ...part, triangles: [0, 1, 4] }] }],
+  ])('cannot be used with %s', (_, content) => {
+    expect(solidOf({ corners, ...content } as GraphMesh, 10)).toBeNull();
   });
 });

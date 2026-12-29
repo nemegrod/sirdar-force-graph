@@ -19,6 +19,8 @@ export type {
   LayoutKind,
   LinkTooltip,
   Load3D,
+  MeshOfParts,
+  MeshPart,
   NodeBorder,
   NodeState,
   NodeTooltip,
@@ -27,4 +29,5 @@ export type {
   SearchResult,
   SliderRange,
   SvgShape,
+  WholeMesh,
 } from './types.js';

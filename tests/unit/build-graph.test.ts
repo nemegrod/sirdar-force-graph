@@ -9,7 +9,7 @@ import { showsColour } from '../../src/core/data/forms.js';
 import type { Drawing } from '../../src/core/data/forms.js';
 import type { GraphLink, GraphNode } from '../../src/core/index.js';
 import type { SvgShape } from '../../src/core/types.js';
-import { handMesh, handShape, linksOf } from '../helpers/graphs.js';
+import { handMesh, handParts, handShape, linksOf } from '../helpers/graphs.js';
 
 const node = (changes: object = {}) =>
   buildGraph([{ id: 'n', ...changes }], []).graph.nodes.get('n')!;
@@ -379,6 +379,10 @@ describe('equal shapes and meshes', () => {
     { id: 'b', shape: handShape(), shape3D: handMesh() },
     // The same triangle with one corner elsewhere, and another colour.
     { id: 'c', shape: handShape('red'), shape3D: handMesh(2) },
+    { id: 'd', shape3D: handParts() },
+    { id: 'e', shape3D: handParts() },
+    // Another colour of a part.
+    { id: 'f', shape3D: handParts('teal') },
   ];
   const formsOf = ({ graph }: ReturnType<typeof buildGraph>) =>
     [...graph.nodes.values()].map(({ picture, form3D }) => ({
@@ -387,11 +391,14 @@ describe('equal shapes and meshes', () => {
     }));
 
   it('become one object in a delivery, and unequal ones stay apart', () => {
-    const [a, b, c] = formsOf(buildGraph(nodes(), []));
+    const [a, b, c, d, e, f] = formsOf(buildGraph(nodes(), []));
     expect(b!.picture).toBe(a!.picture);
     expect(b!.form3D).toBe(a!.form3D);
     expect(c!.picture).not.toBe(a!.picture);
     expect(c!.form3D).not.toBe(a!.form3D);
+    expect(d!.form3D).toEqual(handParts());
+    expect(e!.form3D).toBe(d!.form3D);
+    expect(f!.form3D).not.toBe(d!.form3D);
   });
 
   it('are told apart at once when a length is only claimed', () => {
@@ -435,6 +442,12 @@ describe('a difference in size or form', () => {
     ['square to circle', { shape: 'square' }, { shape: 'circle' }, both],
     ['only shape3D', {}, { shape3D: 'cube' }, only3D],
     ['another mesh', { shape3D: handMesh() }, { shape3D: handMesh(2) }, only3D],
+    [
+      'parts in another order',
+      { shape3D: handParts() },
+      { shape3D: { ...handParts(), parts: handParts().parts.toReversed() } },
+      only3D,
+    ],
     [
       'a shape under a shape3D',
       { shape3D: 'sphere' },

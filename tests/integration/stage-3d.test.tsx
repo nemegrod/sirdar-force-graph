@@ -28,7 +28,7 @@ import {
   pointOnBody,
   recordedGraph3D,
 } from '../helpers/fake-stage-3d.js';
-import { bakery, handMesh, handShape } from '../helpers/graphs.js';
+import { bakery, handMesh, handParts, handShape } from '../helpers/graphs.js';
 import type { GraphData } from '../helpers/graphs.js';
 import { announced, node as node2D } from '../helpers/page.js';
 import { nodes as nodes2D, nameOf as label, tooltip } from '../helpers/page.js';
@@ -2238,13 +2238,23 @@ it('gives tiles and meshes the colour of the node where they ask for it', async 
     cooler: { shape: handShape('red'), color: thin },
     slicer: { shape3D: mesh, color: thin },
     packer: { shape3D: { ...mesh, color: 'red' }, color: thin },
+    spare: { shape3D: handParts('red', 'no colour'), color: thin },
   };
   const stage = await enter({
     nodes: nodes.map((node) => ({ ...node, ...forms[node.id] })),
     links,
   });
   // One tile, whatever the colours of its nodes.
-  expect(stage.picture().solids.at(-1)!.size).toBe(4);
+  const uses = [...stage.picture().solids.at(-1)!.values()];
+  expect(uses).toHaveLength(5);
+  const [front, back] = uses.find(
+    ({ colours }) =>
+      colours.length === 2 && colours[0]![0] === 1 && colours[1]![0] !== 0,
+  )!.colours;
+  expect(front).toEqual([1, 0, 0]);
+  back!.forEach((part, i) =>
+    expect(part).toBeCloseTo([138, 136, 131][i]! / 255),
+  );
   const own = (id: string) => {
     const index = [...stage.input().view.shownNodes].indexOf(id);
     return stage.last().bodies[index]!.own;
@@ -2265,7 +2275,7 @@ it('draws meshes in their own colour and tells once of those it cannot use', asy
     mixer: { shape3D: { ...handMesh(), color: 'rgba(255, 0, 0, 0.5)' } },
     oven: { shape3D: { ...handMesh(), color: 'rgba(255, 0, 0, 0.5)' } },
     cooler: { shape3D: faulty, shape: 'square' },
-    slicer: { shape3D: { ...handMesh(), corners: [] } },
+    slicer: { shape3D: { ...handParts(), triangles: [0, 1, 2] } as never },
   };
   const stage = await enter({
     nodes: nodes.map((node) => ({

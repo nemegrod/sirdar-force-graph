@@ -251,7 +251,7 @@ A node is a circle or a square, or a picture that you give as an SVG. In 3D it i
 
 `shape3D` replaces the form in 3D, whatever `shape` is, and changes nothing in 2D. It is `'sphere'`, `'cube'` or a [mesh](#a-mesh), whose farthest corner is at the distance `size` from the middle. It cannot be an SVG.
 
-**Colours.** A picture and a mesh have the colours you write in them. The `color` of a node goes into a picture where the SVG says `currentColor`, and on a mesh that has no colour of its own. One shape or mesh can so serve nodes of any colour. `pattern` is for circles, squares, spheres and cubes only, and `border` for circles and squares in 2D.
+**Colours.** A picture and a mesh have the colours you write in them. The `color` of a node goes into a picture where the SVG says `currentColor`, and on a mesh that has neither a colour of its own nor parts. One shape or mesh can so serve nodes of any colour. `pattern` is for circles, squares, spheres and cubes only, and `border` for circles and squares in 2D.
 
 ### A picture from an SVG
 
@@ -333,11 +333,12 @@ export const nodes: GraphNode[] = [
 
 A mesh is an object with plain arrays of numbers:
 
-| Attribute   | Type       | Default                                 | Meaning                                                                                            |
-| ----------- | ---------- | --------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `corners`   | `number[]` | Required                                | x, y and z of each corner, one after the other, in any unit                                        |
-| `triangles` | `number[]` | Required                                | Three numbers of corners for each triangle, counted from 0, counterclockwise seen from the outside |
-| `color`     | `string`   | The `color` of the node, else `#8a8883` | The colour of the whole form; see [Colours](#colours)                                              |
+| Attribute   | Type         | Default                                 | Meaning                                                                                            |
+| ----------- | ------------ | --------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `corners`   | `number[]`   | Required                                | x, y and z of each corner, one after the other, in any unit                                        |
+| `triangles` | `number[]`   | Required                                | Three numbers of corners for each triangle, counted from 0, counterclockwise seen from the outside |
+| `color`     | `string`     | The `color` of the node, else `#8a8883` | The colour of the whole form; see [Colours](#colours)                                              |
+| `parts`     | `MeshPart[]` | None                                    | In place of `triangles` and `color`, for [several colours](#a-mesh-in-several-colours)             |
 
 As 3D is first seen, x runs to the right, y up and z toward the viewer. The middle of the box round the corners, along the axes, stands at the node's place.
 
@@ -356,9 +357,28 @@ export const nodes: GraphNode[] = [
 ];
 ```
 
-Each triangle is lit as a flat surface. A mesh has one colour and no textures, and the package reads no model files. Typed arrays are not taken; `Array.from` makes a plain one.
+Each triangle is lit as a flat surface. A mesh has no textures, and the package reads no model files. Typed arrays are not taken; `Array.from` makes a plain one.
 
-A mesh cannot be used if it has no triangle, a list whose length is not a multiple of three, a coordinate that is not a finite number, a triangle that names a corner that is not there, or all corners in one place. The node then gets the form that follows from `shape`, and the console says how many nodes it concerns. That is examined when 3D is shown. A `color` that cannot be used counts as omitted, and the mesh is still drawn.
+A mesh cannot be used if it has no triangle, a list whose length is not a multiple of three, a coordinate that is not a finite number, a triangle that names a corner that is not there, or all corners in one place. The same holds for a mesh with both `triangles` and `parts`, with an empty list of parts, or with a faulty part: none is drawn in part. The node then gets the form that follows from `shape`, and the console says how many nodes it concerns. That is examined when 3D is shown. A `color` that cannot be used counts as omitted, and the mesh is still drawn.
+
+#### A mesh in several colours
+
+Give `parts` in place of `triangles`. Each part has `triangles` between the corners of the mesh, which all parts share, and a `color`:
+
+```ts
+import type { GraphMesh } from 'sirdar-force-graph';
+
+// The pyramid above, with red sides and a grey base.
+export const pyramid: GraphMesh = {
+  corners: [-1, 0, 1, 1, 0, 1, 1, 0, -1, -1, 0, -1, 0, 2, 0],
+  parts: [
+    { triangles: [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4], color: '#b3402e' },
+    { triangles: [0, 3, 2, 0, 2, 1], color: '#6b6862' },
+  ],
+};
+```
+
+A mesh has its own colours or that of the node, never both: with `parts` the `color` of the node has no effect on the mesh, and neither has a `color` beside `parts`. So give every part a colour; one without a colour that can be used is `#8a8883`. The parts are one form: it is sized, selected and marked as a whole.
 
 ### Make each once
 
@@ -812,7 +832,7 @@ There is no dark theme of its own; set the variables. Class names inside the gra
 
 ## Colours
 
-A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal`, `rgb(62 111 163)`, `oklch(0.6 0.1 250)`. These count as omitted, since a browser could fetch something for them or read a value from elsewhere: a text with `var(`, `url(`, `env(`, `attr(`, `if(` or a backslash. To colour nodes by a CSS variable of yours, read its value first. The `--sfg-` variables themselves may refer to other variables. The same holds for the `color` of a mesh and for the colours in an SVG: there a `fill` or `stroke` that does not count is black, and a `color` that does not count leaves the inherited one.
+A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal`, `rgb(62 111 163)`, `oklch(0.6 0.1 250)`. These count as omitted, since a browser could fetch something for them or read a value from elsewhere: a text with `var(`, `url(`, `env(`, `attr(`, `if(` or a backslash. To colour nodes by a CSS variable of yours, read its value first. The `--sfg-` variables themselves may refer to other variables. The same holds for the `color` of a mesh or of a part of one, and for the colours in an SVG: there a `fill` or `stroke` that does not count is black, and a `color` that does not count leaves the inherited one.
 
 ## Your own content
 
@@ -856,7 +876,7 @@ The graph is one tab stop. In 2D every node is a button for a screen reader; in 
 - **React** 19 only. **`three`** 0.188 only, since any of its releases may break; other versions are not admitted until they are tried.
 - **Modules.** ECMAScript modules with types for strict TypeScript. There is no CommonJS version. The main and the React entry can be imported and rendered on a server; the graph is drawn in the browser.
 - **Size of graph.** Made for up to about 1,000 nodes and 5,000 links. An automatic test draws and filters 3,000 nodes and 10,000 links, but no speed has been measured. Beyond that nothing is promised and nothing is blocked. The reason is that 2D uses at least one SVG element for each node and link, which is also what makes nodes reachable for a screen reader.
-- **Pictures and meshes.** Made for up to 20 different SVG shapes in a graph, each of at most 5 forms and 2,000 characters, and up to 20 different meshes, each of at most 1,000 triangles. Any number of nodes may share one. Each object counts, also one that is equal to another or differs only in a colour written in it. More and richer ones work, but nothing is promised about speed, and none has been measured.
+- **Pictures and meshes.** Made for up to 20 different SVG shapes in a graph, each of at most 5 forms and 2,000 characters, and up to 20 different meshes, each of at most 1,000 triangles, those of all its parts together. Any number of nodes may share one. Each object counts, also one that is equal to another or differs only in a colour written in it. More and richer ones work, but nothing is promised about speed, and none has been measured.
 - **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 65 kB, or 73 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 172 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
 - **Content security policy.** Works where only scripts and styles from the page's own origin are allowed. It needs no exception.
 - **Privacy.** It makes no request, sets no cookie, stores nothing and has no telemetry. Your data stays in memory.

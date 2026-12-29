@@ -14,7 +14,7 @@ import {
   sweep,
 } from '../core/data/plane.js';
 import type { PlaneForm, Span } from '../core/data/plane.js';
-import type { GraphMesh } from '../core/types.js';
+import type { GraphMesh, MeshPart } from '../core/types.js';
 import { outlineOf } from './outline.js';
 
 /** Of the grid, for half the box: finer than a pixel at the largest zoom. */
@@ -32,8 +32,8 @@ const THINNEST = 1 / STEPS;
 const WIDEST = 10;
 
 /**
- * Of a mesh without a colour that can be used, on a node without one. On black no
- * light would show.
+ * Of a part without a colour that can be used, and of a whole mesh without one on
+ * a node without one. On black no light would show.
  */
 const MESH_COLOUR = '#8a8883';
 
@@ -45,10 +45,10 @@ export interface Solid {
   readonly normals: Float32Array;
   /**
    * For each corner the place of its colour: that of its fill or line, and on an
-   * edge that of what lies at it. A mesh has one.
+   * edge that of what lies at it. In a mesh that of its part.
    */
   readonly fills: Float32Array;
-  /** Of the fills and lines in the order of painting, or of the mesh. */
+  /** Of the fills and lines in the order of painting, or of the parts of a mesh. */
   readonly colours: readonly string[];
   /** For each of them: the colour of the node goes before it. */
   readonly current: readonly boolean[];
@@ -95,14 +95,22 @@ type Place = readonly [number, number, number];
 
 /**
  * The mesh with the middle of the box round its corners at 0 and its farthest
- * corner at 1. What it is made of is what an application wrote.
+ * corner at 1. What it is made of is what an application wrote. One without parts
+ * is one part, which alone can take the colour of the node.
  */
-function meshOf({ corners, triangles, color }: GraphMesh): Solid | null {
+function meshOf({ corners, triangles, color, parts }: GraphMesh): Solid | null {
   if (!areTriples(corners, Number.isFinite)) return null;
   const count = corners.length / 3;
   const isCorner = (value: number) =>
     Number.isInteger(value) && value >= 0 && value < count;
-  if (!areTriples(triangles, isCorner)) return null;
+  // With both, which one was meant cannot be told.
+  if ((triangles === undefined) === (parts === undefined)) return null;
+  const given: unknown = parts === undefined ? [{ triangles, color }] : parts;
+  if (!Array.isArray(given) || given.length === 0) return null;
+  const pieces = given as readonly MeshPart[];
+  for (const piece of pieces as readonly (MeshPart | null | undefined)[]) {
+    if (!areTriples(piece?.triangles, isCorner)) return null;
+  }
 
   // Made small first, so that no sum of large numbers is infinite.
   const largest = corners.reduce((most, x) => Math.max(most, Math.abs(x)), 0);
@@ -130,6 +138,7 @@ function meshOf({ corners, triangles, color }: GraphMesh): Solid | null {
 
   const positions: number[] = [];
   const normals: number[] = [];
+  const fills: number[] = [];
   const edges: number[] = [];
   /** Model files often write a corner once for each triangle at it. */
   const known = new Map<string, number>();
@@ -146,33 +155,38 @@ function meshOf({ corners, triangles, color }: GraphMesh): Solid | null {
     run.add(key);
     edges.push(...from, ...to);
   };
-  for (let i = 0; i < triangles.length; i += 3) {
-    const [a, b, c] = [
-      place(triangles[i]!),
-      place(triangles[i + 1]!),
-      place(triangles[i + 2]!),
-    ];
-    edge(a, b);
-    edge(b, c);
-    edge(c, a);
-    const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const [vx, vy, vz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const across = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-    const length = Math.hypot(...across);
-    // Without area it faces nowhere.
-    if (length === 0) continue;
-    positions.push(...a, ...b, ...c);
-    const normal = across.map((part) => part / length);
-    normals.push(...normal, ...normal, ...normal);
-  }
-  const hasColour = typeof color === 'string' && isColour(color);
+  pieces.forEach(({ triangles }, number) => {
+    for (let i = 0; i < triangles.length; i += 3) {
+      const [a, b, c] = [
+        place(triangles[i]!),
+        place(triangles[i + 1]!),
+        place(triangles[i + 2]!),
+      ];
+      edge(a, b);
+      edge(b, c);
+      edge(c, a);
+      const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const [vx, vy, vz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      const across = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+      const length = Math.hypot(...across);
+      // Without area it faces nowhere.
+      if (length === 0) continue;
+      positions.push(...a, ...b, ...c);
+      const normal = across.map((part) => part / length);
+      normals.push(...normal, ...normal, ...normal);
+      fills.push(number, number, number);
+    }
+  });
+  const usable = pieces.map(({ color }: { readonly color?: unknown }) =>
+    typeof color === 'string' && isColour(color) ? color : null,
+  );
   return {
     kind: 'mesh',
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),
-    fills: new Float32Array(positions.length / 3),
-    colours: [hasColour ? color : MESH_COLOUR],
-    current: [!hasColour],
+    fills: new Float32Array(fills),
+    colours: usable.map((colour) => colour ?? MESH_COLOUR),
+    current: usable.map((colour) => parts === undefined && colour === null),
     reach: 1,
     edges: new Float32Array(edges),
     border: new Float32Array(),
@@ -180,15 +194,16 @@ function meshOf({ corners, triangles, color }: GraphMesh): Solid | null {
 }
 
 /**
- * Whether these are numbers of the kind, by threes. It ends at the first that is
- * none, and at a gap, since a length can be claimed without content.
+ * Whether this is an array of numbers of the kind, by threes. It ends at the first
+ * that is none, and at a gap, since a length can be claimed without content.
  */
 function areTriples(
-  values: readonly unknown[],
+  values: unknown,
   isKind: (value: number) => boolean,
 ): boolean {
+  if (!Array.isArray(values)) return false;
   if (values.length === 0 || values.length % 3 !== 0) return false;
-  for (const value of values) {
+  for (const value of values as readonly unknown[]) {
     if (typeof value !== 'number' || !isKind(value)) return false;
   }
   return true;

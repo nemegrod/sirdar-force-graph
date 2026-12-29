@@ -2,7 +2,7 @@
 import { buildGraph } from '../../src/core/data/build-graph.js';
 import type { Graph } from '../../src/core/data/graph.js';
 import type { GraphLink, GraphNode } from '../../src/core/index.js';
-import type { GraphMesh, SvgShape } from '../../src/core/types.js';
+import type { MeshOfParts, SvgShape, WholeMesh } from '../../src/core/types.js';
 
 export interface GraphData {
   readonly nodes: readonly GraphNode[];
@@ -196,7 +196,7 @@ export function handShape(fill = 'black'): SvgShape {
 }
 
 /** A mesh of one triangle, the last corner as high as said. New at every call. */
-export const handMesh = (height = 1): GraphMesh => ({
+export const handMesh = (height = 1): WholeMesh => ({
   corners: [0, 0, 0, 1, 0, 0, 0, height, 0],
   triangles: [0, 1, 2],
 });
@@ -213,3 +213,12 @@ export function fifty(): GraphData {
     links: linksOf(...linked('n0', 1, 13), ...linked('n13', 40, 49)),
   };
 }
+
+/** The same triangle seen from both sides, each in a colour. New at every call. */
+export const handParts = (front = 'red', back = 'blue'): MeshOfParts => ({
+  corners: handMesh().corners,
+  parts: [
+    { triangles: [0, 1, 2], color: front },
+    { triangles: [0, 2, 1], color: back },
+  ],
+});

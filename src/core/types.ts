@@ -67,10 +67,13 @@ export interface SvgShape {
 }
 
 /**
- * A form in 3D. x runs to the right, y up and z toward the viewer, in any unit.
- * It is not to be altered once it is given.
+ * A form in 3D, in one colour or in parts. x runs to the right, y up and z toward
+ * the viewer, in any unit. It is not to be altered once it is given.
  */
-export interface GraphMesh {
+export type GraphMesh = WholeMesh | MeshOfParts;
+
+/** A mesh in one colour: its own, else that of the node. */
+export interface WholeMesh {
   /** x, y and z of each corner, one after the other. */
   readonly corners: readonly number[];
   /**
@@ -83,6 +86,25 @@ export interface GraphMesh {
    * `#8a8883` when the node has none.
    */
   readonly color?: string | undefined;
+  readonly parts?: undefined;
+}
+
+/** A mesh in several colours, all its own; that of the node has no effect. */
+export interface MeshOfParts {
+  /** x, y and z of each corner, one after the other. All parts share them. */
+  readonly corners: readonly number[];
+  /** At least one. */
+  readonly parts: readonly MeshPart[];
+  readonly triangles?: undefined;
+  readonly color?: undefined;
+}
+
+/** What has one colour in a mesh of several. */
+export interface MeshPart {
+  /** As those of a mesh, between the corners of the mesh. */
+  readonly triangles: readonly number[];
+  /** Any CSS colour; `#8a8883` for one that cannot be used. */
+  readonly color: string;
 }
 
 /** A link from one node to another and, optionally, its look. */

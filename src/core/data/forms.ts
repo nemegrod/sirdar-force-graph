@@ -307,10 +307,12 @@ function isPathText(
 /** Its numbers are examined when 3D shows it. */
 function isMesh(value: unknown): value is GraphMesh {
   if (!isObject(value)) return false;
-  const { corners, triangles } = value as Partial<
+  const { corners, triangles, parts } = value as Partial<
     Record<keyof GraphMesh, unknown>
   >;
-  return Array.isArray(corners) && Array.isArray(triangles);
+  return (
+    Array.isArray(corners) && (Array.isArray(triangles) || Array.isArray(parts))
+  );
 }
 
 /**
