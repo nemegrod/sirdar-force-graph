@@ -115,6 +115,8 @@ it('follow another shape or size, each by itself', async () => {
   expect(fills('one')).toEqual([BLACK, 'blue']);
   await given({ size: 30 });
   expect(scale('one')).toBe('scale(30)');
+  await given({ shape: shape('blue'), size: 30, color: 'navy' });
+  expect(fills('one')).toEqual([BLACK, 'blue']);
   await given({ shape: 'circle' });
   expect(forms('one')).toEqual([]);
   expect(node('one').querySelector('circle.sfg-node-shape')).not.toBeNull();

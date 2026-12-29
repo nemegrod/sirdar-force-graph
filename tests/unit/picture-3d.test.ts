@@ -87,6 +87,11 @@ it('makes, grows, colours and disposes the plates', () => {
   const colours = second[0]!.geometry.getAttribute('formColour').array;
   expect([...colours].slice(0, 3)).toEqual([1, 0, 0]);
 
+  // Only the node that is not highlighted is told to fade.
+  const faded = draw(body(0), { ...body(50), dimmed: true });
+  const looks = faded[0]!.geometry.getAttribute('bodyLook').array;
+  expect([...looks].slice(0, 4)).toEqual([0, 0, 0, 1]);
+
   second[0]!.geometry.addEventListener('dispose', disposed);
   picture.setSolids(new Map());
   expect(disposed).toHaveBeenCalledTimes(2);
