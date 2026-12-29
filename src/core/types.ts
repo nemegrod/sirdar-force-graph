@@ -156,6 +156,16 @@ export interface GraphLink {
   readonly labelAlways?: boolean | undefined;
   /** The name is set in italics; false when omitted. */
   readonly labelItalic?: boolean | undefined;
+  /** At the middle of the link, in 2D only; none when omitted. */
+  readonly mark?: LinkMark | undefined;
+}
+
+/** A small picture at the middle of a link, with a short text beside it. */
+export interface LinkMark {
+  /** `currentColor` in it takes the colour the link is drawn in. */
+  readonly shape?: SvgShape | undefined;
+  /** Cut as a name is; alone at the middle when there is no shape. */
+  readonly text?: string | undefined;
 }
 
 export type LayoutKind = 'force' | 'layered' | 'radial' | 'grouped';

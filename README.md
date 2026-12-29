@@ -25,6 +25,7 @@ Licence: [Apache License 2.0](LICENSE).
 - [Giving data anew](#giving-data-anew)
 - [Pictures and 3D forms](#pictures-and-3d-forms)
 - [Images](#images)
+- [Marks on links](#marks-on-links)
 - [Levels](#levels)
 - [Many nodes](#many-nodes)
 - [Reference](#reference): [nodes](#nodes), [links](#links), [settings](#settings), [options and props](#options-and-props), [commands](#commands), [state](#state), [texts](#texts), [CSS variables](#css-variables)
@@ -427,6 +428,42 @@ The image fills the node and keeps its proportions, and what is too much is cut 
 - The server behind an address learns that your page is looked at, and from which network address. What more it is told of the page follows from the referrer policy of your page, as for its other images. The browser also sends the cookies it has for that server, as with any picture on a page.
 - Do not hand on addresses that you do not trust.
 
+## Marks on links
+
+A link can carry a mark at its middle in 2D: a small picture made with `svgShape`, a short text, or both. The package has no pictures of its own. Here are an empty and a ticked box to copy:
+
+```ts
+import { svgShape } from 'sirdar-force-graph';
+import type { GraphLink } from 'sirdar-force-graph';
+
+const emptyBox = svgShape(`
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+    <rect x="2" y="2" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+  </svg>`);
+const tickedBox = svgShape(`
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+    <rect x="2" y="2" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+    <path d="M5 8L7 10.5L11 5.5" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+  </svg>`);
+
+export const links: GraphLink[] = [
+  { source: 'a', target: 'b', mark: { shape: emptyBox, text: 'to do' } },
+  { source: 'b', target: 'c', color: '#4e8a57', mark: { shape: tickedBox } },
+];
+```
+
+| Member  | Type       | Default | Meaning                                                               |
+| ------- | ---------- | ------- | --------------------------------------------------------------------- |
+| `shape` | `SvgShape` | None    | The picture, 10 px on its longer side at 100 % zoom                   |
+| `text`  | `string`   | None    | Beside the picture, or alone at the middle; cut at `labels.maxLength` |
+
+- `currentColor` in the picture is the colour the link is drawn in, `--sfg-link` when the link has no `color`.
+- The mark stands upright and shows at every zoom, whatever the switch "Link labels" says. Its text goes when the graph is zoomed far out, as a name with `labelAlways` does. When the name of the link shows too, it stands level under the mark.
+- A mark is no control: pointing at it and clicking on it do what they do on the link.
+- A shape that cannot be used leaves the text alone; without either there is no mark.
+- A mark takes no room in the layout, so marks of links between the same two nodes can cover each other, and so can marks where many links cross.
+- 3D shows no marks.
+
 ## Levels
 
 The layouts "Layered" and "Radial" put a node in a row or on a ring by its distance in links from a root: the node you focus on, or else one that no link points to. Where your links run the other way, or say nothing about rank, give the nodes a `level`:
@@ -569,6 +606,7 @@ A `border` has the members of the next table. It lies wholly inside the edge, so
 | `weak`        | `boolean`             | `false`      | Does not keep its source in view when a neighbour of it is collapsed, hidden or removed. For links that many nodes share |
 | `labelAlways` | `boolean`             | `false`      | The name shows whatever the switch "Link labels" says                                                                    |
 | `labelItalic` | `boolean`             | `false`      | The name is in italics                                                                                                   |
+| `mark`        | `LinkMark`            | None         | A small picture, a short text or both at the middle of the link, in 2D; see [Marks on links](#marks-on-links)            |
 
 Several links between two nodes, and links from a node to itself, are drawn apart.
 
@@ -954,7 +992,7 @@ The graph is one tab stop. In 2D every node is a button for a screen reader; in 
 - **Modules.** ECMAScript modules with types for strict TypeScript. There is no CommonJS version. The main and the React entry can be imported and rendered on a server; the graph is drawn in the browser.
 - **Size of graph.** Made for up to about 1,000 nodes and 5,000 links. An automatic test draws and filters 3,000 nodes and 10,000 links, but no speed has been measured. Beyond that nothing is promised and nothing is blocked. The reason is that 2D uses at least one SVG element for each node and link, which is also what makes nodes reachable for a screen reader.
 - **Pictures and meshes.** Made for up to 20 different SVG shapes in a graph, each of at most 5 forms and 2,000 characters, and up to 20 different meshes, each of at most 1,000 triangles, those of all its parts together. Any number of nodes may share one. Each object counts, also one that is equal to another or differs only in a colour written in it. More and richer ones work, but nothing is promised about speed, and none has been measured.
-- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 69 kB, or 76 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 173 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
+- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 69 kB, or 77 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 173 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
 - **Content security policy.** Works where only scripts and styles from the page's own origin are allowed. It needs no exception, unless you give nodes [images](#images): `img-src` then has to allow those.
 - **Privacy.** It makes no request of its own; the browser fetches the [images](#images) that you give nodes, only for nodes that are shown, in 2D or while 3D is in view, and nothing else. It sets no cookie, stores nothing and has no telemetry. Your data stays in memory.
 

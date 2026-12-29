@@ -7,6 +7,7 @@ import type {
   ModelBorder,
   ModelImage,
   ModelLink,
+  ModelMark,
   ModelNode,
   NodeId,
 } from '../data/graph.js';
@@ -18,7 +19,7 @@ import {
   loopLabelPlace,
   loopPath,
 } from './geometry.js';
-import type { NodeOutline } from './geometry.js';
+import type { LabelPlace, NodeOutline } from './geometry.js';
 import type { Images } from './images.js';
 import type { SimNode } from './layout-engine.js';
 
@@ -196,7 +197,8 @@ export function paintForms(
       path.style(name, colour);
       // The colour without its transparency, through which the band would show.
       // A browser that does not know this keeps the one above.
-      if (!/^#(.{3}|.{6})$/.test(colour)) {
+      // The package's own variable, which such a browser would take unseen, stays.
+      if (!/^(#(.{3}|.{6})$|var\()/.test(colour)) {
         path.style(name, `rgb(from ${colour} r g b / 1)`);
       }
     };
@@ -592,12 +594,14 @@ export function joinLinkLabels(
 }
 
 /**
- * Marks the names that always show and touch a marked node: the zoom does not
- * hide those.
+ * Marks the names that always show, and the marks of links, that touch a marked
+ * node: the zoom does not hide those.
  */
 export function markLinkNames(layer: Layer, marked: ReadonlySet<NodeId>): void {
   layer
-    .selectChildren<SVGTextElement, ModelLink>('text.sfg-link-label.is-always')
+    .selectChildren<SVGElement, ModelLink>(
+      'text.sfg-link-label.is-always, g.sfg-link-mark',
+    )
     .classed(
       'is-near',
       ({ source, target }) => marked.has(source) || marked.has(target),
@@ -692,17 +696,36 @@ function setRing(
   added.attr('class', `sfg-ring ${name}`);
 }
 
+const outlines =
+  (graph: Graph, position: (id: NodeId) => SimNode) =>
+  (id: NodeId): NodeOutline => {
+    const { x, y, radius, picture } = position(id);
+    return { x, y, radius, picture, square: nodeOf(graph, id).square };
+  };
+
+/** The middle of a line or curve or the far end of a loop, and its angle. */
+export function linkMiddles(
+  graph: Graph,
+  position: (id: NodeId) => SimNode,
+): (link: ModelLink) => LabelPlace {
+  const outline = outlines(graph, position);
+  return ({ source, target, bend }) =>
+    source === target
+      ? loopLabelPlace(outline(source), bend.index, bend.count)
+      : linkLabelPlace(outline(source), outline(target), bend);
+}
+
 /** Puts every element where the layout has its nodes. */
 export function placeMarks(
   nodeLayer: Layer,
   linkLayer: Layer,
   graph: Graph,
   position: (id: NodeId) => SimNode,
+  /** How far under the middle of a link its name stands beside a mark. */
+  below: (mark: ModelMark) => number,
 ): void {
-  const outline = (id: NodeId): NodeOutline => {
-    const { x, y, radius, picture } = position(id);
-    return { x, y, radius, picture, square: nodeOf(graph, id).square };
-  };
+  const outline = outlines(graph, position);
+  const middle = linkMiddles(graph, position);
   nodeLayer
     .selectChildren<SVGGElement, SimNode>('g.sfg-node')
     .attr('transform', ({ x, y }) => `translate(${x},${y})`);
@@ -715,11 +738,10 @@ export function placeMarks(
     );
   linkLayer
     .selectChildren<SVGTextElement, ModelLink>('text.sfg-link-label')
-    .attr('transform', ({ source, target, bend }) => {
-      const { x, y, angle } =
-        source === target
-          ? loopLabelPlace(outline(source), bend.index, bend.count)
-          : linkLabelPlace(outline(source), outline(target), bend);
-      return `translate(${x},${y}) rotate(${angle})`;
+    .attr('transform', (link) => {
+      const { x, y, angle } = middle(link);
+      return link.mark === null
+        ? `translate(${x},${y}) rotate(${angle})`
+        : `translate(${x},${y + below(link.mark)})`;
     });
 }

@@ -3,13 +3,14 @@ import { imageAddress } from './address.js';
 import { isColour } from './colour.js';
 import { compareCodePoints } from './compare-code-points.js';
 import { formReader, halfWidth } from './forms.js';
-import type { NodeForms } from './forms.js';
+import type { FormReader, NodeForms } from './forms.js';
 import type {
   Graph,
   LinkId,
   ModelBorder,
   ModelImage,
   ModelLink,
+  ModelMark,
   ModelNode,
   NodeId,
 } from './graph.js';
@@ -50,6 +51,7 @@ export function buildGraph(
     }
   }
 
+  const read = formReader(before);
   const givenLinks = new Map<LinkId, GraphLink>();
   const ignoredLinks: GraphLink[] = [];
   const equals = new Map<string, number>();
@@ -65,7 +67,7 @@ export function buildGraph(
       continue;
     }
     givenLinks.set(id, link);
-    clean.push(toModelLink(id, link));
+    clean.push(toModelLink(id, link, read));
   }
   const modelLinks = numberBends(clean);
 
@@ -84,12 +86,11 @@ export function buildGraph(
     neighbours.get(target)?.add(source);
   }
 
-  const readForms = formReader(before);
   const imageOf = imageReader(before);
   const modelNodes = new Map<NodeId, ModelNode>();
   const unusable: NodeId[] = [];
   for (const [id, node] of givenNodes) {
-    const { usable, ...forms } = readForms(node);
+    const { usable, ...forms } = read.node(node);
     const image = imageOf(node.image);
     if (!usable || (image === null && node.image !== undefined)) {
       unusable.push(id);
@@ -184,7 +185,11 @@ function imageReader(
   };
 }
 
-function toModelLink(id: LinkId, link: GraphLink): Omit<ModelLink, 'bend'> {
+function toModelLink(
+  id: LinkId,
+  link: GraphLink,
+  read: FormReader,
+): Omit<ModelLink, 'bend'> {
   return {
     id,
     source: link.source,
@@ -197,7 +202,17 @@ function toModelLink(id: LinkId, link: GraphLink): Omit<ModelLink, 'bend'> {
     weak: link.weak === true,
     always: link.labelAlways === true,
     italic: link.labelItalic === true,
+    mark: markOf(link.mark, read),
   };
+}
+
+/** Null for a mark with neither a shape nor a text that can be used. */
+function markOf(value: unknown, read: FormReader): ModelMark | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { shape, text: given } = value as Record<string, unknown>;
+  const picture = read.drawing(shape);
+  const text = textOf(given) || null;
+  return picture === null && text === null ? null : { picture, text };
 }
 
 function textOf(value: unknown): string | null {

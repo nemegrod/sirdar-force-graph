@@ -45,6 +45,7 @@ import {
   joinLinkLabels,
   joinLinks,
   joinNodes,
+  linkMiddles,
   markLinkNames,
   markNodes,
   Outsides,
@@ -53,6 +54,7 @@ import {
 } from './marks.js';
 import type { HoverContent } from './marks.js';
 import { Images } from './images.js';
+import { joinLinkMarks, nameBelow, placeLinkMarks } from './link-marks.js';
 import { CLICK_DISTANCE, NodeDrag } from './node-drag.js';
 import {
   acted,
@@ -160,6 +162,8 @@ export class StageController {
   private readonly heads: Arrowheads;
   private readonly outsides: Outsides;
   private readonly images: Images;
+  /** The computed font size, read when the nodes are arranged. */
+  private textSize = FONT_SIZE;
   private readonly hatchId: string;
   private readonly engine: LayoutEngine;
   private graph: Graph = NO_GRAPH;
@@ -574,7 +578,7 @@ export class StageController {
       repulsion: state.repulsion,
       focusRoot: state.focus?.root ?? null,
       settings,
-      fontSize: this.fontSize(),
+      fontSize: (this.textSize = this.fontSize()),
     });
   }
 
@@ -968,15 +972,17 @@ export class StageController {
 
   private labelLinks(
     { state, view, settings }: StageInput,
-    redress?: ReadonlySet<LinkId>,
+    redress: ReadonlySet<LinkId> = NONE,
   ): void {
+    const { maxLength } = settings.labels;
     joinLinkLabels(
       this.linkLayer,
       view.shownLinks,
       state.linkLabels,
-      settings.labels.maxLength,
+      maxLength,
       redress,
     );
+    joinLinkMarks(this.linkLayer, view.shownLinks, maxLength, redress);
     this.markNames();
   }
 
@@ -1370,9 +1376,11 @@ export class StageController {
   }
 
   private place(): void {
-    placeMarks(this.nodeLayer, this.linkLayer, this.graph, (id) =>
-      this.engine.node(id),
+    const position = (id: NodeId) => this.engine.node(id);
+    placeMarks(this.nodeLayer, this.linkLayer, this.graph, position, (mark) =>
+      nameBelow(mark, this.textSize),
     );
+    placeLinkMarks(this.linkLayer, linkMiddles(this.graph, position));
   }
 
   private redraw(): void {
@@ -1548,7 +1556,7 @@ function nodeElement(target: EventTarget | null): SVGGElement | null {
 function markOf(target: EventTarget | null): Element | null {
   return target instanceof Element
     ? target.closest(
-        'g.sfg-node, path.sfg-link-hit, text.sfg-link-label.is-always',
+        'g.sfg-node, path.sfg-link-hit, text.sfg-link-label.is-always, g.sfg-link-mark',
       )
     : null;
 }

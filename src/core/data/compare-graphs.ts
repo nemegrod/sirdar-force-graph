@@ -93,7 +93,9 @@ function linkLooksSame(a: ModelLink, b: ModelLink): boolean {
     a.color === b.color &&
     a.width === b.width &&
     a.always === b.always &&
-    a.italic === b.italic
+    a.italic === b.italic &&
+    a.mark?.picture === b.mark?.picture &&
+    a.mark?.text === b.mark?.text
   );
 }
 

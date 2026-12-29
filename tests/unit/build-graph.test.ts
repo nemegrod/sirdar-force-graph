@@ -521,8 +521,55 @@ describe('a link', () => {
       weak: false,
       always: false,
       italic: false,
+      mark: null,
       bend: { index: 0, count: 1, flipped: false },
     });
+  });
+
+  it('has a mark with what can be used of its shape and text', () => {
+    const shape = handShape();
+    const { drawing } = shape;
+    expect(link({ mark: { shape, text: 'x' } }).mark).toEqual({
+      picture: drawing,
+      text: 'x',
+    });
+    expect(link({ mark: { shape } }).mark).toEqual({
+      picture: drawing,
+      text: null,
+    });
+    const evil = handShape('url(https://a.example/x.svg#a)');
+    for (const bad of [evil, 'square', null, {}, { drawing: 1 }]) {
+      const mark = { shape: bad, text: 'x' };
+      expect(link({ mark }).mark).toEqual({ picture: null, text: 'x' });
+      expect(link({ mark: { shape: bad, text: '' } }).mark).toBeNull();
+    }
+    for (const mark of [null, 'x', 1, {}, { text: 1 }]) {
+      expect(link({ mark }).mark).toBeNull();
+    }
+  });
+
+  it('shares the drawing of a mark with equal ones, nodes and the graph before', () => {
+    const nodes = [{ id: 'a', shape: handShape() }, { id: 'b' }];
+    const links = (text?: string) =>
+      ['x', 'y'].map((id) => ({
+        ...{ id, source: 'a', target: 'b' },
+        mark: { shape: handShape(), text },
+      }));
+    const { graph, unusable } = buildGraph(nodes, links());
+    const { picture } = graph.nodes.get('a')!;
+    for (const { mark } of graph.links) expect(mark!.picture).toBe(picture);
+    expect(unusable).toEqual([]);
+    const plain = [{ id: 'a' }, { id: 'b' }];
+    const alone = buildGraph(plain, links()).graph;
+    const again = buildGraph(plain, links(), alone).graph;
+    expect(again.links[0]!.mark!.picture).toBe(alone.links[0]!.mark!.picture);
+    expect(compareGraphs(alone, again)).toBeNull();
+    const told = compareGraphs(
+      alone,
+      buildGraph(plain, links('new'), alone).graph,
+    )!;
+    expect(told).toMatchObject({ structure: false, groups: false });
+    expect(told.look.links.size).toBe(2);
   });
 
   it('keeps every attribute that can be used', () => {

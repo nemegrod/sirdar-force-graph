@@ -100,19 +100,27 @@ export function showsColour(shape: unknown): boolean {
 const asksForColour = (paint: object) =>
   'current' in paint && paint.current === true;
 
+/** Reads the forms of nodes and the shapes in the marks of links. */
+export interface FormReader {
+  node(given: GraphNode): NodeForms & { readonly usable: boolean };
+  /** The drawing of a shape; null for what cannot be used. */
+  drawing(shape: unknown): Drawing | null;
+}
+
 /**
- * Reads the forms of the nodes of one delivery. Drawings and meshes of equal
+ * Reads the forms of one delivery. Drawings and meshes of equal
  * content become one object, that of the graph before when it has one, so that
  * from then on equal ones are identical.
  */
-export function formReader(
-  before: Graph | null,
-): (node: GraphNode) => NodeForms & { readonly usable: boolean } {
+export function formReader(before: Graph | null): FormReader {
   const known = [...(before?.nodes.values() ?? [])];
   const drawings = new Kept(
     isDrawing,
     sameContent,
-    known.flatMap(({ picture }) => picture ?? []),
+    [
+      ...known.map(({ picture }) => picture),
+      ...(before?.links ?? []).map(({ mark }) => mark?.picture),
+    ].flatMap((picture) => picture ?? []),
   );
   const meshes = new Kept(
     isMesh,
@@ -120,9 +128,11 @@ export function formReader(
     known.flatMap(({ form3D }) => (isMesh(form3D) ? form3D : [])),
   );
 
-  return ({ shape, shape3D }) => {
+  const drawing = (shape: unknown) =>
+    isObject(shape) && 'drawing' in shape ? drawings.of(shape.drawing) : null;
+  const node = ({ shape, shape3D }: GraphNode) => {
     const square = shape === 'square';
-    const picture = isObject(shape) ? drawings.of(shape.drawing) : null;
+    const picture = drawing(shape);
     const own =
       shape3D === 'sphere' || shape3D === 'cube' ? shape3D : meshes.of(shape3D);
     return {
@@ -137,6 +147,7 @@ export function formReader(
         (shape3D === undefined || own !== null),
     };
   };
+  return { node, drawing };
 }
 
 /** Finds for a value the usable object of equal content that was met first. */

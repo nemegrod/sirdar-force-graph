@@ -17,6 +17,7 @@ export type {
   HiddenReason,
   Insets,
   LayoutKind,
+  LinkMark,
   LinkTooltip,
   Load3D,
   MeshOfParts,

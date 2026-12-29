@@ -1,4 +1,4 @@
-import type { NodeForms } from './forms.js';
+import type { Drawing, NodeForms } from './forms.js';
 
 /** The id the application gave the node. */
 export type NodeId = string;
@@ -59,6 +59,7 @@ export interface ModelLink {
   /** The name shows whatever the switch says. */
   readonly always: boolean;
   readonly italic: boolean;
+  readonly mark: ModelMark | null;
   /**
    * The place of the link among all links between the same two nodes.
    * `flipped` is true when it runs from the larger to the smaller id.
@@ -68,6 +69,13 @@ export interface ModelLink {
     readonly count: number;
     readonly flipped: boolean;
   };
+}
+
+/** Never without both. */
+export interface ModelMark {
+  readonly picture: Drawing | null;
+  /** Not empty. */
+  readonly text: string | null;
 }
 
 /** The full graph. Every node is a key of all three maps. */

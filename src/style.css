@@ -89,7 +89,8 @@
 
 /* Along the middle of its link, on a rim of background that keeps it readable
    over the lines. It takes no pointer: the link under it keeps its tooltip. */
-.sfg-link-label {
+.sfg-link-label,
+.sfg-mark-text {
   fill: var(--sfgi-muted);
   stroke: var(--sfgi-background);
   stroke-width: 3px;
@@ -110,6 +111,27 @@
 }
 
 .sfg-svg.is-far .sfg-link-label.is-always:not(.is-near) {
+  display: none;
+}
+
+/* The mark at the middle of a link is found as the link is. */
+.sfg-mark-plate {
+  fill: var(--sfgi-background);
+  stroke: var(--sfgi-background);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sfg-mark-text {
+  text-anchor: start;
+  pointer-events: auto;
+}
+
+.sfg-mark-text.is-alone {
+  text-anchor: middle;
+}
+
+.sfg-svg.is-far .sfg-link-mark:not(.is-near) .sfg-mark-text {
   display: none;
 }
 
@@ -260,7 +282,8 @@
   :is(
     .sfg-node:not(.is-highlighted) > :not(.sfg-ring-keyboard),
     .sfg-link,
-    .sfg-link-label
+    .sfg-link-label,
+    .sfg-link-mark
   ) {
   opacity: var(--sfgi-dimmed);
 }
