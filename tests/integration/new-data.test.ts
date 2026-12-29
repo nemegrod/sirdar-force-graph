@@ -1,0 +1,270 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { GraphLink, GraphNode } from '../../src/core/index.js';
+import { bakery } from '../helpers/graphs.js';
+import {
+  at,
+  closeAll,
+  drag,
+  marked,
+  mouse,
+  names,
+  node,
+  open,
+  places,
+  settle,
+  settled,
+  tooltipLines,
+  transform,
+} from '../helpers/page.js';
+
+afterEach(closeAll);
+
+const { nodes, links } = bakery();
+const less = (...ids: string[]) => ({
+  nodes: nodes.filter(({ id }) => !ids.includes(id)),
+  links: links.filter(
+    ({ source, target }) => !ids.includes(source) && !ids.includes(target),
+  ),
+});
+const altered = (id: string, change: Partial<GraphNode>) =>
+  nodes.map((each) => (each.id === id ? { ...each, ...change } : each));
+const apart = (a: string, b: string) =>
+  Math.hypot(at(a)[0] - at(b)[0], at(a)[1] - at(b)[1]);
+
+describe('(a) what stays and what goes', () => {
+  it('keeps the state of nodes that stay and drops the rest', async () => {
+    const { graph } = await open();
+    await drag('Oven', 150, 90);
+    await drag('Cooler', 90, 150);
+    const oven = at('Oven');
+    graph.select('cooler');
+    graph.highlight('mixer');
+    graph.hide('spare');
+    graph.remove('trolley');
+    graph.focus('mixer');
+    await settled();
+
+    graph.update(less('cooler'));
+    await settled();
+
+    expect(names()).toEqual(['Bakery', 'Machine', 'Mixer', 'Oven']);
+    expect(at('Oven')).toEqual(oven);
+    expect(marked('is-pinned')).toEqual(['Oven']);
+    expect(graph.state()).toMatchObject({
+      selection: null,
+      highlight: { id: 'mixer' },
+      focus: { node: { id: 'mixer' } },
+      removed: 1,
+    });
+    graph.showFullGraph();
+    await settled();
+    expect(graph.state().hidden).toBe(1);
+
+    graph.focus('mixer');
+    await settled();
+    graph.update(less('mixer'));
+    await settled();
+    expect(graph.state()).toMatchObject({ focus: null, highlight: null });
+    expect(names()).toContain('Packer');
+  });
+
+  it('keeps keyboard focus on a node that stays', async () => {
+    const { graph } = await open();
+    node('Oven').focus();
+    graph.update(less('spare'));
+    await settled();
+    expect(document.activeElement).toBe(node('Oven'));
+  });
+});
+
+describe('(b) a new node', () => {
+  const fresh: GraphNode = { id: 'timer', label: 'Timer' };
+  const link: GraphLink = { source: 'timer', target: 'oven' };
+
+  it('appears near its neighbour, and in a focus when it is brought in', async () => {
+    const { graph } = await open();
+    graph.update({ nodes: [...nodes, fresh], links: [...links, link] });
+    await settled();
+    expect(apart('Timer', 'Oven')).toBeLessThan(200);
+
+    graph.focus('mixer');
+    await settled();
+    const other = { id: 'fan', label: 'Fan' };
+    graph.update({
+      nodes: [...nodes, fresh, other],
+      links: [...links, link, { source: 'fan', target: 'oven' }],
+    });
+    await settled();
+    expect(names()).not.toContain('Fan');
+    graph.expand('oven');
+    await settled();
+    expect(names()).toContain('Fan');
+  });
+});
+
+describe('(c) the layout and the camera', () => {
+  it.each(['force', 'layered', 'radial', 'grouped'] as const)(
+    'keeps zoom and position in %s',
+    async (kind) => {
+      const { graph } = await open({ settings: { layout: { kind } } });
+      const seen = transform();
+      graph.update({
+        nodes: [...nodes, { id: 'timer' }],
+        links: [...links, { source: 'timer', target: 'oven' }],
+      });
+      await settled();
+      expect(transform()).toBe(seen);
+      expect([...places().values()].join()).not.toMatch(/NaN|Infinity/);
+    },
+  );
+
+  it('fits the graph when no node was shown before', async () => {
+    const { graph } = await open({ nodes: [], links: [] });
+    expect(graph.state().message).toBe('noNodes');
+    const seen = transform();
+    graph.update({ nodes, links });
+    await settled();
+    expect(names()).toHaveLength(nodes.length);
+    expect(transform()).not.toBe(seen);
+  });
+});
+
+describe('(d) another look', () => {
+  it('is drawn and moves nothing', async () => {
+    const { graph } = await open();
+    const before = places();
+    const oven = node('Oven');
+    const [first, ...others] = links;
+    graph.update({
+      nodes: altered('oven', { color: 'red', shape: 'square', label: 'Kiln' }),
+      links: [{ ...first!, id: undefined, width: 4 }, ...others],
+    });
+    await settled();
+    const kiln = node('Kiln');
+    expect(kiln).toBe(oven);
+    expect(kiln.querySelector('rect')).not.toBeNull();
+    expect(kiln.getAttribute('transform')).toBe(before.get('Oven'));
+    before.delete('Oven');
+    for (const [name, place] of before) expect(places().get(name)).toBe(place);
+    mouse('mouseover', kiln);
+    expect(tooltipLines()).toEqual(['Kiln', '3 links']);
+  });
+
+  it('moves nodes for a size only when they have too little room', async () => {
+    const { graph } = await open();
+    const before = places();
+    graph.update({ nodes: altered('spare', { size: 7 }) });
+    await settled();
+    expect(places()).toEqual(before);
+
+    graph.update({ nodes: altered('mixer', { size: 90 }) });
+    await settled();
+    expect(places()).not.toEqual(before);
+    expect(apart('Mixer', 'Oven')).toBeGreaterThan(90);
+  });
+});
+
+describe('(e) equal content', () => {
+  it('changes nothing, given anew again and again', async () => {
+    const onChange = vi.fn();
+    const { graph } = await open({
+      onChange,
+      isVisible: ({ id }) => id !== 'spare',
+      settings: { texts: { graphName: 'Plan' } },
+    });
+    graph.select('oven');
+    await settle();
+    const page = document.body.innerHTML;
+    const state = graph.state();
+    onChange.mockClear();
+    for (let i = 0; i < 3; i += 1) {
+      graph.update({
+        ...structuredClone(bakery()),
+        isVisible: ({ id }) => id !== 'spare',
+        settings: { texts: { graphName: 'Plan' } },
+      });
+      await settle();
+    }
+    expect(document.body.innerHTML).toBe(page);
+    expect(graph.state()).toBe(state);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("members of the application's own", () => {
+  const priced = (price: number) =>
+    bakery().nodes.map((each) =>
+      each.id === 'oven' ? { ...each, facts: { price } } : each,
+    );
+
+  it('are told once when they alter, and nothing is drawn', async () => {
+    const onChange = vi.fn();
+    const onSelect = vi.fn();
+    const seen: unknown[] = [];
+    const { graph } = await open({
+      nodes: priced(1),
+      onChange,
+      onSelect,
+      nodeTooltip: (given) => {
+        seen.push(given);
+        return null;
+      },
+    });
+    const listener = vi.fn();
+    graph.subscribe(listener);
+    graph.select('oven');
+    await settle();
+    const page = document.body.innerHTML;
+    for (const spy of [onChange, onSelect, listener]) spy.mockClear();
+
+    const nodes = priced(2);
+    const oven = nodes.find(({ id }) => id === 'oven');
+    graph.update({ nodes });
+    await settled();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(document.body.innerHTML).toBe(page);
+    expect(graph.state().selection).toBe(oven);
+    expect(graph.node('oven')!.node).toBe(oven);
+
+    // Equal content in new objects: no news, and the object stays.
+    graph.update({ nodes: priced(2) });
+    await settled();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(graph.state().selection).toBe(oven);
+    expect(graph.node('oven')!.node).toBe(oven);
+    mouse('mouseover', node('Oven'));
+    expect(seen).toEqual([oven]);
+    expect(seen[0]).toBe(oven);
+  });
+
+  it('of a link reach its functions and tell nothing', async () => {
+    const onChange = vi.fn();
+    const linkTooltip = vi.fn(() => null);
+    const { graph } = await open({ onChange, linkTooltip });
+    onChange.mockClear();
+    const noted = links.map((link) => ({ ...link, note: 'new' }));
+    graph.update({ links: noted });
+    await settle();
+    expect(onChange).not.toHaveBeenCalled();
+    mouse('mouseover', document.querySelector('path.sfg-link-hit')!);
+    expect(linkTooltip).toHaveBeenCalledWith(noted[0], expect.anything());
+  });
+
+  it('do not go round when the application makes its nodes at each change', async () => {
+    const onChange = vi.fn();
+    const { graph } = await open();
+    graph.update({
+      onChange: () => {
+        onChange();
+        graph.update({ nodes: priced(3) });
+      },
+    });
+    graph.select('oven');
+    await settle();
+    await settled();
+    // The selection, and once the price that is new.
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+});

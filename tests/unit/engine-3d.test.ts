@@ -1,0 +1,363 @@
+/** The force layout in three dimensions, reduced to numbers. */
+import { describe, expect, it } from 'vitest';
+import { Engine3D } from '../../src/3d/engine-3d.js';
+import { DEFAULT_SETTINGS } from '../../src/core/settings.js';
+import { bakery, graphOf, withSizes } from '../helpers/graphs.js';
+
+const graph = graphOf(withSizes(bakery()));
+const LINE_ROOM = DEFAULT_SETTINGS.spacing.minLinkLength;
+const ids = [...graph.nodes.keys()];
+
+/** A flat start: a grid in the plane of the 2D graph. */
+const places = new Map(
+  ids.map((id, i) => [id, { x: (i % 4) * 60, y: Math.floor(i / 4) * 60 }]),
+);
+
+function engine() {
+  return new Engine3D(graph, places, { tick: () => {}, settled: () => {} });
+}
+
+function settle(
+  layout: Engine3D,
+  { linkDistance = 80, repulsion = 200, alpha = 1 } = {},
+) {
+  layout.arrange({
+    nodes: new Set(ids),
+    links: graph.links,
+    linkDistance,
+    repulsion,
+    settings: DEFAULT_SETTINGS,
+  });
+  layout.heat(alpha, false);
+  return ids.map((id) => {
+    const { x, y, z, body } = layout.node(id);
+    return { x, y, z, body };
+  });
+}
+
+const extent = (values: number[]) => Math.max(...values) - Math.min(...values);
+const spread = (nodes: ReturnType<typeof settle>) =>
+  extent(nodes.map(({ x }) => x)) +
+  extent(nodes.map(({ y }) => y)) +
+  extent(nodes.map(({ z }) => z));
+
+describe('the start', () => {
+  it('is the 2D places seen from the front, almost flat', () => {
+    const layout = engine();
+
+    ids.forEach((id) => {
+      const { x, y, z } = layout.node(id);
+      expect(x).toBe(places.get(id)!.x);
+      expect(y).toBeCloseTo(-places.get(id)!.y);
+      expect(Math.abs(z)).toBeLessThanOrEqual(20);
+    });
+  });
+});
+
+describe('the settled layout', () => {
+  it('has extent in all three directions and no overlap', () => {
+    const nodes = settle(engine());
+
+    for (const axis of ['x', 'y', 'z'] as const) {
+      expect(extent(nodes.map((node) => node[axis])), axis).toBeGreaterThan(60);
+    }
+    nodes.forEach((a, i) => {
+      nodes.slice(i + 1).forEach((b) => {
+        const apart = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+        expect(apart).toBeGreaterThanOrEqual(a.body + b.body);
+      });
+    });
+  });
+
+  it('is the same for the same input', () => {
+    expect(settle(engine())).toEqual(settle(engine()));
+  });
+
+  it.each([
+    ['link distance', { linkDistance: 200 }],
+    ['repulsion', { repulsion: 800 }],
+  ])('changes with the %s', (_, change) => {
+    const layout = engine();
+    const before = settle(layout);
+
+    const after = settle(layout, { ...change, alpha: 0.3 });
+
+    expect(spread(after)).toBeGreaterThan(spread(before));
+  });
+});
+
+describe('newcomers', () => {
+  const id = (label: string) =>
+    [...graph.nodes.values()].find((node) => node.label === label)!.id;
+  const without = (...labels: string[]) => {
+    const left = new Set(labels.map(id));
+    return new Set(ids.filter((one) => !left.has(one)));
+  };
+
+  type Anchoring = Exclude<
+    Parameters<Engine3D['arrange']>[0]['anchoring'],
+    undefined
+  >;
+  const arrange = (
+    layout: Engine3D,
+    nodes: ReadonlySet<(typeof ids)[number]>,
+    anchoring: Anchoring,
+  ) =>
+    layout.arrange({
+      nodes,
+      links: graph.links.filter(
+        ({ source, target }) => nodes.has(source) && nodes.has(target),
+      ),
+      linkDistance: 80,
+      repulsion: 200,
+      settings: DEFAULT_SETTINGS,
+      anchoring,
+    });
+  const at = (layout: Engine3D, label: string) => {
+    const { x, y, z } = layout.node(id(label));
+    return { x, y, z };
+  };
+  const apart = (layout: Engine3D, a: string, b: string) => {
+    const p = at(layout, a);
+    const q = at(layout, b);
+    return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+  };
+  const aim = (layout: Engine3D, a: string, b: string) =>
+    Math.max(
+      80,
+      layout.node(id(a)).radius + layout.node(id(b)).radius + LINE_ROOM,
+    );
+  const plain = { broughtInBy: null, selection: null };
+
+  /**
+   * The nodes without the two kinds, which would else be neighbours of most
+   * nodes and decide the anchor.
+   */
+  const things = () => without('Machine', 'Room');
+
+  /** A settled layout of those, but for the named ones. */
+  function shown(...hidden: string[]) {
+    const layout = engine();
+    const gone = new Set(hidden.map(id));
+    arrange(layout, new Set([...things()].filter((n) => !gone.has(n))), plain);
+    layout.heat(1, false);
+    return layout;
+  }
+
+  /** Shows the missing ones again. */
+  function bring(layout: Engine3D, anchoring: Anchoring) {
+    arrange(layout, things(), anchoring);
+  }
+  const beside = (layout: Engine3D, newcomer: string, anchor: string) =>
+    expect(apart(layout, newcomer, anchor)).toBeCloseTo(
+      aim(layout, newcomer, anchor),
+    );
+
+  it('puts a node beside the one that brought it; the others stay', () => {
+    const layout = shown('trolley');
+    const before = at(layout, 'Oven');
+
+    bring(layout, plain);
+
+    beside(layout, 'trolley', 'Bakery');
+    expect(at(layout, 'Oven')).toEqual(before);
+    layout.heat(0.5, false);
+    expect(at(layout, 'Oven')).not.toEqual(before);
+    expect(apart(layout, 'trolley', 'Bakery')).toBeLessThan(160);
+  });
+
+  it('takes the node that brought it in, in a focus', () => {
+    const layout = shown('trolley');
+
+    bring(layout, {
+      broughtInBy: new Map([[id('trolley'), id('Oven')]]),
+      selection: null,
+    });
+
+    beside(layout, 'trolley', 'Oven');
+  });
+
+  it('gives a tie to the selected node, else to the first of the model', () => {
+    // The oven has two neighbours: the mixer, first of the model, and the cooler.
+    const first = shown('Oven');
+    bring(first, plain);
+    beside(first, 'Oven', 'Mixer');
+
+    const chosen = shown('Oven');
+    bring(chosen, { broughtInBy: null, selection: id('Cooler') });
+    beside(chosen, 'Oven', 'Cooler');
+  });
+
+  it('spreads the newcomers of one node round it', () => {
+    const layout = shown('trolley', 'Mixer');
+
+    // The bakery touches both newcomers, so it wins over the selected cooler,
+    // which touches the mixer only.
+    bring(layout, { broughtInBy: null, selection: id('Cooler') });
+
+    beside(layout, 'trolley', 'Bakery');
+    beside(layout, 'Mixer', 'Bakery');
+    expect(apart(layout, 'trolley', 'Mixer')).toBeGreaterThan(40);
+  });
+
+  it('leaves a node without an anchor, and after a focus, where it is', () => {
+    const lone = shown('Spare part');
+    const start = at(lone, 'Spare part');
+    bring(lone, plain);
+    expect(at(lone, 'Spare part')).toEqual(start);
+
+    const ended = shown('trolley');
+    const place = at(ended, 'trolley');
+    bring(ended, null);
+    expect(at(ended, 'trolley')).toEqual(place);
+  });
+});
+
+describe('pins and drag', () => {
+  const [first, other] = [ids[0]!, ids[1]!];
+  const place = { x: 300, y: -200, z: 150 };
+  const at = (layout: Engine3D, id = first) => {
+    const { x, y, z } = layout.node(id);
+    return { x, y, z };
+  };
+  const pins = (entries: [string, typeof place][] = []) =>
+    new Map(entries) as Parameters<Engine3D['setPins']>[0];
+
+  it('keeps the three coordinates of a pinned node while a free one moves', () => {
+    const layout = engine();
+    layout.setPins(pins([[first, place]]));
+    const free = at(layout, other);
+
+    settle(layout);
+
+    expect(at(layout)).toEqual(place);
+    expect(at(layout, other)).not.toEqual(free);
+
+    // A lost pin frees the node where it is.
+    layout.setPins(pins());
+    expect(at(layout)).toEqual(place);
+    layout.heat(0.3, false);
+    expect(at(layout)).not.toEqual(place);
+  });
+
+  it('holds a dragged node, drops it there and puts it back on a cancel', () => {
+    const layout = engine();
+    settle(layout);
+    const before = at(layout);
+
+    layout.beginDrag(first, false);
+    layout.dragTo(place);
+    expect(layout.dragged).toBe(first);
+    expect(layout.running).toBe(false);
+    layout.cancelDrag();
+    expect(at(layout)).toEqual(before);
+    expect(layout.dragged).toBeNull();
+
+    layout.beginDrag(first, false);
+    layout.dragTo(place);
+    expect(layout.endDrag()).toEqual(place);
+    layout.heat(1, false);
+    expect(at(layout)).toEqual(place);
+  });
+
+  it('ends a run without motion that is asked for during a drag', () => {
+    const layout = engine();
+    settle(layout);
+
+    layout.beginDrag(first, true);
+    expect(layout.running).toBe(true);
+    layout.heat(0.3, false);
+
+    expect(layout.running).toBe(false);
+    layout.stop();
+  });
+
+  it('leaves a pinned newcomer in its place', () => {
+    const layout = engine();
+    const { links } = graph;
+    const same = {
+      linkDistance: 80,
+      repulsion: 200,
+      settings: DEFAULT_SETTINGS,
+    };
+    layout.arrange({
+      nodes: new Set(ids.filter((id) => id !== first)),
+      links: links.filter((e) => e.source !== first && e.target !== first),
+      ...same,
+    });
+    layout.setPins(pins([[first, place]]));
+
+    layout.arrange({
+      nodes: new Set(ids),
+      links,
+      ...same,
+      anchoring: { broughtInBy: null, selection: null },
+    });
+
+    expect(at(layout)).toEqual(place);
+  });
+});
+
+describe('new data', () => {
+  const place = { x: 300, y: -200, z: 150 };
+  const { nodes, links } = withSizes(bakery());
+  const more = graphOf({
+    nodes: [
+      ...nodes
+        .filter(({ id }) => id !== 'scale')
+        .map((node) => (node.id === 'oven' ? { ...node, size: 40 } : node)),
+      { id: 'tray' },
+      { id: 'lone' },
+    ],
+    links: [
+      ...links.filter(({ source }) => source !== 'scale'),
+      { source: 'tray', target: 'oven' },
+    ],
+  });
+  const arrange = (layout: Engine3D) =>
+    layout.arrange({
+      nodes: new Set(more.nodes.keys()),
+      links: more.links,
+      linkDistance: 80,
+      repulsion: 200,
+      settings: DEFAULT_SETTINGS,
+      anchoring: { broughtInBy: null, selection: null },
+    });
+
+  it('keeps places and pins, and puts what is new beside a neighbour', () => {
+    const layout = engine();
+    settle(layout);
+    layout.setPins(new Map([['mixer', place]]));
+    const { x, y, z } = layout.node('packer');
+
+    layout.setGraph(more);
+    arrange(layout);
+
+    expect(layout.node('packer')).toMatchObject({ x, y, z });
+    expect(layout.node('mixer')).toMatchObject(place);
+    expect(() => layout.node('scale')).toThrow();
+    const [oven, tray, lone] = ['oven', 'tray', 'lone'].map((id) =>
+      layout.node(id),
+    );
+    expect(oven!.radius).toBe(40);
+    const { hypot } = Math;
+    expect(
+      hypot(tray!.x - oven!.x, tray!.y - oven!.y, tray!.z - oven!.z),
+    ).toBeCloseTo(Math.max(80, 48 + LINE_ROOM));
+    expect([lone!.x, lone!.y, lone!.z].every(Number.isFinite)).toBe(true);
+    expect(layout.isTight(new Set(['oven']), more.links)).toBe(true);
+
+    layout.heat(1, false);
+    expect(layout.node('mixer')).toMatchObject(place);
+    expect(layout.isTight(new Set(['oven']), more.links)).toBe(false);
+  });
+
+  it('ends the drag of a node that is gone', () => {
+    const layout = engine();
+    settle(layout);
+    layout.beginDrag('scale', false);
+    layout.setGraph(more);
+    expect(layout.dragged).toBeNull();
+    arrange(layout);
+  });
+});

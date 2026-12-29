@@ -1,0 +1,69 @@
+/** The id the application gave the node. */
+export type NodeId = string;
+/** Made at the intake; never the id the application gave the link. */
+export type LinkId = string;
+
+/** A node with clean values only. */
+export interface ModelNode {
+  readonly id: NodeId;
+  /** Never empty. */
+  readonly label: string;
+  /** Spoken after the label; '' for nothing, null when none was given. */
+  readonly spoken: string | null;
+  readonly caption: string | null;
+  readonly group: string | null;
+  readonly square: boolean;
+  /** Half the width in px at 100 % zoom. */
+  readonly radius: number;
+  readonly color: string | null;
+  readonly pattern: 'none' | 'dot' | 'hatch';
+  /** Label and search terms, trimmed and lower-cased, without blank ones. */
+  readonly terms: readonly string[];
+  /** Links of the full graph that touch the node, a loop once. */
+  readonly linkCount: number;
+}
+
+/** A link with clean values only. */
+export interface ModelLink {
+  readonly id: LinkId;
+  readonly source: NodeId;
+  readonly target: NodeId;
+  readonly name: string | null;
+  readonly dashed: boolean;
+  /** An open arrowhead. */
+  readonly open: boolean;
+  readonly color: string | null;
+  readonly width: number;
+  readonly weak: boolean;
+  /** The name shows whatever the switch says. */
+  readonly always: boolean;
+  readonly italic: boolean;
+  /**
+   * The place of the link among all links between the same two nodes.
+   * `flipped` is true when it runs from the larger to the smaller id.
+   */
+  readonly bend: {
+    readonly index: number;
+    readonly count: number;
+    readonly flipped: boolean;
+  };
+}
+
+/** The full graph. Every node is a key of all three maps. */
+export interface Graph {
+  /** In the order given. */
+  readonly nodes: ReadonlyMap<NodeId, ModelNode>;
+  /** In the order given. */
+  readonly links: readonly ModelLink[];
+  /** Every link that touches the node, a loop once. */
+  readonly linksByNode: ReadonlyMap<NodeId, readonly ModelLink[]>;
+  /** In both directions, never the node itself. */
+  readonly neighbours: ReadonlyMap<NodeId, ReadonlySet<NodeId>>;
+}
+
+/** What the application's own filter keeps away. */
+export interface Filter {
+  /** Each node with the application's words; empty: the default word. */
+  readonly nodes: ReadonlyMap<NodeId, readonly string[]>;
+  readonly links: ReadonlySet<LinkId>;
+}

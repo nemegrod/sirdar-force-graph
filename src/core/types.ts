@@ -1,0 +1,353 @@
+import type { GraphTexts, NodeAction } from './texts.js';
+
+/** A node: its id and, optionally, its look. */
+export interface GraphNode {
+  /** Any text, unique among the nodes. */
+  readonly id: string;
+  /** The id when omitted. */
+  readonly label?: string | undefined;
+  /** The cluster of the node in the layout "grouped", and nothing else. */
+  readonly group?: string | undefined;
+  /**
+   * The radius of a circle in px at 100 % zoom; 8 when omitted. A square has the
+   * area of that circle.
+   */
+  readonly size?: number | undefined;
+  /** The fill, any CSS colour; `--sfg-node` when omitted. */
+  readonly color?: string | undefined;
+  /** `circle` when omitted. */
+  readonly shape?: 'circle' | 'square' | undefined;
+  /** On top of the colour; `none` when omitted. */
+  readonly pattern?: 'none' | 'dot' | 'hatch' | undefined;
+  /** Further texts that the search finds the node by; never displayed. */
+  readonly searchTerms?: readonly string[] | undefined;
+  /** A word or two on what the node is, displayed in the search result. */
+  readonly caption?: string | undefined;
+  /**
+   * Spoken after the label, the caption when omitted; '' counts as given and
+   * adds nothing.
+   */
+  readonly description?: string | undefined;
+}
+
+/** A link from one node to another and, optionally, its look. */
+export interface GraphLink {
+  /** When omitted it is made of the ends, the label and the order of equals. */
+  readonly id?: string | undefined;
+  /** The id of the node the link comes from. */
+  readonly source: string;
+  /** The id of the node with the arrowhead. */
+  readonly target: string;
+  /** The name of the link; none when omitted. */
+  readonly label?: string | undefined;
+  /** `solid` when omitted. */
+  readonly line?: 'solid' | 'dashed' | undefined;
+  /** `filled` when omitted. */
+  readonly arrow?: 'filled' | 'open' | undefined;
+  /** Line and arrowhead, any CSS colour; `--sfg-link` when omitted. */
+  readonly color?: string | undefined;
+  /** The width of the line in px; 1 when omitted. */
+  readonly width?: number | undefined;
+  /**
+   * The link does not keep its source in view when a neighbour of it is
+   * collapsed, hidden or removed; false when omitted.
+   */
+  readonly weak?: boolean | undefined;
+  /**
+   * The name shows whatever the switch for link names says; false when omitted.
+   */
+  readonly labelAlways?: boolean | undefined;
+  /** The name is set in italics; false when omitted. */
+  readonly labelItalic?: boolean | undefined;
+}
+
+export type LayoutKind = 'force' | 'layered' | 'radial' | 'grouped';
+
+export interface SliderRange {
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+}
+
+/** Strips along the edges of the element, in px. */
+export interface Insets {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+/** The settings as they are in force. */
+export interface ResolvedSettings {
+  readonly layout: {
+    /** The layout at the start; `force`. */
+    readonly kind: LayoutKind;
+    /** How strongly nodes push each other away at the start; 300. */
+    readonly repulsion: number;
+    /** The distance in px between linked nodes at the start; 80. */
+    readonly linkDistance: number;
+    /** How strongly nodes are drawn to the middle; 0.05. */
+    readonly centrePull: number;
+    /** The distance in px beyond which nodes do not push each other; 600. */
+    readonly repulsionReach: number;
+  };
+  readonly sliders: {
+    /** 50 to 800 in steps of 50. */
+    readonly repulsion: SliderRange;
+    /** 30 to 200 in steps of 10. */
+    readonly linkDistance: SliderRange;
+  };
+  readonly spacing: {
+    /** The room in px that a node keeps free around itself; 6. */
+    readonly aroundNode: number;
+    /** The least length of line in px between two linked nodes; 40. */
+    readonly minLinkLength: number;
+  };
+  readonly zoom: {
+    /** 0.2; 1 is 100 %. */
+    readonly min: number;
+    /** 4 */
+    readonly max: number;
+    /** The most that fitting enlarges; 1.5. */
+    readonly maxFit: number;
+  };
+  readonly labels: {
+    /** The characters after which a text on the graph is cut; 24. */
+    readonly maxLength: number;
+    /** The zoom below which text is hidden in 2D; 0.6. */
+    readonly hideLinkNamesBelow: number;
+    /** Whether node labels show at the start; true. */
+    readonly nodes: boolean;
+    /** Whether link names show at the start; false. */
+    readonly links: boolean;
+  };
+  /** Room for the application's own panels; 0 on every side. */
+  readonly insets: Insets;
+  /** English. */
+  readonly texts: GraphTexts;
+}
+
+type Optional<T> = { readonly [K in keyof T]?: T[K] | undefined };
+
+/** Every setting is optional by itself; a slider range is given whole. */
+export type GraphSettings = {
+  readonly [K in keyof ResolvedSettings]?:
+    Optional<ResolvedSettings[K]> | undefined;
+};
+
+/**
+ * Whether there is data to draw. It counts until it is 'ready' for the first
+ * time.
+ */
+export type GraphStatus = 'ready' | 'waiting' | 'unavailable';
+
+export type GraphNotice =
+  /** Expanding showed nothing new; `away` neighbours are not shown. */
+  | {
+      readonly seq: number;
+      readonly kind: 'expanded';
+      readonly away: number;
+    }
+  | { readonly seq: number; readonly kind: 'nothingToCollapse' };
+
+/** What is open over the graph. */
+export type OpenPart =
+  | {
+      readonly kind: 'menu';
+      readonly node: string;
+      /** In px of the window. */
+      readonly at: { readonly x: number; readonly y: number };
+    }
+  | { readonly kind: 'layout' | 'settings' | 'search' };
+
+/** A snapshot of the graph. It stays the same object until something changes. */
+export interface GraphState {
+  readonly status: GraphStatus;
+  /** The graph is on screen. */
+  readonly drawn: boolean;
+  readonly selection: GraphNode | null;
+  readonly highlight: GraphNode | null;
+  readonly focus: {
+    readonly node: GraphNode;
+    /** Why the focused node is not shown itself. */
+    readonly away: 'removed' | 'hidden' | 'filtered' | null;
+    readonly hasNeighbours: boolean;
+    /** The focused node not counted. */
+    readonly filteredMembers: number;
+  } | null;
+  readonly nodes: { readonly shown: number; readonly all: number };
+  readonly links: { readonly shown: number; readonly all: number };
+  /** Hidden in the view in question, removed ones not counted. */
+  readonly hidden: number;
+  readonly removed: number;
+  readonly message: 'noNodes' | 'nothingShown' | null;
+  /** In the mode in view. */
+  readonly anyPinned: boolean;
+  readonly layout: LayoutKind;
+  readonly linkDistance: number;
+  readonly repulsion: number;
+  readonly nodeLabels: boolean;
+  readonly linkLabels: boolean;
+  readonly zoom: { readonly atMin: boolean; readonly atMax: boolean };
+  readonly mode: '2d' | 'loading' | '3d';
+  readonly notice3D: 'noWebGL' | 'notLoaded' | 'lost' | null;
+  /** `load3D` is given. */
+  readonly can3D: boolean;
+  readonly used3D: boolean;
+  readonly notice: GraphNotice | null;
+  readonly open: OpenPart | null;
+  /** The data that could not be used. */
+  readonly ignored: {
+    readonly nodes: readonly GraphNode[];
+    readonly links: readonly GraphLink[];
+  };
+}
+
+/** Why a node is not shown. */
+export interface HiddenReason {
+  readonly kind: 'removed' | 'notInFocus' | 'filtered' | 'hidden';
+  /** From the texts, or the application's own word. */
+  readonly text: string;
+}
+
+export interface NodeState {
+  readonly node: GraphNode;
+  readonly shown: boolean;
+  /** Empty when the node is shown. */
+  readonly reasons: readonly HiddenReason[];
+  /** Whether `show` has an effect. */
+  readonly canShow: boolean;
+  /** In the mode in view. */
+  readonly pinned: boolean;
+  /** The links of the node, a loop once. */
+  readonly links: number;
+  /** Null: the action has an effect. */
+  readonly unavailable: {
+    readonly focus: 'removed' | 'filtered' | null;
+    readonly expand: 'notShown' | 'noNeighbours' | 'allShown' | null;
+    readonly collapse: 'notShown' | 'nothingToCollapse' | null;
+  };
+  /** The colour as drawn; null when none was given that can be used. */
+  readonly color: string | null;
+  readonly pattern: 'none' | 'dot' | 'hatch';
+}
+
+export interface SearchResult {
+  readonly matches: readonly GraphNode[];
+  readonly total: number;
+}
+
+/** The module `sirdar-force-graph/3d`. */
+export interface Graph3DModule {
+  /** @internal */
+  readonly createStage3D: (...args: never[]) => unknown;
+}
+export type Load3D = () => Promise<Graph3DModule>;
+
+export type NodeTooltip<C> = (
+  node: GraphNode,
+  info: { readonly links: number; readonly pinned: boolean },
+) => C;
+export type LinkTooltip<C> = (
+  link: GraphLink,
+  ends: { readonly source: GraphNode; readonly target: GraphNode },
+) => C;
+
+export interface GraphOptions {
+  readonly nodes: readonly GraphNode[];
+  readonly links: readonly GraphLink[];
+  readonly settings?: GraphSettings | undefined;
+  /** 'ready' when omitted. */
+  readonly status?: GraphStatus | undefined;
+  /** What the user can do with a node, on every route; all when omitted. */
+  readonly menu?: readonly NodeAction[] | false | undefined;
+  /** Loads the 3D graph; without it there is none. */
+  readonly load3D?: Load3D | undefined;
+  readonly isVisible?: ((node: GraphNode) => boolean) | undefined;
+  readonly isLinkVisible?: ((link: GraphLink) => boolean) | undefined;
+  /** Asked for the nodes that `isVisible` keeps away. */
+  readonly whyHidden?: ((node: GraphNode) => readonly string[]) | undefined;
+  /** Null or '': no tooltip. */
+  readonly nodeTooltip?: NodeTooltip<string | Element | null> | undefined;
+  readonly linkTooltip?: LinkTooltip<string | Element | null> | undefined;
+  readonly onSelect?: ((node: GraphNode | null) => void) | undefined;
+  /** "Show it" is asked for a node that `isVisible` keeps away. */
+  readonly onReveal?: ((node: GraphNode) => void) | undefined;
+  /** The menu of a node is asked for, at a point of the window. */
+  readonly onNodeMenu?:
+    | ((
+        node: GraphNode,
+        at: { readonly x: number; readonly y: number },
+      ) => void)
+    | undefined;
+  readonly onChange?: ((state: GraphState) => void) | undefined;
+  /** The graph has failed and is destroyed; `reportError` when omitted. */
+  readonly onFail?: ((error: unknown) => void) | undefined;
+}
+
+/**
+ * Reads and commands a graph. An unknown id, a command that does not apply and
+ * any call after `destroy` do nothing. The methods may be called detached.
+ */
+export interface ForceGraphHandle {
+  state(this: void): GraphState;
+  node(this: void, id: string): NodeState | null;
+  settings(this: void): ResolvedSettings;
+  /** At most `limit` matches, 50 when omitted. */
+  search(this: void, text: string, limit?: number): SearchResult;
+  /** Returns the function that ends the subscription. */
+  subscribe(this: void, listener: () => void): () => void;
+
+  select(this: void, id: string | null): void;
+  highlight(this: void, id: string | null): void;
+  centre(this: void, id: string): void;
+  focus(this: void, id: string): void;
+  showFullGraph(this: void): void;
+  expand(this: void, id: string): void;
+  collapse(this: void, id: string): void;
+  hide(this: void, id: string): void;
+  remove(this: void, id: string): void;
+  bringAllBack(this: void): void;
+  /** Undoes what keeps the node out of view; then focuses on it when asked. */
+  show(
+    this: void,
+    id: string,
+    options?: { readonly focus?: boolean | undefined },
+  ): void;
+  /** In the mode in view. */
+  unpin(this: void, id: string): void;
+  unpinAll(this: void): void;
+
+  zoomIn(this: void): void;
+  zoomOut(this: void): void;
+  fit(this: void): void;
+  centreView(this: void): void;
+
+  setLayout(this: void, kind: LayoutKind): void;
+  resetLayout(this: void): void;
+  /** `final` is false while a slider moves, and true when omitted. */
+  setLinkDistance(this: void, value: number, final?: boolean): void;
+  setRepulsion(this: void, value: number, final?: boolean): void;
+  setNodeLabels(this: void, on: boolean): void;
+  setLinkLabels(this: void, on: boolean): void;
+
+  /** '2d' while the 3D graph loads gives up. */
+  switchTo(this: void, mode: '2d' | '3d'): void;
+  dismissNotice3D(this: void): void;
+
+  /** Closes the part that is open. */
+  open(this: void, part: OpenPart): void;
+  /** Only a part of that kind, when given. */
+  close(this: void, kind?: OpenPart['kind']): void;
+  /** Room that parts over the graph take, inside the insets. */
+  reserve(this: void, strips: Partial<Insets>): void;
+  /** Puts keyboard focus on the graph, without a pan. */
+  takeFocus(this: void): void;
+}
+
+export interface ForceGraphInstance extends ForceGraphHandle {
+  /** Replaces the given members; `undefined` returns to the default. */
+  update(this: void, changes: Partial<GraphOptions>): void;
+  /** Ends the graph and leaves the element as it was. */
+  destroy(this: void): void;
+}

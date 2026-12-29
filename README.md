@@ -1,0 +1,638 @@
+# sirdar-force-graph
+
+An interactive force-directed graph for the browser, in 2D (SVG) and 3D (WebGL), with or without React.
+
+You give it nodes and links. It draws them and lets people work with them: search, focus on a node and its neighbours, expand, collapse, hide, remove, move and pin, zoom, change the layout, and switch to 3D. All of it works by keyboard as well.
+
+**How it relates to D3.** [D3](https://d3js.org/) gives you the parts: forces, zoom, drag, selections. This package is built with those parts and gives you the finished graph: what is shown and why, the camera, menus, keys, texts for screen readers. If you want to decide every step of the drawing yourself, use D3.
+
+**What it leaves to you.** The graph does not know what your data means, so it decides nothing about it. Size, colour, shape, pattern and line come from your nodes and links. If a node with many links shall be larger, your application works out its size.
+
+It is not
+
+- a reader of any data format: you turn your data into nodes and links
+- a source of legends, detail panels, sizes by number of links or colours by type
+- an editor: the graph is a view of your data and never changes it
+- meant for tens of thousands of nodes
+- made for touch or small screens
+
+Licence: [Apache License 2.0](LICENSE).
+
+> **Status:** 0.1.0 is not released yet. Until it is, [install it from a folder](#from-a-folder).
+
+- [Install](#install)
+- [Use it](#use-it)
+- [Giving data anew](#giving-data-anew)
+- [Reference](#reference): [nodes](#nodes), [links](#links), [settings](#settings), [options and props](#options-and-props), [commands](#commands), [state](#state), [texts](#texts), [CSS variables](#css-variables)
+- [Colours](#colours), [your own content](#your-own-content), [keyboard and pointer](#keyboard-and-pointer)
+- [Environments and limits](#environments-and-limits)
+- [Development](#development)
+
+## Install
+
+```sh
+npm install sirdar-force-graph
+npm install react react-dom    # only for the React component
+npm install three@0.188        # only for 3D
+```
+
+Import the style sheet once:
+
+```ts
+import 'sirdar-force-graph/style.css';
+```
+
+| Entry                          | Holds                             |
+| ------------------------------ | --------------------------------- |
+| `sirdar-force-graph`           | `createForceGraph`, and all types |
+| `sirdar-force-graph/react`     | `ForceGraph`, `useGraphState`     |
+| `sirdar-force-graph/3d`        | The 3D graph; only for `load3D`   |
+| `sirdar-force-graph/style.css` | The style sheet                   |
+
+With TypeScript, 3D needs no types of `three`.
+
+### From a folder
+
+In this repository, run `npm ci` and `npm run build`. Then, in your application:
+
+```sh
+npm install ../sirdar-force-graph
+```
+
+npm makes a link to the folder and builds nothing, so build again after a change (`npm run build -- --watch` goes on doing so). A linked package finds its own copies of React and `three`; tell your bundler to use yours. In Vite:
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  resolve: { dedupe: ['react', 'react-dom', 'three'] },
+});
+```
+
+## Use it
+
+### With React
+
+The graph fills its parent, which must have a height.
+
+```tsx
+import { useState } from 'react';
+import type { GraphLink, GraphNode } from 'sirdar-force-graph';
+import { ForceGraph } from 'sirdar-force-graph/react';
+import 'sirdar-force-graph/style.css';
+
+const nodes: GraphNode[] = [
+  { id: 'app', label: 'My app', color: '#3e6fa3', size: 14 },
+  { id: 'd3', label: 'D3', color: '#3e6fa3' },
+  { id: 'isc', label: 'ISC', color: '#c9702e', group: 'Licence' },
+];
+const links: GraphLink[] = [
+  { source: 'app', target: 'd3', label: 'uses' },
+  { source: 'd3', target: 'isc', label: 'licence', line: 'dashed' },
+];
+
+export function MyGraph() {
+  const [licences, setLicences] = useState(true);
+  const [selected, setSelected] = useState<GraphNode | null>(null);
+  return (
+    <div style={{ height: 600 }}>
+      <ForceGraph
+        className="graph"
+        nodes={nodes}
+        links={links}
+        settings={{
+          layout: { kind: 'force', repulsion: 300 },
+          insets: { bottom: 88 },
+          texts: { graphName: 'My graph', focus: 'Focus' },
+        }}
+        controls={['zoom', 'fit', 'pin', '3d', 'settings', 'layout']}
+        menu={['focus', 'expand', 'collapse', 'hide', 'remove']}
+        search={{ onChoose: 'highlight' }}
+        load3D={() => import('sirdar-force-graph/3d')}
+        isVisible={(node) => licences || node.group !== 'Licence'}
+        onReveal={() => setLicences(true)}
+        onSelect={(node) => setSelected(node)}
+      />
+      <p>{selected === null ? 'Nothing is selected' : selected.label}</p>
+    </div>
+  );
+}
+```
+
+Only `nodes` and `links` are required. Everything else here has a default, and most of what is written out above is that default.
+
+- **Your filter.** `isVisible` says which nodes may be shown. When someone searches for a node that it keeps away, the search card offers "Show it" and calls `onReveal`, where you loosen the filter. Without `onReveal` it does not offer that.
+- **Room for your own panels.** `insets` keeps the graph and its cards clear of them, here 88 px at the bottom.
+- **Leaving parts out.** `controls`, `search`, `menu`, `nodeMenu` and `statusRow` each take `false`.
+
+### Without React
+
+```ts
+import { createForceGraph } from 'sirdar-force-graph';
+import 'sirdar-force-graph/style.css';
+
+// The element must have a size of its own.
+const graph = createForceGraph(document.querySelector('#graph')!, {
+  nodes: [
+    { id: 'a', label: 'A' },
+    { id: 'b', label: 'B' },
+  ],
+  links: [{ source: 'a', target: 'b' }],
+  onSelect: (node) => console.log(node?.label),
+});
+
+graph.focus('a');
+graph.update({
+  nodes: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+  links: [{ source: 'a', target: 'c' }],
+});
+graph.destroy();
+```
+
+This draws the graph with its keys, tooltips and gestures. The cards around it (search, controls, menu, status) are the React component's. Without React you build your own from the [commands](#commands) and the [state](#state). For a menu, give `onNodeMenu`.
+
+### 3D
+
+```ts
+const load3D = () => import('sirdar-force-graph/3d');
+```
+
+Given as `load3D`, this function adds the button "3D view". The code of 3D, `three` included, is loaded the first time someone presses it, and not before. Without `load3D` there is no 3D. Pins of 2D and 3D are kept apart, and 3D always has the force layout.
+
+When the browser has no WebGL 2, or the code cannot be loaded, the graph stays in 2D and says so.
+
+### Reading the state and giving commands
+
+```tsx
+import { useState } from 'react';
+import type { ForceGraphHandle } from 'sirdar-force-graph';
+import { ForceGraph, useGraphState } from 'sirdar-force-graph/react';
+
+const nodes = [{ id: 'a' }, { id: 'b' }];
+const links = [{ source: 'a', target: 'b' }];
+
+export function GraphWithCounts() {
+  const [graph, setGraph] = useState<ForceGraphHandle | null>(null);
+  const state = useGraphState(graph);
+  return (
+    <>
+      <button onClick={() => graph?.fit()}>Fit</button>
+      <p>{state?.nodes.shown} nodes are shown</p>
+      <ForceGraph ref={setGraph} nodes={nodes} links={links} />
+    </>
+  );
+}
+```
+
+In React, use `useGraphState` for what you display, not `onChange` with a state of your own: only the hook renders in time for the drawing that belongs to the change.
+
+Without React, `graph.state()` reads the state and `graph.subscribe(listener)` or `onChange` tells of changes.
+
+## Giving data anew
+
+In React you may make nodes, links, settings and functions anew at every render. They are compared by content, and what is equal changes nothing. When the data does change, nodes that stay keep their place, pins and state, and the view does not jump.
+
+> **The exception: functions and class instances inside a node or link.** You may put members of your own on a node. But a member that is a _new_ function or a _new_ instance of a class (a `Date`, a `Map`) each time always counts as different. It is told as a change each time. If your component also reads the state, one render then follows another without end.
+>
+> Make such a member once, outside the render or with `useMemo`. Or keep it outside the node and look it up by `id`.
+
+```tsx
+import { useMemo } from 'react';
+import { ForceGraph } from 'sirdar-force-graph/react';
+
+interface Props {
+  rows: { id: string; changed: string }[];
+}
+
+// Wrong: a new Date for every node at every render.
+export function Wrong({ rows }: Props) {
+  const nodes = rows.map(({ id, changed }) => ({
+    id,
+    changed: new Date(changed),
+  }));
+  return <ForceGraph nodes={nodes} links={[]} />;
+}
+
+// Right: new ones only when the rows are others.
+export function Right({ rows }: Props) {
+  const nodes = useMemo(
+    () => rows.map(({ id, changed }) => ({ id, changed: new Date(changed) })),
+    [rows],
+  );
+  return <ForceGraph nodes={nodes} links={[]} />;
+}
+```
+
+Do not alter a node in place; give a new one.
+
+Items that cannot be used are left out: a node whose `id` is taken, a link with an end that is not a node. They are in `state().ignored`, and the console gets one warning.
+
+## Reference
+
+### Nodes
+
+| Attribute     | Type                         | Default       | Meaning                                                                          |
+| ------------- | ---------------------------- | ------------- | -------------------------------------------------------------------------------- |
+| `id`          | `string`                     | Required      | Unique among the nodes                                                           |
+| `label`       | `string`                     | The `id`      | The text under the node                                                          |
+| `size`        | `number`                     | `8`           | The radius of a circle in px at 100 % zoom. A square has the area of that circle |
+| `color`       | `string`                     | `--sfg-node`  | The fill; see [Colours](#colours)                                                |
+| `shape`       | `'circle'`, `'square'`       | `'circle'`    | In 3D a sphere or a cube                                                         |
+| `pattern`     | `'none'`, `'dot'`, `'hatch'` | `'none'`      | On top of the colour, for those who do not tell colours apart                    |
+| `group`       | `string`                     | None          | The cluster of the node in the layout "Grouped", and nothing else                |
+| `searchTerms` | `string[]`                   | None          | More texts that the search finds the node by; never displayed                    |
+| `caption`     | `string`                     | None          | A word or two on what the node is, in the search result                          |
+| `description` | `string`                     | The `caption` | Spoken after the label; `''` adds nothing                                        |
+
+### Links
+
+| Attribute     | Type                  | Default      | Meaning                                                                                                                  |
+| ------------- | --------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `source`      | `string`              | Required     | The `id` of the node it comes from                                                                                       |
+| `target`      | `string`              | Required     | The `id` of the node with the arrowhead                                                                                  |
+| `id`          | `string`              | Made up      | Unique among the links; needed only when you want to tell equal links apart                                              |
+| `label`       | `string`              | None         | The name of the link                                                                                                     |
+| `line`        | `'solid'`, `'dashed'` | `'solid'`    |                                                                                                                          |
+| `arrow`       | `'filled'`, `'open'`  | `'filled'`   |                                                                                                                          |
+| `color`       | `string`              | `--sfg-link` | Line and arrowhead                                                                                                       |
+| `width`       | `number`              | `1`          | In px                                                                                                                    |
+| `weak`        | `boolean`             | `false`      | Does not keep its source in view when a neighbour of it is collapsed, hidden or removed. For links that many nodes share |
+| `labelAlways` | `boolean`             | `false`      | The name shows whatever the switch "Link labels" says                                                                    |
+| `labelItalic` | `boolean`             | `false`      | The name is in italics                                                                                                   |
+
+Several links between two nodes, and links from a node to itself, are drawn apart.
+
+### Settings
+
+Every setting is optional by itself, except that a slider range is given whole. A value that makes no sense counts as omitted.
+
+| Setting                                                      | Default                           | Meaning                                                                             |
+| ------------------------------------------------------------ | --------------------------------- | ----------------------------------------------------------------------------------- |
+| `layout.kind`                                                | `'force'`                         | The layout at the start; also `'layered'`, `'radial'`, `'grouped'`                  |
+| `layout.repulsion`                                           | `300`                             | How strongly nodes push each other away at the start                                |
+| `layout.linkDistance`                                        | `80`                              | The distance in px between linked nodes at the start                                |
+| `layout.centrePull`                                          | `0.05`                            | How strongly nodes are drawn to the middle                                          |
+| `layout.repulsionReach`                                      | `600`                             | The distance in px beyond which nodes do not push each other                        |
+| `sliders.repulsion`                                          | `{ min: 50, max: 800, step: 50 }` | The range of the slider "Repulsion"                                                 |
+| `sliders.linkDistance`                                       | `{ min: 30, max: 200, step: 10 }` | The range of the slider "Link distance"                                             |
+| `spacing.aroundNode`                                         | `6`                               | The room in px that a node keeps free around itself                                 |
+| `spacing.minLinkLength`                                      | `40`                              | The least length of line in px between two linked nodes                             |
+| `zoom.min`, `zoom.max`                                       | `0.2`, `4`                        | The range of the zoom; 1 is 100 %                                                   |
+| `zoom.maxFit`                                                | `1.5`                             | The most that fitting enlarges                                                      |
+| `labels.maxLength`                                           | `24`                              | The characters after which a text on the graph is cut                               |
+| `labels.hideLinkNamesBelow`                                  | `0.6`                             | The zoom below which text is hidden in 2D                                           |
+| `labels.nodes`                                               | `true`                            | Whether node labels show at the start                                               |
+| `labels.links`                                               | `false`                           | Whether link names show at the start                                                |
+| `insets.top`, `insets.right`, `insets.bottom`, `insets.left` | `0`                               | Room in px for your own panels over the graph; the cards and "Fit" stay clear of it |
+| `texts`                                                      | English                           | See [Texts](#texts)                                                                 |
+
+### Options and props
+
+For `createForceGraph` and `ForceGraph` alike:
+
+| Name            | Default                                             | Meaning                                                                                             |
+| --------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `nodes`         | Required                                            |                                                                                                     |
+| `links`         | Required                                            |                                                                                                     |
+| `settings`      | See above                                           |                                                                                                     |
+| `status`        | `'ready'`                                           | `'waiting'` or `'unavailable'` until there is data; counts until it is `'ready'` for the first time |
+| `menu`          | `['focus', 'expand', 'collapse', 'hide', 'remove']` | What people can do with a node, in the menu and by keys; `false` for nothing                        |
+| `load3D`        | None                                                | Loads 3D; without it there is none                                                                  |
+| `isVisible`     | All                                                 | `(node) => boolean`: whether the node may be shown                                                  |
+| `isLinkVisible` | All                                                 | `(link) => boolean`                                                                                 |
+| `whyHidden`     | "Filtered out"                                      | `(node) => string[]`: your reasons, for a node that `isVisible` keeps away                          |
+| `nodeTooltip`   | Label, number of links, "Pinned"                    | `(node, { links, pinned }) => content`; `null` or `''` for no tooltip                               |
+| `linkTooltip`   | Name, or its two ends                               | `(link, { source, target }) => content`                                                             |
+| `onSelect`      | None                                                | `(node or null)`: the selection is another                                                          |
+| `onReveal`      | None                                                | `(node)`: "Show it" was pressed for a node that `isVisible` keeps away                              |
+| `onNodeMenu`    | None                                                | `(node, { x, y })`: the menu of a node was asked for, at a point of the window                      |
+| `onChange`      | None                                                | `(state)`: the state is another                                                                     |
+
+A tooltip's content is a text or an `Element`; with React, anything that renders.
+
+Only for `createForceGraph`:
+
+| Name     | Default       | Meaning                                          |
+| -------- | ------------- | ------------------------------------------------ |
+| `onFail` | `reportError` | `(error)`: the graph has failed and is destroyed |
+
+Only for `ForceGraph`, which hands a failure to your error boundary instead:
+
+| Name              | Default                                              | Meaning                                                                                                                                   |
+| ----------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `className`       | None                                                 | Added to the outer element                                                                                                                |
+| `controls`        | `['zoom', 'fit', 'pin', '3d', 'settings', 'layout']` | The buttons at the bottom right; `false` for none                                                                                         |
+| `search`          | `{ onChoose: 'highlight' }`                          | What choosing a result does: `'highlight'` marks and centres the node, `'focus'` shows it with its neighbours; `false` for no search card |
+| `nodeMenu`        | `true`                                               | `false`: no menu on a node; the keys stay                                                                                                 |
+| `statusRow`       | `true`                                               | The row at the top about focus, hidden and removed nodes                                                                                  |
+| `message`         | Built in                                             | In the middle, in place of "There are no nodes."; `null` or `false` for none                                                              |
+| `placeholder`     | None                                                 | In the middle until the graph is drawn                                                                                                    |
+| `notLoadedAction` | None                                                 | `{ label, onPress }`: a button in the notice that 3D could not be loaded                                                                  |
+| `children`        | None                                                 | Your own content over the graph                                                                                                           |
+| `ref`             | None                                                 | Gets the handle with the [commands](#commands); `null` until the graph is made                                                            |
+
+### Commands
+
+On what `createForceGraph` returns and on the `ref` of `ForceGraph`. A command with an unknown id, or one that does not apply, does nothing. You may take a command off the object and pass it on.
+
+| Command                                                       | Does                                                                                                                       |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `state()`                                                     | The [state](#state)                                                                                                        |
+| `node(id)`                                                    | One node: `node`, `shown`, `reasons`, `canShow`, `pinned`, `links`, `unavailable`, `color`, `pattern`; `null` when unknown |
+| `settings()`                                                  | The settings in force                                                                                                      |
+| `search(text, limit)`                                         | `{ matches, total }`; at most `50` matches unless `limit` says else                                                        |
+| `subscribe(listener)`                                         | Calls the listener at each change; returns the function that ends it                                                       |
+| `select(id)`, `highlight(id)`                                 | Marks a node; `null` clears. A highlight dims everything else                                                              |
+| `centre(id)`                                                  | Moves the view to a node that is shown                                                                                     |
+| `focus(id)`                                                   | Shows only the node and its neighbours                                                                                     |
+| `showFullGraph()`                                             | Ends a focus                                                                                                               |
+| `expand(id)`                                                  | Shows all neighbours of the node                                                                                           |
+| `collapse(id)`                                                | Hides the neighbours that link to nothing else                                                                             |
+| `hide(id)`                                                    | Hides the node and those neighbours, until a neighbour is expanded                                                         |
+| `remove(id)`                                                  | Removes the node and hides those neighbours, until all are brought back                                                    |
+| `bringAllBack()`                                              | Brings back every hidden and removed node                                                                                  |
+| `show(id, { focus })`                                         | "Show it": undoes what keeps the node out of view; with `focus: true` then focuses on it                                   |
+| `unpin(id)`, `unpinAll()`                                     | Releases pins, in the mode in view                                                                                         |
+| `zoomIn()`, `zoomOut()`, `fit()`, `centreView()`              | Moves the camera                                                                                                           |
+| `setLayout(kind)`, `resetLayout()`                            | Changes the layout, or arranges it again with the slider values of the start; both release the pins of 2D                  |
+| `setLinkDistance(value, final)`, `setRepulsion(value, final)` | The two sliders; `final` is `true` when omitted, and `false` while a slider moves                                          |
+| `setNodeLabels(on)`, `setLinkLabels(on)`                      | The two switches                                                                                                           |
+| `switchTo('2d')`, `switchTo('3d')`                            | Changes the mode                                                                                                           |
+| `dismissNotice3D()`                                           | Takes away the notice about 3D                                                                                             |
+| `open(part)`, `close(kind)`                                   | What is open over the graph: `{ kind: 'menu', node, at }`, or the kind `'layout'`, `'settings'` or `'search'`              |
+| `reserve({ top, right, bottom, left })`                       | Room in px that your own cards take, inside the insets. `ForceGraph` uses it for its own cards                             |
+| `takeFocus()`                                                 | Puts keyboard focus on the graph                                                                                           |
+
+Only on what `createForceGraph` returns:
+
+| Command           | Does                                                           |
+| ----------------- | -------------------------------------------------------------- |
+| `update(changes)` | Replaces the options given; `undefined` returns to the default |
+| `destroy()`       | Ends the graph and leaves the element as it was                |
+
+### State
+
+A snapshot that cannot be altered. It stays the same object until something changes.
+
+| Member                      | Holds                                                                                                                      |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `status`                    | `'ready'`, `'waiting'` or `'unavailable'`                                                                                  |
+| `drawn`                     | Whether the graph is on screen                                                                                             |
+| `selection`, `highlight`    | The node, or `null`                                                                                                        |
+| `focus`                     | `null`, or `node`, `away` (why the node is not shown itself), `hasNeighbours` and `filteredMembers`                        |
+| `nodes`, `links`            | `{ shown, all }`                                                                                                           |
+| `hidden`, `removed`         | How many nodes                                                                                                             |
+| `message`                   | `'noNodes'`, `'nothingShown'` or `null`                                                                                    |
+| `anyPinned`                 | In the mode in view                                                                                                        |
+| `layout`                    | The layout in use                                                                                                          |
+| `linkDistance`, `repulsion` | The values of the sliders                                                                                                  |
+| `nodeLabels`, `linkLabels`  | Whether the switches are on                                                                                                |
+| `zoom`                      | `{ atMin, atMax }`                                                                                                         |
+| `mode`                      | `'2d'`, `'loading'` or `'3d'`                                                                                              |
+| `can3D`, `used3D`           | Whether `load3D` is given; whether 3D has been used                                                                        |
+| `notice3D`                  | `'noWebGL'`, `'notLoaded'`, `'lost'` or `null`                                                                             |
+| `notice`                    | For 3 seconds, that an expansion or a collapse had nothing to do: `{ seq, kind }` and, for `'expanded'`, `away`; or `null` |
+| `open`                      | What is open over the graph, or `null`                                                                                     |
+| `ignored`                   | `{ nodes, links }` that could not be used                                                                                  |
+
+### Texts
+
+Everything the graph displays or speaks is a key of `settings.texts`, English when omitted. A text with a name or a number in it is a function, for example `focusedOn: (name) => ...`.
+
+**The graph**
+
+| Key             | Default                                                            |
+| --------------- | ------------------------------------------------------------------ |
+| `graphName`     | Graph                                                              |
+| `graphName3D`   | `graphName` and ", 3D"                                             |
+| `keys`          | Describes the keys of the 2D graph: `(actions, hasMenu) => string` |
+| `keys3D`        | The same for the 3D graph: `(actions, hasMenu) => string`          |
+| `pinnedSpoken`  | pinned                                                             |
+| `pickedUp`      | Picked up {name}                                                   |
+| `dropped`       | Dropped {name}, pinned                                             |
+| `moveCancelled` | Move cancelled                                                     |
+| `shown3D`       | 3D graph shown                                                     |
+| `shown2D`       | 2D graph shown                                                     |
+| `noSelection`   | No node is selected. Search for one first.                         |
+| `notInView`     | {name} is not shown.                                               |
+| `linkCount`     | {count} links; for 1: 1 link; for 0: No links                      |
+| `pinned`        | Pinned                                                             |
+| `linkEnds`      | {source} → {target}                                                |
+
+**Actions and the node menu**
+
+| Key                     | Default                                    |
+| ----------------------- | ------------------------------------------ |
+| `menuName`              | Actions for {name}                         |
+| `removeKey`             | Del                                        |
+| `focus`                 | Focus                                      |
+| `focusLine`             | Show only this node and its neighbours.    |
+| `expand`                | Expand                                     |
+| `expandLine`            | Show all its neighbours.                   |
+| `collapse`              | Collapse                                   |
+| `collapseLine`          | Hide neighbours that link to nothing else. |
+| `hide`                  | Hide                                       |
+| `hideLine`              | Until a neighbour is expanded.             |
+| `remove`                | Remove                                     |
+| `removeLine`            | Until all are brought back.                |
+| `noNeighbours`          | No neighbours.                             |
+| `allNeighboursShown`    | All neighbours are shown.                  |
+| `noNeighbourToCollapse` | No neighbour to collapse.                  |
+
+**Status row and messages**
+
+| Key                       | Default                                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `statusName`              | Status                                                                                                              |
+| `focusedOn`               | Focused on {name}                                                                                                   |
+| `showFullGraph`           | Show full graph                                                                                                     |
+| `rootRemoved`             | (removed)                                                                                                           |
+| `rootHidden`              | (hidden)                                                                                                            |
+| `rootFiltered`            | (filtered out)                                                                                                      |
+| `rootAlone`               | no neighbours                                                                                                       |
+| `membersFiltered`         | {count} filtered out                                                                                                |
+| `hiddenCount`             | {count} hidden                                                                                                      |
+| `removedCount`            | {count} removed                                                                                                     |
+| `bringAllBack`            | Bring all back                                                                                                      |
+| `allShownNotice`          | All neighbours are shown                                                                                            |
+| `neighboursAwayNotice`    | {count} neighbours are not shown: filtered out or removed; for 1: 1 neighbour is not shown: filtered out or removed |
+| `nothingToCollapseNotice` | No neighbour to collapse                                                                                            |
+| `noNodes`                 | There are no nodes.                                                                                                 |
+| `nothingShown`            | Nothing to show for the current selection.                                                                          |
+
+**Why a node is not shown**
+
+| Key                | Default      |
+| ------------------ | ------------ |
+| `reasonRemoved`    | Removed      |
+| `reasonNotInFocus` | Not in focus |
+| `reasonFiltered`   | Filtered out |
+| `reasonHidden`     | Hidden       |
+
+**Search**
+
+| Key             | Default                                                   |
+| --------------- | --------------------------------------------------------- |
+| `searchName`    | Search                                                    |
+| `searchNodes`   | Search nodes                                              |
+| `clearSearch`   | Clear search                                              |
+| `searchResults` | Search results                                            |
+| `noMatches`     | No nodes match.                                           |
+| `moreResults`   | {count} more. Type more to narrow.                        |
+| `shownCounts`   | {nodes} of {allNodes} nodes · {links} of {allLinks} links |
+| `isRemoved`     | {name} is removed. "Bring all back" brings it back.       |
+| `isNotShown`    | {name} is not shown:                                      |
+| `showIt`        | Show it                                                   |
+
+**Controls, settings and layouts**
+
+| Key                 | Default                                                    |
+| ------------------- | ---------------------------------------------------------- |
+| `controlsName`      | Settings and view                                          |
+| `viewControls`      | View controls                                              |
+| `zoomIn`            | Zoom in                                                    |
+| `zoomOut`           | Zoom out                                                   |
+| `atMaxZoom`         | At the largest zoom                                        |
+| `atMinZoom`         | At the smallest zoom                                       |
+| `fit`               | Fit                                                        |
+| `centreView`        | Centre view                                                |
+| `noneShown`         | No node is shown                                           |
+| `unpinAll`          | Unpin all                                                  |
+| `nonePinned`        | No node is pinned                                          |
+| `view3D`            | 3D view                                                    |
+| `loading3DNote`     | Loading 3D. Press again to stay in 2D.                     |
+| `settings`          | Settings                                                   |
+| `layoutButton`      | Layout: {name}                                             |
+| `only2D`            | For the 2D graph only: 3D has the force layout             |
+| `nodeLabels`        | Node labels                                                |
+| `linkLabels`        | Link labels                                                |
+| `linkDistance`      | Link distance                                              |
+| `repulsion`         | Repulsion                                                  |
+| `layout`            | Layout                                                     |
+| `layoutForce`       | Force                                                      |
+| `layoutForceLine`   | Nodes settle freely around their links.                    |
+| `layoutLayered`     | Layered                                                    |
+| `layoutLayeredLine` | Rows from the top, one per step from the root nodes.       |
+| `layoutRadial`      | Radial                                                     |
+| `layoutRadialLine`  | Rings around the centre, one per step from the root nodes. |
+| `layoutGrouped`     | Grouped                                                    |
+| `layoutGroupedLine` | One cluster for each group.                                |
+| `resetLayout`       | Reset layout                                               |
+| `resetLayoutLine`   | Arrange again and release all pins.                        |
+
+**3D**
+
+| Key         | Default                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------ |
+| `loading3D` | Loading 3D…                                                                                                  |
+| `noWebGL`   | This browser offers no 3D graphics (WebGL 2), so the graph stays in 2D. Everything else works as usual.      |
+| `notLoaded` | 3D could not be loaded, so the graph stays in 2D. Reload the page to try again.                              |
+| `lost`      | The 3D drawing stopped working, so the graph is back in 2D. You can switch to 3D again.                      |
+| `dismiss`   | Dismiss message                                                                                              |
+| `gestures`  | Drag to turn · Drag a node to move it<br>Shift + drag to pan · Scroll to zoom<br>Right-click a node for menu |
+
+### CSS variables
+
+Set them on the graph, or on anything around it:
+
+```css
+.my-page {
+  --sfg-background: #fbfaf8;
+  --sfg-accent: #0f766e;
+}
+```
+
+| Variable                 | Default                                                               | Used for                                                |
+| ------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------- |
+| `--sfg-background`       | `#ffffff`                                                             | Behind the graph; rims and outlines                     |
+| `--sfg-text`             | `#2f3437`                                                             | Node labels; text and icons of the cards                |
+| `--sfg-font-size`        | `0.75rem`                                                             | Node labels and link names                              |
+| `--sfg-node`             | `#8a8883`                                                             | A node without `color`                                  |
+| `--sfg-link`             | `#8a8883`                                                             | A link without `color`                                  |
+| `--sfg-ring`             | `#111111`                                                             | The rings of selection and highlight; the mark of a pin |
+| `--sfg-dimmed`           | `35%`                                                                 | How much is left of what a highlight dims               |
+| `--sfg-muted`            | `#6b6a66`                                                             | Link names, secondary text                              |
+| `--sfg-surface`          | `#ffffff`                                                             | Popover, menu, list, message                            |
+| `--sfg-strong`           | `#111111`                                                             | Headings, tooltip                                       |
+| `--sfg-radius-control`   | `8px`                                                                 | Corners of buttons, fields, rows and the tooltip        |
+| `--sfg-focus`            | `--sfg-accent`                                                        | The outline of keyboard focus                           |
+| `--sfg-card`             | `--sfg-surface` at 94 %                                               | The floating cards                                      |
+| `--sfg-hover`            | `#f7f6f3`                                                             | A row or button under the pointer                       |
+| `--sfg-border`           | `#eaeaea`                                                             | Borders of cards and menus                              |
+| `--sfg-border-strong`    | `#d9d8d4`                                                             | Borders of buttons with words                           |
+| `--sfg-accent`           | `#4338ca`                                                             | Switches, sliders, the current row                      |
+| `--sfg-accent-hover`     | `#3730a3`                                                             | The same under the pointer                              |
+| `--sfg-accent-tint`      | `#eeeffb`                                                             | Behind the current row                                  |
+| `--sfg-badge-background` | `#f1f1ef`                                                             | Pills                                                   |
+| `--sfg-badge-text`       | `#5a5955`                                                             | Text in pills                                           |
+| `--sfg-shadow`           | `0 6px 20px rgba(17, 17, 17, 0.08), 0 1px 3px rgba(17, 17, 17, 0.06)` | Cards and menus                                         |
+| `--sfg-radius-card`      | `12px`                                                                | Corners of cards and menus                              |
+
+There is no dark theme of its own; set the variables. Class names inside the graph are not part of the interface and can change.
+
+## Colours
+
+A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal`, `rgb(62 111 163)`, `oklch(0.6 0.1 250)`. These count as omitted, since a browser could fetch something for them or read a value from elsewhere: a text with `var(`, `url(`, `env(`, `attr(`, `if(` or a backslash. To colour nodes by a CSS variable of yours, read its value first. The `--sfg-` variables themselves may refer to other variables.
+
+## Your own content
+
+- `children` lie over the graph and its cards, and under menus and tooltips. They do not cover the pointer between them. They come before the graph in tab order, as a toolbar should. Set `insets` to the room they take.
+- `placeholder` and a `message` that is an element stand bare in the middle, without a card or role of ours. A `message` that is a text gets a card.
+- To replace a part, turn it off, build your own from state and commands, and tell the graph with `reserve` how much room it takes. Everything the built-in parts do goes through the same commands.
+
+## Keyboard and pointer
+
+| Pointer                        | 2D                   | 3D                   |
+| ------------------------------ | -------------------- | -------------------- |
+| Click on a node                | Selects              | Selects              |
+| Click on the background        | Clears the selection | Clears the selection |
+| Double-click on a node         | Expands              | Expands              |
+| Right-click on a node          | Opens its menu       | Opens its menu       |
+| Drag a node                    | Moves and pins it    | Moves and pins it    |
+| Drag the background            | Pans                 | Turns                |
+| Shift + drag, or middle button | -                    | Pans                 |
+| Wheel                          | Zooms at the pointer | Zooms at the pointer |
+
+| Key                   | 2D                                                                                  | 3D, for the selected node |
+| --------------------- | ----------------------------------------------------------------------------------- | ------------------------- |
+| Arrow keys            | Go to the nearest node in that direction                                            | Turn the graph            |
+| Enter                 | Selects                                                                             | -                         |
+| Menu key, Shift + F10 | Opens the node menu                                                                 | The same                  |
+| F, E, C, H            | Focus, expand, collapse, hide                                                       | The same                  |
+| Delete, Backspace     | Removes                                                                             | The same                  |
+| M                     | Picks the node up: arrow keys move it, Enter drops and pins it, Escape puts it back | The same                  |
+| R                     | Unpins                                                                              | The same                  |
+| Shift + arrow keys    | Pan                                                                                 | Pan                       |
+| +, -, 0               | Zoom in, zoom out, fit                                                              | The same                  |
+| Escape                | Clears the highlight, else shows the full graph, else clears the selection          | The same                  |
+
+The graph is one tab stop. In 2D every node is a button for a screen reader; in 3D the nodes are not read out one by one. Those who have asked their system for reduced motion get the graph without movement.
+
+## Environments and limits
+
+- **Browsers.** Made for the current and the previous major version of Chrome, Edge, Firefox and Safari on desktop, with pointer and keyboard. The automatic tests run in a simulated page (jsdom), not in these browsers, and we have not tried every version. 3D needs WebGL 2.
+- **React** 19 only. **`three`** 0.188 only, since any of its releases may break; other versions are not admitted until they are tried.
+- **Modules.** ECMAScript modules with types for strict TypeScript. There is no CommonJS version. The main and the React entry can be imported and rendered on a server; the graph is drawn in the browser.
+- **Size of graph.** Made for up to about 1,000 nodes and 5,000 links. An automatic test draws and filters 3,000 nodes and 10,000 links, but no speed has been measured. Beyond that nothing is promised and nothing is blocked. The reason is that 2D uses at least one SVG element for each node and link, which is also what makes nodes reachable for a screen reader.
+- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 60 kB; the 3D entry with `three`, loaded only when asked for, 164 kB; the style sheet 6 kB. `npm run check:package` measures the first two.
+- **Content security policy.** Works where only scripts and styles from the page's own origin are allowed. It needs no exception.
+- **Privacy.** It makes no request, sets no cookie, stores nothing and has no telemetry. Your data stays in memory.
+
+## Development
+
+```sh
+npm ci
+npm run dev              # the example, on http://localhost:5180
+npm test
+npm run build
+npm run check:package    # what would be packed: files, imports, types, weight
+```
+
+The example, [`examples/sirdarstore`](examples/sirdarstore), is a small application with its own colours, filter and line of text. It is not in the published package.
+
+Versions follow Semantic Versioning. Before 1.0.0 a breaking change raises the minor version and is marked in the [changelog](CHANGELOG.md).
+
+More: [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Third-party notices](THIRD-PARTY-NOTICES.md)
+
+Licensed under the [Apache License 2.0](LICENSE). The libraries it uses are not part of the package; an application that bundles them takes their notices from their own packages.

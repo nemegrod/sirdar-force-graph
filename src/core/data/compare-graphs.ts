@@ -1,0 +1,158 @@
+import type { Graph, LinkId, ModelLink, ModelNode, NodeId } from './graph.js';
+
+/** What is another in new data. */
+export interface GraphDiff {
+  /**
+   * Nodes or links came or went, or a link has other ends or another place
+   * among those between the same two nodes.
+   */
+  readonly structure: boolean;
+  /** A node is in another group. */
+  readonly groups: boolean;
+  /** A node has another size or shape. */
+  readonly size: boolean;
+  /** What is in both and is drawn or spoken otherwise. */
+  readonly look: {
+    readonly nodes: ReadonlySet<NodeId>;
+    readonly links: ReadonlySet<LinkId>;
+  };
+}
+
+/** Null when nothing differs; the order given does not count. */
+export function compareGraphs(before: Graph, after: Graph): GraphDiff | null {
+  let structure =
+    before.nodes.size !== after.nodes.size ||
+    before.links.length !== after.links.length;
+  let groups = false;
+  let size = false;
+  let unseen = false;
+  const nodes = new Set<NodeId>();
+  const links = new Set<LinkId>();
+
+  for (const [id, node] of after.nodes) {
+    const old = before.nodes.get(id);
+    if (old === undefined) {
+      structure = true;
+      continue;
+    }
+    if (old.group !== node.group) groups = true;
+    const resized = old.radius !== node.radius || old.square !== node.square;
+    if (resized) size = true;
+    if (resized || !looksSame(old, node)) nodes.add(id);
+    if (!sameTexts(old.terms, node.terms)) unseen = true;
+  }
+
+  const known = new Map(before.links.map((link) => [link.id, link]));
+  for (const link of after.links) {
+    const old = known.get(link.id);
+    if (old === undefined || !joinsSame(old, link)) structure = true;
+    if (old === undefined) continue;
+    if (!linkLooksSame(old, link)) links.add(link.id);
+    if (old.weak !== link.weak) unseen = true;
+  }
+
+  return structure || groups || size || unseen || nodes.size + links.size > 0
+    ? { structure, groups, size, look: { nodes, links } }
+    : null;
+}
+
+function looksSame(a: ModelNode, b: ModelNode): boolean {
+  return (
+    a.label === b.label &&
+    a.spoken === b.spoken &&
+    a.caption === b.caption &&
+    a.color === b.color &&
+    a.pattern === b.pattern
+  );
+}
+
+function linkLooksSame(a: ModelLink, b: ModelLink): boolean {
+  return (
+    a.name === b.name &&
+    a.dashed === b.dashed &&
+    a.open === b.open &&
+    a.color === b.color &&
+    a.width === b.width &&
+    a.always === b.always &&
+    a.italic === b.italic
+  );
+}
+
+function joinsSame(a: ModelLink, b: ModelLink): boolean {
+  return (
+    a.source === b.source &&
+    a.target === b.target &&
+    a.bend.index === b.bend.index &&
+    a.bend.count === b.bend.count &&
+    a.bend.flipped === b.bend.flipped
+  );
+}
+
+function sameTexts(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((text, index) => text === b[index]);
+}
+
+/**
+ * The application's objects after a new delivery. One with equal content stays
+ * the object from before, and so does the whole map when all of them stay.
+ */
+export function keepEqual<K, T>(
+  before: ReadonlyMap<K, T>,
+  after: ReadonlyMap<K, T>,
+): ReadonlyMap<K, T> {
+  let same = before.size === after.size;
+  const kept = new Map<K, T>();
+  for (const [id, item] of after) {
+    const old = before.get(id);
+    if (old !== undefined && sameContent(old, item)) {
+      kept.set(id, old);
+    } else {
+      kept.set(id, item);
+      same = false;
+    }
+  }
+  return same ? before : kept;
+}
+
+/**
+ * True for the same value, and for arrays and plain objects whose members have
+ * equal content at every depth. A function, a date or an instance of a class is
+ * equal only to itself.
+ */
+export function sameContent(a: unknown, b: unknown): boolean {
+  const waiting: [unknown, unknown][] = [[a, b]];
+  // A pair that was met before is not compared again, so circular data ends.
+  const met = new Map<object, Set<object>>();
+  for (let pair = waiting.pop(); pair; pair = waiting.pop()) {
+    const [x, y] = pair;
+    if (Object.is(x, y)) continue;
+    if (!isObject(x) || !isObject(y)) return false;
+    const partners = met.get(x) ?? new Set();
+    if (partners.has(y)) continue;
+    met.set(x, partners.add(y));
+
+    if (Array.isArray(x) && Array.isArray(y)) {
+      if (x.length !== y.length) return false;
+      for (let i = 0; i < x.length; i += 1) waiting.push([x[i], y[i]]);
+    } else if (isPlain(x) && isPlain(y)) {
+      const keys = Object.keys(x);
+      if (keys.length !== Object.keys(y).length) return false;
+      for (const key of keys) {
+        if (!Object.hasOwn(y, key)) return false;
+        waiting.push([x[key], y[key]]);
+      }
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isObject(value: unknown): value is object {
+  return typeof value === 'object' && value !== null;
+}
+
+function isPlain(value: object): value is Record<string, unknown> {
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}

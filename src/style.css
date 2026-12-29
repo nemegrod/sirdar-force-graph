@@ -1,0 +1,1307 @@
+/*
+ * The look of the graph. The public variables, `--sfg-…`, are only read here, so
+ * that a value set on any ancestor holds. One rule gives each its default under
+ * an internal name, `--sfgi-…`, which every other rule uses.
+ */
+.sfg,
+.sfg-graph {
+  --sfgi-background: var(--sfg-background, #ffffff);
+  --sfgi-text: var(--sfg-text, #2f3437);
+  --sfgi-font-size: var(--sfg-font-size, 0.75rem);
+  --sfgi-node: var(--sfg-node, #8a8883);
+  --sfgi-link: var(--sfg-link, #8a8883);
+  --sfgi-ring: var(--sfg-ring, #111111);
+  --sfgi-dimmed: var(--sfg-dimmed, 35%);
+  --sfgi-muted: var(--sfg-muted, #6b6a66);
+  --sfgi-surface: var(--sfg-surface, #ffffff);
+  --sfgi-strong: var(--sfg-strong, #111111);
+  --sfgi-radius-control: var(--sfg-radius-control, 8px);
+  --sfgi-focus: var(--sfg-focus, var(--sfg-accent, #4338ca));
+  --sfgi-card: var(
+    --sfg-card,
+    color-mix(in srgb, var(--sfgi-surface) 94%, transparent)
+  );
+  --sfgi-hover: var(--sfg-hover, #f7f6f3);
+  --sfgi-border: var(--sfg-border, #eaeaea);
+  --sfgi-border-strong: var(--sfg-border-strong, #d9d8d4);
+  --sfgi-accent: var(--sfg-accent, #4338ca);
+  --sfgi-accent-hover: var(--sfg-accent-hover, #3730a3);
+  --sfgi-accent-tint: var(--sfg-accent-tint, #eeeffb);
+  --sfgi-badge-background: var(--sfg-badge-background, #f1f1ef);
+  --sfgi-badge-text: var(--sfg-badge-text, #5a5955);
+  --sfgi-shadow: var(
+    --sfg-shadow,
+    0 6px 20px rgba(17, 17, 17, 0.08),
+    0 1px 3px rgba(17, 17, 17, 0.06)
+  );
+  --sfgi-radius-card: var(--sfg-radius-card, 12px);
+}
+
+/* Takes the size of the application's element. */
+.sfg-graph {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.sfg-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--sfgi-background);
+}
+
+/* The graph. Its elements are made in code and styled by class here. */
+.sfg-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-size: var(--sfgi-font-size);
+  user-select: none;
+}
+
+/* While the 3D graph is in view. Also gone for assistive technology. */
+.sfg-svg.is-away {
+  display: none;
+}
+
+.sfg-link {
+  fill: none;
+  stroke: var(--sfgi-link);
+  stroke-width: 1px;
+}
+
+.sfg-link-hit {
+  fill: none;
+  stroke: transparent;
+  pointer-events: stroke;
+}
+
+.sfg-arrow {
+  fill: var(--sfgi-link);
+}
+
+.sfg-arrow-open {
+  fill: none;
+  stroke: var(--sfgi-link);
+  stroke-width: 1.5px;
+}
+
+/* Along the middle of its link, on a rim of background that keeps it readable
+   over the lines. It takes no pointer: the link under it keeps its tooltip. */
+.sfg-link-label {
+  fill: var(--sfgi-muted);
+  stroke: var(--sfgi-background);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.sfg-link-label.is-italic {
+  font-style: italic;
+}
+
+/* A name that is always there takes the pointer, which shows the tooltip of its
+   link. Zoomed far out it stays only beside a marked node. */
+.sfg-link-label.is-always {
+  pointer-events: auto;
+}
+
+.sfg-svg.is-far .sfg-link-label.is-always:not(.is-near) {
+  display: none;
+}
+
+.sfg-node {
+  cursor: grab;
+}
+
+.sfg-svg.is-dragging,
+.sfg-svg.is-dragging * {
+  cursor: grabbing;
+}
+
+/* Unseen: it widens what the pointer finds on a small node. */
+.sfg-node-hit {
+  fill: transparent;
+}
+
+.sfg-node-shape {
+  fill: var(--sfgi-node);
+}
+
+.sfg-node-shape,
+.sfg-node-hatch {
+  stroke: var(--sfgi-background);
+  stroke-width: 1px;
+}
+
+/* Pinned: the outline on the node's edge turns to the colour of the rings. */
+.sfg-node.is-pinned .sfg-node-shape,
+.sfg-node.is-pinned .sfg-node-hatch {
+  stroke: var(--sfgi-ring);
+  stroke-width: 2px;
+}
+
+.sfg-node-dot {
+  fill: var(--sfgi-background);
+}
+
+.sfg-hatch-line {
+  stroke: var(--sfgi-background);
+  stroke-width: 1px;
+}
+
+.sfg-node-label {
+  fill: var(--sfgi-text);
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.sfg-svg.is-labels-hidden .sfg-node-label {
+  display: none;
+}
+
+.sfg-svg.is-labels-hidden
+  .sfg-node:is(
+    .is-selected,
+    .is-highlighted,
+    .is-hovered,
+    .is-focus-root,
+    :focus-visible:not(.is-quiet-focus)
+  )
+  .sfg-node-label {
+  display: inline;
+}
+
+.sfg-ring {
+  fill: none;
+  stroke: var(--sfgi-ring);
+  stroke-width: 2px;
+  pointer-events: none;
+}
+
+.sfg-ring-keyboard {
+  display: none;
+  stroke: var(--sfgi-focus);
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.sfg-node:focus-visible:not(.is-quiet-focus) .sfg-ring-keyboard {
+  display: inline;
+}
+
+/* The ring stands for the outline, which would be a box around node and label. */
+.sfg-node:focus-visible {
+  outline: none;
+}
+
+/* Inside the stage, which cuts off what is outside. */
+.sfg-svg:focus-visible {
+  outline: 2px solid var(--sfgi-focus);
+  outline-offset: -2px;
+}
+
+/* Focus moved by the stage after a pointer press is not shown; a node has no
+   outline in any case. */
+.sfg-svg.is-quiet-focus {
+  outline: none;
+}
+
+/* The highlighted node: a wide ring and a heavy label, and the rest dimmed, so
+   that colour is not the sign. The keyboard ring is never dimmed. */
+.sfg-ring-highlighted {
+  stroke-width: 4px;
+}
+
+.sfg-node.is-highlighted .sfg-node-label {
+  font-weight: 600;
+}
+
+.sfg-svg.has-highlight
+  :is(
+    .sfg-node:not(.is-highlighted) > :not(.sfg-ring-keyboard),
+    .sfg-link,
+    .sfg-link-label
+  ) {
+  opacity: var(--sfgi-dimmed);
+}
+
+/* The 3D graph, over the whole stage. Unseen until it is drawn. */
+.sfg-3d {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--sfgi-background);
+  font-size: var(--sfgi-font-size);
+  visibility: hidden;
+  user-select: none;
+  touch-action: none;
+  cursor: default;
+}
+
+.sfg-3d.is-shown {
+  visibility: visible;
+}
+
+/* What a press or a drag does here. */
+.sfg-3d.is-over-node {
+  cursor: grab;
+}
+
+.sfg-3d:is(.is-turning, .is-dragging) {
+  cursor: grabbing;
+}
+
+.sfg-3d.is-panning {
+  cursor: move;
+}
+
+.sfg-3d canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Inside the stage, which cuts off what is outside. */
+.sfg-3d:focus-visible {
+  outline: 2px solid var(--sfgi-focus);
+  outline-offset: -2px;
+}
+
+.sfg-3d.is-quiet-focus {
+  outline: none;
+}
+
+/* Labels and rings over the canvas, one unit per px. It takes no pointer. */
+.sfg-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.sfg-overlay-ring {
+  fill: none;
+  stroke: var(--sfgi-ring);
+  stroke-width: 2px;
+}
+
+.sfg-overlay-ring.is-highlighted {
+  stroke-width: 4px;
+}
+
+/* On a rim of background, as the names in 2D, over nodes and lines. */
+.sfg-overlay-label,
+.sfg-overlay-name {
+  fill: var(--sfgi-text);
+  stroke: var(--sfgi-background);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  text-anchor: middle;
+}
+
+.sfg-overlay-label.is-highlighted {
+  font-weight: 600;
+}
+
+/* Level, at the middle of their line, under the labels. */
+.sfg-overlay-name {
+  fill: var(--sfgi-muted);
+}
+
+.sfg-overlay-name.is-italic {
+  font-style: italic;
+}
+
+/* Faded by the colour, so that text stays solid, as the bodies and lines. */
+.sfg-overlay-label.is-dimmed {
+  fill: color-mix(
+    in srgb,
+    var(--sfgi-text) var(--sfgi-dimmed),
+    var(--sfgi-background)
+  );
+}
+
+.sfg-overlay-name.is-dimmed {
+  fill: color-mix(
+    in srgb,
+    var(--sfgi-muted) var(--sfgi-dimmed),
+    var(--sfgi-background)
+  );
+}
+
+/* Placed beside the pointer in code. */
+.sfg-tooltip {
+  position: absolute;
+  z-index: 80;
+  width: max-content;
+  max-width: 320px;
+  padding: 4px 8px;
+  border-radius: var(--sfgi-radius-control);
+  background: var(--sfgi-strong);
+  color: var(--sfgi-surface);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+/* Read by a screen reader and not seen. */
+.sfg-announcer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The React component and its parts. The insets are set on it in code. */
+.sfg {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  isolation: isolate;
+  /* Cards are cut at the edges; menus and tooltips lie in the top layer. */
+  overflow: clip;
+  color: var(--sfgi-text);
+  line-height: 1.45;
+}
+
+.sfg-host {
+  position: absolute;
+  inset: 0;
+}
+
+/* The application's own content: over the cards, so that a list it opens is not
+   cut by them, and under menus and tooltips. */
+.sfg-content {
+  position: absolute;
+  inset: 0;
+  z-index: 21;
+  pointer-events: none;
+}
+
+/* Without weight, as below: the application's own rules win in any order. */
+:where(.sfg-content > *) {
+  pointer-events: auto;
+}
+
+/* Base rules of the parts, menus and tooltips. */
+.sfg-card,
+.sfg-card *,
+.sfg-popover,
+.sfg-popover *,
+.sfg-menu,
+.sfg-menu *,
+.sfg-menu *::before,
+.sfg-control-tooltip,
+.sfg-control-tooltip *,
+.sfg-tooltip,
+.sfg-tooltip * {
+  box-sizing: border-box;
+}
+
+.sfg-card :where(h1, h2, h3, p, ul),
+.sfg-popover :where(h2) {
+  margin: 0;
+  padding: 0;
+}
+
+.sfg-card :where(h1, h2, h3) {
+  color: var(--sfgi-strong);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.sfg-card :where(button, input),
+.sfg-popover :where(input),
+.sfg-menu :where(button) {
+  margin: 0;
+  font: inherit;
+}
+
+.sfg-card :focus-visible,
+.sfg-popover :focus-visible,
+.sfg-menu :focus-visible {
+  outline: 2px solid var(--sfgi-focus);
+  outline-offset: 2px;
+}
+
+.sfg-visually-hidden {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.sfg-popover .sfg-section-label,
+.sfg-section-label {
+  color: var(--sfgi-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Cards. */
+.sfg-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: break-word;
+  background: var(--sfgi-surface) border-box;
+  border: 1px solid var(--sfgi-border);
+  border-radius: var(--sfgi-radius-card);
+  color: var(--sfgi-text);
+}
+
+.sfg-card-body {
+  flex: 1 1 auto;
+  padding: 1rem;
+}
+
+.sfg-floating {
+  background-color: var(--sfgi-card);
+  box-shadow: var(--sfgi-shadow);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.sfg-floating .sfg-card-body {
+  padding: 8px;
+}
+
+/* The status row, top left, over the other cards. */
+.sfg-status {
+  position: absolute;
+  top: calc(12px + var(--sfgi-inset-top, 0px));
+  left: calc(12px + var(--sfgi-inset-left, 0px));
+  z-index: 21;
+  max-width: calc(
+    100% - 24px - var(--sfgi-inset-left, 0px) - var(--sfgi-inset-right, 0px)
+  );
+  user-select: none;
+}
+
+.sfg-status-card .sfg-card-body {
+  padding: 4px 8px;
+}
+
+.sfg-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 28px;
+  gap: 4px 16px;
+}
+
+.sfg-status-messages {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sfg-status-messages strong {
+  color: var(--sfgi-strong);
+}
+
+/* The name and its cross, on one line. */
+.sfg-focus-subject {
+  white-space: nowrap;
+}
+
+/* Compact; its middle on that of the letters. */
+.sfg-focus-subject .sfg-icon-button {
+  width: 28px;
+  height: 28px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.sfg-focus-note {
+  margin-left: 8px;
+  color: var(--sfgi-muted);
+}
+
+.sfg-status-end {
+  display: flex;
+  flex: auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.sfg-status-counts {
+  display: flex;
+  gap: 8px;
+}
+
+.sfg-pill {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--sfgi-badge-background);
+  color: var(--sfgi-badge-text);
+  font-size: 0.75rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Buttons with words. */
+.sfg-button {
+  display: inline-block;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--sfgi-radius-control);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: center;
+  vertical-align: middle;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sfg-card .sfg-button {
+  font-size: 0.875rem;
+}
+
+.sfg-card.sfg-floating .sfg-button {
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.sfg-button-primary {
+  border-color: var(--sfgi-accent);
+  background: var(--sfgi-accent);
+  color: white;
+}
+
+.sfg-button-primary:is(:hover, :active, :focus-visible) {
+  border-color: var(--sfgi-accent-hover);
+  background: var(--sfgi-accent-hover);
+}
+
+.sfg-button-secondary {
+  border-color: var(--sfgi-border-strong);
+  background: var(--sfgi-surface);
+  color: var(--sfgi-strong);
+}
+
+.sfg-button-secondary:is(:hover, :active, :focus-visible) {
+  background: var(--sfgi-hover);
+}
+
+/* The messages in the middle, and the application's placeholder. */
+.sfg-centre {
+  position: absolute;
+  top: var(--sfgi-inset-top, 0px);
+  right: var(--sfgi-inset-right, 0px);
+  bottom: var(--sfgi-inset-bottom, 0px);
+  left: var(--sfgi-inset-left, 0px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  /* Only the card takes the pointer; what is around it stays usable. */
+  pointer-events: none;
+}
+
+/* An element of the application, in the middle of the whole element. */
+.sfg-centre-own {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+/* Only the message takes the pointer. Its own rules win. */
+:where(.sfg-centre-message > *) {
+  pointer-events: auto;
+}
+
+.sfg-message-card {
+  width: min(440px, 100%);
+  box-shadow: var(--sfgi-shadow);
+  font-size: 0.875rem;
+  pointer-events: auto;
+}
+
+.sfg-message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* Bottom right: one row of icon buttons. */
+.sfg-view-card {
+  position: absolute;
+  right: calc(12px + var(--sfgi-inset-right, 0px));
+  bottom: calc(12px + var(--sfgi-inset-bottom, 0px));
+  z-index: 20;
+  user-select: none;
+}
+
+/* With its popover out it lies over the other cards. */
+.sfg-view-card-open {
+  z-index: 50;
+}
+
+/* The popover is placed from the card's outer edges, not from inside them. */
+.sfg-view-card .sfg-card {
+  position: static;
+}
+
+.sfg-view-card .sfg-card-body {
+  padding: 4px;
+}
+
+.sfg-view-controls {
+  display: flex;
+}
+
+/* An icon without its word: no border and no fill. */
+.sfg-icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sfgi-radius-control);
+  background: transparent;
+  color: var(--sfgi-text);
+  cursor: pointer;
+}
+
+.sfg-icon-button:not([aria-disabled='true']):hover,
+.sfg-icon-button[aria-expanded='true'] {
+  background: var(--sfgi-hover);
+}
+
+/* A toggle that is on. After the hover, which it keeps. */
+.sfg-icon-button[aria-pressed='true'],
+.sfg-icon-button[aria-pressed='true']:hover {
+  background: var(--sfgi-accent-tint);
+  color: var(--sfgi-accent);
+}
+
+/* Paler, not another hue; the focus outline keeps its strength. */
+.sfg-icon-button[aria-disabled='true'] {
+  color: var(--sfgi-muted);
+  cursor: default;
+}
+
+.sfg-icon-button[aria-disabled='true'] .sfg-icon {
+  opacity: 0.4;
+}
+
+/* Small, inside the right end of a field. */
+.sfg-icon-button-field {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 28px;
+  height: 28px;
+}
+
+.sfg-icon {
+  display: block;
+  flex: none;
+}
+
+/* The settings, above the card, right edges level. */
+.sfg-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 248px;
+  max-height: calc(
+    var(--sfgi-height, 100dvh) - 74px - var(--sfgi-inset-top, 0px) -
+      var(--sfgi-inset-bottom, 0px)
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  border: 1px solid var(--sfgi-border);
+  border-radius: var(--sfgi-radius-card);
+  background: var(--sfgi-surface);
+  box-shadow: var(--sfgi-shadow);
+  color: var(--sfgi-text);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+/* The whole row toggles. */
+.sfg-switch {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+/* The knob is a disc drawn by a gradient, inside the border of the switch. */
+.sfg-popover .sfg-switch-input {
+  flex: none;
+  width: 2em;
+  height: 1em;
+  appearance: none;
+  border: 1px solid var(--sfgi-muted);
+  border-radius: 2em;
+  background: var(--sfgi-surface)
+    radial-gradient(
+      circle closest-side,
+      var(--sfgi-muted) calc(75% - 0.5px),
+      transparent 75%
+    )
+    left center / calc(1em - 2px) calc(1em - 2px) no-repeat;
+  print-color-adjust: exact;
+}
+
+.sfg-popover .sfg-switch-input:focus {
+  border-color: var(--sfgi-accent);
+}
+
+.sfg-popover .sfg-switch-input:checked {
+  border-color: var(--sfgi-accent);
+  background-color: var(--sfgi-accent);
+  background-image: radial-gradient(
+    circle closest-side,
+    white calc(75% - 0.5px),
+    transparent 75%
+  );
+  background-position: right center;
+}
+
+.sfg-switch-input:active {
+  filter: brightness(90%);
+}
+
+.sfg-switch-label {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  align-items: center;
+}
+
+.sfg-slider {
+  flex: none;
+}
+
+.sfg-slider-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sfg-slider-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.sfg-popover .sfg-range {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  padding: 0;
+  appearance: none;
+  background: transparent;
+}
+
+.sfg-range::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 0.5rem;
+  border-radius: 1rem;
+  background: var(--sfgi-muted);
+  cursor: pointer;
+}
+
+.sfg-range::-moz-range-track {
+  width: 100%;
+  height: 0.5rem;
+  border-radius: 1rem;
+  background: var(--sfgi-muted);
+  cursor: pointer;
+}
+
+.sfg-range::-webkit-slider-thumb {
+  width: 1rem;
+  height: 1rem;
+  margin-top: -0.25rem;
+  appearance: none;
+  border: 2px solid var(--sfgi-surface);
+  border-radius: 1rem;
+  background: var(--sfgi-accent);
+}
+
+.sfg-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 1rem;
+  height: 1rem;
+  appearance: none;
+  border: 2px solid var(--sfgi-surface);
+  border-radius: 1rem;
+  background: var(--sfgi-accent);
+}
+
+.sfg-range::-webkit-slider-thumb:active {
+  background: var(--sfgi-accent-hover);
+}
+
+.sfg-range::-moz-range-thumb:active {
+  background: var(--sfgi-accent-hover);
+}
+
+/* A menu, in the top layer of the page and placed in the window in code. */
+.sfg-menu {
+  position: fixed;
+  z-index: 50;
+  inset: auto;
+  min-width: 10rem;
+  max-width: 100%;
+  height: fit-content;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--sfgi-border);
+  border-radius: var(--sfgi-radius-card);
+  background: var(--sfgi-surface) padding-box;
+  box-shadow: var(--sfgi-shadow);
+  color: var(--sfgi-text);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.4;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+  user-select: none;
+}
+
+.sfg-menu-heading {
+  padding: 4px 8px;
+  color: var(--sfgi-muted);
+  overflow-wrap: anywhere;
+}
+
+.sfg-menu-divider {
+  height: 0;
+  margin: 4px 0;
+  overflow: hidden;
+  border-top: 1px solid var(--sfgi-border);
+}
+
+.sfg-menu .sfg-menu-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--sfgi-radius-control);
+  background: transparent;
+  color: var(--sfgi-text);
+  font-weight: 400;
+  text-align: inherit;
+  white-space: nowrap;
+}
+
+.sfg-menu .sfg-menu-item:is(:hover, :focus, :active) {
+  background: var(--sfgi-hover);
+  color: var(--sfgi-strong);
+}
+
+/* A bar and weight as well as a tint, so that colour is not the only sign. */
+.sfg-menu .sfg-menu-item[aria-checked='true'] {
+  background: var(--sfgi-accent-tint);
+  color: var(--sfgi-strong);
+  font-weight: 600;
+}
+
+.sfg-menu .sfg-menu-item[aria-checked='true']::before {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: 2px;
+  background: var(--sfgi-accent);
+  content: '';
+}
+
+/* Muted and without the tint of a row that can be chosen. */
+.sfg-menu .sfg-menu-item[aria-disabled='true'] {
+  color: var(--sfgi-muted);
+  cursor: default;
+}
+
+.sfg-menu .sfg-menu-item[aria-disabled='true']:is(:hover:not(:focus), :active) {
+  background: transparent;
+  color: var(--sfgi-muted);
+}
+
+/* Tells the focused row from the current choice. */
+.sfg-menu .sfg-menu-item:focus-visible {
+  outline-offset: -2px;
+}
+
+/* A check mark, or its room, before the name of a choice. */
+.sfg-menu-choice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sfg-menu-check {
+  flex: none;
+  width: 16px;
+}
+
+/* A row: its name, with its key at the right, over a description. */
+.sfg-menu-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sfg-menu-label,
+.sfg-menu-description {
+  display: block;
+  white-space: normal;
+}
+
+.sfg-menu-key,
+.sfg-menu-description {
+  color: var(--sfgi-muted);
+  font-size: 0.75rem;
+}
+
+.sfg-menu-description {
+  font-weight: 400;
+}
+
+/* The name of a control, in the look of the graph's tooltip. */
+.sfg-control-tooltip {
+  position: fixed;
+  z-index: 80;
+  inset: auto;
+  width: max-content;
+  height: fit-content;
+  max-width: 320px;
+  margin: 0;
+  padding: 4px 8px;
+  overflow: visible;
+  border: 0;
+  border-radius: var(--sfgi-radius-control);
+  background: var(--sfgi-strong);
+  color: var(--sfgi-surface);
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+  pointer-events: none;
+}
+
+/* Above the card at the bottom right, right edges level: 8 px over a card of
+   one row of buttons. Always in the page, so that its text is announced. */
+.sfg-view-notice {
+  position: absolute;
+  right: calc(12px + var(--sfgi-inset-right, 0px));
+  bottom: calc(62px + var(--sfgi-inset-bottom, 0px));
+  z-index: 20;
+}
+
+.sfg-view-notice .sfg-card {
+  width: 280px;
+}
+
+.sfg-view-notice-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.sfg-view-notice-line {
+  display: flex;
+  align-items: flex-start;
+  align-self: stretch;
+  gap: 4px;
+}
+
+.sfg-view-notice-line p {
+  flex: 1;
+  align-self: center;
+}
+
+/* How the pointer is used in 3D, over the graph and under everything else. It
+   takes no pointer: the graph under it does. Its offset is set in code. */
+.sfg-gesture-hint {
+  position: absolute;
+  top: calc(50% + var(--sfgi-hint-offset, 0px));
+  left: 50%;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 48px);
+  padding: 12px 16px;
+  border: 1px solid var(--sfgi-border);
+  border-radius: var(--sfgi-radius-control);
+  background: color-mix(in srgb, var(--sfgi-surface) 40%, transparent);
+  color: var(--sfgi-muted);
+  font-size: 3rem;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* The mark of a node's look beside its name. */
+.sfg-swatch {
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--sfgi-fill, var(--sfgi-node));
+  border-radius: 50%;
+  background-color: var(--sfgi-fill, var(--sfgi-node));
+}
+
+.sfg-swatch-hatch {
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent 0 2px,
+    var(--sfgi-surface) 2px 3px
+  );
+}
+
+.sfg-swatch-dot::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: var(--sfgi-surface);
+  content: '';
+  transform: translate(-50%, -50%);
+}
+
+/* Bottom left. The results and the message open upward, above the field. */
+.sfg-search {
+  position: absolute;
+  bottom: calc(12px + var(--sfgi-inset-bottom, 0px));
+  left: calc(12px + var(--sfgi-inset-left, 0px));
+  z-index: 20;
+  width: 280px;
+}
+
+.sfg-search-field {
+  position: relative;
+}
+
+/* Room for the button inside the right end. */
+.sfg-search-field .sfg-input {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 28px 0 8px;
+  appearance: none;
+  border: 1px solid var(--sfgi-muted);
+  border-radius: var(--sfgi-radius-control);
+  background: var(--sfgi-surface) padding-box;
+  color: var(--sfgi-text);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.sfg-search-field .sfg-input:focus {
+  border-color: var(--sfgi-accent);
+}
+
+.sfg-search-field .sfg-input::placeholder {
+  color: var(--sfgi-muted);
+  opacity: 1;
+}
+
+.sfg-search-field .sfg-input:disabled {
+  background: var(--sfgi-hover);
+}
+
+.sfg-search-field .sfg-icon-button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* At most 320 px, and less in a low window. */
+.sfg-search-results {
+  display: flex;
+  flex-direction: column;
+  max-height: max(96px, min(320px, var(--sfgi-height, 100dvh) - 320px));
+  margin-bottom: 4px;
+  user-select: none;
+}
+
+/* `hidden` must win over the display above. */
+.sfg-search-results[hidden] {
+  display: none;
+}
+
+/* The place of an option is measured from here. */
+.sfg-card .sfg-search-list {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.sfg-result {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: var(--sfgi-radius-control);
+  cursor: pointer;
+}
+
+/* A bar as well as a tint, so that colour is not the only sign. */
+.sfg-result[aria-selected='true'] {
+  background: var(--sfgi-accent-tint);
+}
+
+.sfg-result[aria-selected='true']::before {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: 2px;
+  background: var(--sfgi-accent);
+  content: '';
+}
+
+.sfg-result-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.sfg-result-label,
+.sfg-search-name {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.sfg-result-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.sfg-result-label {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The caption, at the right of the row. */
+.sfg-result-caption {
+  flex: none;
+  max-width: 96px;
+  overflow: hidden;
+  color: var(--sfgi-muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sfg-card .sfg-search-more,
+.sfg-card .sfg-search-none {
+  padding: 4px 8px;
+  color: var(--sfgi-muted);
+}
+
+.sfg-card .sfg-search-none {
+  margin-bottom: 4px;
+}
+
+.sfg-search-hidden {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-bottom: 4px;
+  padding: 0 4px;
+}
+
+.sfg-card .sfg-search-hidden ul {
+  padding-left: 16px;
+}
+
+.sfg-card .sfg-search-counts {
+  margin-top: 4px;
+  padding: 0 4px;
+  color: var(--sfgi-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Colour only, nothing moves; the knob of a switch slides. */
+@media (prefers-reduced-motion: no-preference) {
+  .sfg-menu-item,
+  .sfg-icon-button,
+  .sfg-button,
+  .sfg-result,
+  .sfg-search-field .sfg-input {
+    transition:
+      color 150ms,
+      background-color 150ms,
+      border-color 150ms;
+  }
+
+  .sfg-switch-input {
+    transition:
+      background-color 150ms,
+      border-color 150ms,
+      background-position 150ms;
+  }
+}

@@ -1,0 +1,6 @@
+/.claude/
+/CLAUDE.md
+/dist/
+/docs/
+/examples/*/dist/
+/package-lock.json

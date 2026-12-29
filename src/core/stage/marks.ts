@@ -1,0 +1,404 @@
+import { select } from 'd3-selection';
+import type { Selection } from 'd3-selection';
+import type {
+  Graph,
+  LinkId,
+  ModelLink,
+  ModelNode,
+  NodeId,
+} from '../data/graph.js';
+import { cutLabel } from '../cut-label.js';
+import {
+  linkLabelPlace,
+  linkPath,
+  loopLabelPlace,
+  loopPath,
+} from './geometry.js';
+import type { NodeOutline } from './geometry.js';
+import type { SimNode } from './layout-engine.js';
+
+const NONE: ReadonlySet<LinkId> = new Set();
+
+type Layer = Selection<SVGGElement, unknown, null, undefined>;
+export type Defs = Selection<SVGDefsElement, unknown, null, undefined>;
+
+/** How far the middle of each ring lies outside the node's outline. */
+export const SELECTED_RING = 4;
+export const HIGHLIGHT_RING = 8;
+const KEYBOARD_RING = 12;
+/** The room between a node and its label. */
+export const LABEL_GAP = 3;
+/** The rounding of the corners of a square node. */
+const CORNER = 2;
+/** The pointer acts on a node at least this far from its middle. */
+export const HIT_RADIUS = 10;
+
+function nodeOf(graph: Graph, id: NodeId): ModelNode {
+  const node = graph.nodes.get(id);
+  if (node === undefined) throw new Error('unknown node');
+  return node;
+}
+
+/** The mark under the pointer. */
+export type HoverContent =
+  | { readonly kind: 'node'; readonly node: NodeId; readonly pinned: boolean }
+  | { readonly kind: 'link'; readonly link: ModelLink };
+
+interface NodeDress {
+  readonly maxLength: number;
+  readonly hatchId: string;
+}
+
+/**
+ * Creates and removes the elements of the shown nodes. Elements that stay are
+ * neither re-ordered nor rebuilt, but for the content of those to `redress`,
+ * which keep keyboard focus. All text of the application is set as text.
+ */
+export function joinNodes(
+  layer: Layer,
+  graph: Graph,
+  nodes: readonly SimNode[],
+  dress: NodeDress,
+  redress: ReadonlySet<NodeId>,
+): void {
+  const joined = layer
+    .selectChildren<SVGGElement, SimNode>('g.sfg-node')
+    .data(nodes, ({ id }) => id);
+  joined.exit().remove();
+  joined
+    .filter(({ id }) => redress.has(id))
+    .each(function (datum) {
+      select(this).selectChildren().remove();
+      dressNode(this, nodeOf(graph, datum.id), datum.radius, dress);
+    });
+  joined
+    .enter()
+    .append('g')
+    .attr('class', 'sfg-node')
+    .attr('data-node', ({ id }) => id)
+    .attr('role', 'button')
+    // Focusable, and left out of the tab order: the graph is one tab stop.
+    .attr('tabindex', -1)
+    .each(function (datum) {
+      dressNode(this, nodeOf(graph, datum.id), datum.radius, dress);
+    });
+}
+
+/** Puts the shape, the pattern and the label into the element of a node. */
+function dressNode(
+  element: SVGGElement,
+  node: ModelNode,
+  radius: number,
+  { maxLength, hatchId }: NodeDress,
+): void {
+  const group = select(element).classed('is-square', node.square);
+  // Under the shape; it only widens what the pointer finds on a small node.
+  if (radius < HIT_RADIUS) {
+    group.append('circle').attr('class', 'sfg-node-hit').attr('r', HIT_RADIUS);
+  }
+  // One body, so that dimming takes the colour and its hatch as one.
+  const body =
+    node.pattern === 'hatch'
+      ? group.append('g').attr('class', 'sfg-node-body')
+      : group;
+  const appendShape = (name: string) => {
+    const shape = body
+      .append<SVGElement>(node.square ? 'rect' : 'circle')
+      .attr('class', name);
+    if (!node.square) return shape.attr('r', radius);
+    return shape
+      .attr('x', -radius)
+      .attr('y', -radius)
+      .attr('width', 2 * radius)
+      .attr('height', 2 * radius)
+      .attr('rx', CORNER);
+  };
+  appendShape('sfg-node-shape').style('fill', () => node.color);
+  if (node.pattern === 'hatch') {
+    // Set here: a reference in the style sheet would be resolved against it.
+    appendShape('sfg-node-hatch').style('fill', `url(#${hatchId})`);
+  } else if (node.pattern === 'dot') {
+    group.append('circle').attr('class', 'sfg-node-dot').attr('r', 1);
+  }
+  group
+    .append('text')
+    .attr('class', 'sfg-node-label')
+    .attr('y', radius + LABEL_GAP)
+    .attr('dominant-baseline', 'hanging')
+    .text(cutLabel(node.label, maxLength));
+}
+
+/** The arrowheads of one graph: one for each head and colour in use. */
+export class Arrowheads {
+  private readonly defs: Defs;
+  private readonly prefix: string;
+  /** By head and colour. */
+  private readonly ids = new Map<string, string>();
+  private made = 0;
+
+  constructor(defs: Defs, prefix: string) {
+    this.defs = defs;
+    this.prefix = prefix;
+  }
+
+  /** Makes the heads that the links need and takes the others away. */
+  use(links: readonly ModelLink[]): void {
+    const wanted = new Map(links.map((link) => [keyOf(link), link]));
+    for (const [key, id] of this.ids) {
+      if (wanted.has(key)) continue;
+      this.defs.select(`#${id}`).remove();
+      this.ids.delete(key);
+    }
+    for (const [key, link] of wanted) {
+      if (this.ids.has(key)) continue;
+      this.made += 1;
+      const id = `${this.prefix}-arrow-${this.made}`;
+      this.ids.set(key, id);
+      if (link.open) appendOpenArrow(this.defs, id, link.color);
+      else appendArrow(this.defs, id, link.color);
+    }
+  }
+
+  reference(link: ModelLink): string {
+    return `url(#${this.ids.get(keyOf(link)) ?? ''})`;
+  }
+}
+
+function keyOf({ open, color }: ModelLink): string {
+  return `${open ? 'open' : 'filled'} ${color ?? ''}`;
+}
+
+/** Lines at 45 degrees, which are drawn over the colour of a node. */
+export function appendHatch(defs: Defs, id: string): void {
+  defs
+    .append('pattern')
+    .attr('id', id)
+    .attr('patternUnits', 'userSpaceOnUse')
+    .attr('width', 4)
+    .attr('height', 4)
+    .attr('patternTransform', 'rotate(45)')
+    .append('line')
+    .attr('class', 'sfg-hatch-line')
+    .attr('x1', 1)
+    .attr('y1', 0)
+    .attr('x2', 1)
+    .attr('y2', 4);
+}
+
+/** A 7 px arrowhead with its tip at the end of the path. */
+function appendArrow(defs: Defs, id: string, color: string | null): void {
+  defs
+    .append('marker')
+    .attr('id', id)
+    .attr('markerUnits', 'userSpaceOnUse')
+    .attr('markerWidth', 7)
+    .attr('markerHeight', 7)
+    .attr('refX', 7)
+    .attr('refY', 3.5)
+    .attr('orient', 'auto')
+    .append('path')
+    .attr('class', 'sfg-arrow')
+    .style('fill', () => color)
+    .attr('d', 'M0,0L7,3.5L0,7Z');
+}
+
+/** The open head: two strokes, its tip at the end of the path. */
+function appendOpenArrow(defs: Defs, id: string, color: string | null): void {
+  defs
+    .append('marker')
+    .attr('id', id)
+    .attr('markerUnits', 'userSpaceOnUse')
+    .attr('markerWidth', 8)
+    .attr('markerHeight', 8)
+    .attr('refX', 7)
+    .attr('refY', 4)
+    .attr('orient', 'auto')
+    .append('path')
+    .attr('class', 'sfg-arrow-open')
+    .style('stroke', () => color)
+    .attr('d', 'M1,1L7,4L1,7');
+}
+
+/** The width in px in which the pointer finds a link, never close to its line. */
+function hitWidth({ dashed, width }: ModelLink): number {
+  return Math.max(dashed ? 8 : 10, width + 4);
+}
+
+/**
+ * Creates and removes a path per link and a wider one that takes the pointer.
+ * Of those that stay only the ones to `redress` get their look anew.
+ */
+export function joinLinks(
+  layer: Layer,
+  links: readonly ModelLink[],
+  heads: Arrowheads,
+  redress: ReadonlySet<LinkId>,
+): void {
+  heads.use(links);
+  const join = (name: string) => {
+    const joined = layer
+      .selectChildren<SVGPathElement, ModelLink>(`path.${name}`)
+      .data(links, ({ id }) => id);
+    joined.exit().remove();
+    const again = joined.filter(({ id }) => redress.has(id));
+    return joined.enter().append('path').attr('class', name).merge(again);
+  };
+  join('sfg-link')
+    .style('stroke', ({ color }) => color)
+    .style('stroke-width', ({ width }) => (width === 1 ? null : `${width}px`))
+    .style('stroke-dasharray', ({ dashed }) => (dashed ? '6 4' : null))
+    .attr('marker-end', (link) => heads.reference(link));
+  join('sfg-link-hit').style('stroke-width', (link) => `${hitWidth(link)}px`);
+}
+
+/**
+ * Creates and removes the names along the links: those that always show, and the
+ * others while the switch for link names is on. They are kept after the paths,
+ * so that no later path is drawn over them.
+ */
+export function joinLinkLabels(
+  layer: Layer,
+  links: readonly ModelLink[],
+  all: boolean,
+  maxLength: number,
+  redress: ReadonlySet<LinkId> = NONE,
+): void {
+  const joined = layer
+    .selectChildren<SVGTextElement, ModelLink>('text.sfg-link-label')
+    .data(
+      links.filter(({ name, always }) => name !== null && (all || always)),
+      ({ id }) => id,
+    );
+  joined.exit().remove();
+  joined
+    .enter()
+    .append('text')
+    .attr('class', 'sfg-link-label')
+    .attr('dominant-baseline', 'central')
+    .merge(joined.filter(({ id }) => redress.has(id)))
+    .classed('is-always', ({ always }) => always)
+    .classed('is-italic', ({ italic }) => italic)
+    .text(({ name }) => cutLabel(name ?? '', maxLength));
+  layer.selectChildren('text.sfg-link-label').raise();
+}
+
+/**
+ * Marks the names that always show and touch a marked node: the zoom does not
+ * hide those.
+ */
+export function markLinkNames(layer: Layer, marked: ReadonlySet<NodeId>): void {
+  layer
+    .selectChildren<SVGTextElement, ModelLink>('text.sfg-link-label.is-always')
+    .classed(
+      'is-near',
+      ({ source, target }) => marked.has(source) || marked.has(target),
+    );
+}
+
+/** What the view state says about the shown nodes. */
+export interface NodeMarks {
+  readonly selection: NodeId | null;
+  readonly highlight: NodeId | null;
+  readonly focusRoot: NodeId | null;
+  readonly pins: ReadonlySet<NodeId>;
+  /** What a pinned node is called after its name. */
+  readonly pinnedSpoken: string;
+  /** The menu keys and a right-click open a menu. */
+  readonly hasMenu: boolean;
+}
+
+/** Marks the nodes and names them for assistive technology. */
+export function markNodes(
+  layer: Layer,
+  graph: Graph,
+  { selection, highlight, focusRoot, pins, pinnedSpoken, hasMenu }: NodeMarks,
+): void {
+  layer
+    .selectChildren<SVGGElement, SimNode>('g.sfg-node')
+    .classed('is-selected', ({ id }) => id === selection)
+    .classed('is-highlighted', ({ id }) => id === highlight)
+    .classed('is-focus-root', ({ id }) => id === focusRoot)
+    .classed('is-pinned', ({ id }) => pins.has(id))
+    .attr('aria-haspopup', hasMenu ? 'menu' : null)
+    .attr('aria-label', ({ id }) => {
+      const node = nodeOf(graph, id);
+      return [
+        node.label,
+        node.spoken ?? node.caption ?? '',
+        pins.has(id) ? pinnedSpoken : '',
+      ]
+        .filter((part) => part !== '')
+        .join(', ');
+    })
+    .each(function ({ id }) {
+      setRing(this, 'sfg-ring-selected', SELECTED_RING, id === selection);
+      setRing(this, 'sfg-ring-highlighted', HIGHLIGHT_RING, id === highlight);
+    });
+}
+
+/** Shown by the style sheet only while the node's focus is from the keyboard. */
+export function setKeyboardRing(node: SVGGElement, present: boolean): void {
+  setRing(node, 'sfg-ring-keyboard', KEYBOARD_RING, present);
+}
+
+/**
+ * A ring is in the document only while it applies. It follows the node's shape,
+ * since a circle would cross the corners of a large square.
+ */
+function setRing(
+  node: SVGGElement,
+  name: string,
+  distance: number,
+  present: boolean,
+): void {
+  const group = select<SVGGElement, SimNode>(node);
+  const ring = group.select(`.${name}`);
+  if (!present) {
+    ring.remove();
+    return;
+  }
+  if (!ring.empty()) return;
+  const half = group.datum().radius + distance;
+  const added = node.classList.contains('is-square')
+    ? group
+        .append('rect')
+        .attr('x', -half)
+        .attr('y', -half)
+        .attr('width', 2 * half)
+        .attr('height', 2 * half)
+        .attr('rx', CORNER + distance)
+    : group.append('circle').attr('r', half);
+  added.attr('class', `sfg-ring ${name}`);
+}
+
+/** Puts every element where the layout has its nodes. */
+export function placeMarks(
+  nodeLayer: Layer,
+  linkLayer: Layer,
+  graph: Graph,
+  position: (id: NodeId) => SimNode,
+): void {
+  const outline = (id: NodeId): NodeOutline => {
+    const { x, y, radius } = position(id);
+    return { x, y, radius, square: nodeOf(graph, id).square };
+  };
+  nodeLayer
+    .selectChildren<SVGGElement, SimNode>('g.sfg-node')
+    .attr('transform', ({ x, y }) => `translate(${x},${y})`);
+  linkLayer
+    .selectChildren<SVGPathElement, ModelLink>('path')
+    .attr('d', ({ source, target, bend }) =>
+      source === target
+        ? loopPath(outline(source), bend.index, bend.count)
+        : linkPath(outline(source), outline(target), bend),
+    );
+  linkLayer
+    .selectChildren<SVGTextElement, ModelLink>('text.sfg-link-label')
+    .attr('transform', ({ source, target, bend }) => {
+      const { x, y, angle } =
+        source === target
+          ? loopLabelPlace(outline(source), bend.index, bend.count)
+          : linkLabelPlace(outline(source), outline(target), bend);
+      return `translate(${x},${y}) rotate(${angle})`;
+    });
+}
