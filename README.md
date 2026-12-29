@@ -24,6 +24,7 @@ Licence: [Apache License 2.0](LICENSE).
 - [Use it](#use-it)
 - [Giving data anew](#giving-data-anew)
 - [Pictures and 3D forms](#pictures-and-3d-forms)
+- [Images](#images)
 - [Levels](#levels)
 - [Many nodes](#many-nodes)
 - [Reference](#reference): [nodes](#nodes), [links](#links), [settings](#settings), [options and props](#options-and-props), [commands](#commands), [state](#state), [texts](#texts), [CSS variables](#css-variables)
@@ -389,6 +390,43 @@ Make a shape or a mesh once, outside the render, and give the same object to all
 
 The package draws pictures and meshes in the colours that they and their nodes have, in 3D under its light. No CSS variable replaces them, and nothing checks their contrast. A black icon can disappear on a dark `--sfg-background`, and a pale one on a white. See to it that they read on the backgrounds you use, at the size they are drawn, or give a picture a plate.
 
+## Images
+
+A node can show an image in 2D, for example a photo or a logo. It is cut to the edge of the node: the circle, the square, or the outer contour of a picture made with `svgShape`, holes covered.
+
+```ts
+import type { GraphNode } from 'sirdar-force-graph';
+
+export const nodes: GraphNode[] = [
+  { id: 'garden', size: 24, image: { src: '/images/garden.jpg' } },
+  {
+    id: 'pond',
+    size: 24,
+    shape: 'square',
+    color: '#3e6fa3',
+    border: { width: 2 },
+    image: { src: 'https://images.example/pond.png', opacity: 0.6 },
+  },
+];
+```
+
+| Member    | Type     | Default  | Meaning                                                           |
+| --------- | -------- | -------- | ----------------------------------------------------------------- |
+| `src`     | `string` | Required | The address of the image                                          |
+| `opacity` | `number` | `1`      | Of the image alone, from 0 to 1; what lies under it shows through |
+
+The image fills the node and keeps its proportions, and what is too much is cut off equally on both sides. It lies over the fill, the pattern and the filled forms of a picture, and under the border and the lines of a picture. Nothing moves when it comes. 3D shows no images, and screen readers are not told of them: say what matters in `label` or `description`.
+
+**Which addresses are taken.** `http:` and `https:`, those relative to the page, and `data:` of an image type. Any other, such as `javascript:`, `blob:` and `file:`, counts as omitted and is never handed to the browser; the console then says how many nodes have something that cannot be used.
+
+**When an image does not come**, the node is drawn as if it had none, and nobody is told. An address that has failed is not tried again by the same graph.
+
+**The browser fetches the image**, for shown nodes only and once for each address. The package itself makes no request and reads nothing of the image. That means for you:
+
+- A content security policy of your page has to allow the addresses in `img-src`, `data:` included if you use it. Else the plain nodes are seen.
+- The server behind an address learns that your page is looked at, and from which network address. What more it is told of the page follows from the referrer policy of your page, as for its other images.
+- Do not hand on addresses that you do not trust.
+
 ## Levels
 
 The layouts "Layered" and "Radial" put a node in a row or on a ring by its distance in links from a root: the node you focus on, or else one that no link points to. Where your links run the other way, or say nothing about rank, give the nodes a `level`:
@@ -501,6 +539,7 @@ The question goes by itself at a press or a wheel turn on the graph, at new data
 | `border`      | `NodeBorder`                       | None          | A line inside the edge of a circle or square in 2D; see below                                                                    |
 | `group`       | `string`                           | None          | The cluster of the node in the layout "Grouped", and nothing else                                                                |
 | `level`       | `number`                           | None          | The row or ring of the node in the layouts "Layered" and "Radial", a whole number from 0; see [Levels](#levels)                  |
+| `image`       | `NodeImage`                        | None          | A picture inside the edge of the node, in 2D; see [Images](#images)                                                              |
 | `searchTerms` | `string[]`                         | None          | More texts that the search finds the node by; never displayed                                                                    |
 | `caption`     | `string`                           | None          | A word or two on what the node is, in the search result                                                                          |
 | `description` | `string`                           | The `caption` | Spoken after the label; `''` adds nothing                                                                                        |
@@ -915,9 +954,9 @@ The graph is one tab stop. In 2D every node is a button for a screen reader; in 
 - **Modules.** ECMAScript modules with types for strict TypeScript. There is no CommonJS version. The main and the React entry can be imported and rendered on a server; the graph is drawn in the browser.
 - **Size of graph.** Made for up to about 1,000 nodes and 5,000 links. An automatic test draws and filters 3,000 nodes and 10,000 links, but no speed has been measured. Beyond that nothing is promised and nothing is blocked. The reason is that 2D uses at least one SVG element for each node and link, which is also what makes nodes reachable for a screen reader.
 - **Pictures and meshes.** Made for up to 20 different SVG shapes in a graph, each of at most 5 forms and 2,000 characters, and up to 20 different meshes, each of at most 1,000 triangles, those of all its parts together. Any number of nodes may share one. Each object counts, also one that is equal to another or differs only in a colour written in it. More and richer ones work, but nothing is promised about speed, and none has been measured.
-- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 68 kB, or 75 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 173 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
-- **Content security policy.** Works where only scripts and styles from the page's own origin are allowed. It needs no exception.
-- **Privacy.** It makes no request, sets no cookie, stores nothing and has no telemetry. Your data stays in memory.
+- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 69 kB, or 76 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 173 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
+- **Content security policy.** Works where only scripts and styles from the page's own origin are allowed. It needs no exception, unless you give nodes [images](#images): `img-src` then has to allow those.
+- **Privacy.** It makes no request of its own; the browser fetches the [images](#images) that you give shown nodes, and nothing else. It sets no cookie, stores nothing and has no telemetry. Your data stays in memory.
 
 ## Development
 

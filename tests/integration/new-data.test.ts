@@ -330,7 +330,7 @@ describe('shapes and meshes', () => {
       ...altered('oven', { shape: handShape(address) }),
       ...extra,
     ];
-    const one = '1 node has a shape or shape3D that cannot be used';
+    const one = '1 node has a shape, shape3D or image that cannot be used';
     const { graph } = await open({ nodes: faulty() });
     expect(warned.mock.calls).toEqual([[`sirdar-force-graph: ${one}`]]);
     expect(document.body.innerHTML).not.toContain('example.org');
@@ -359,7 +359,7 @@ describe('shapes and meshes', () => {
     expect(warned.mock.calls).toEqual([
       [
         'sirdar-force-graph: 1 node and 1 link were ignored; see state().ignored. ' +
-          '2 nodes have a shape or shape3D that cannot be used',
+          '2 nodes have a shape, shape3D or image that cannot be used',
       ],
     ]);
 

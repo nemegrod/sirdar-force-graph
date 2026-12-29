@@ -24,6 +24,7 @@ export interface ModelNode extends NodeForms {
   readonly border: ModelBorder | null;
   /** A whole number from 0, in the layouts with rows or rings. */
   readonly level: number | null;
+  readonly image: ModelImage | null;
   /** Label and search terms, trimmed and lower-cased, without blank ones. */
   readonly terms: readonly string[];
   /** Links of the full graph that touch the node, a loop once. */
@@ -35,6 +36,12 @@ export interface ModelBorder {
   /** Above 0 and at most the size of the node. */
   readonly width: number;
   readonly dashed: boolean;
+}
+
+export interface ModelImage {
+  /** An address that has passed `imageAddress`. */
+  readonly src: string;
+  readonly opacity: number;
 }
 
 /** A link with clean values only. */

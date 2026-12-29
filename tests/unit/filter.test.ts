@@ -87,6 +87,18 @@ describe('the difference between two graphs', () => {
     });
   });
 
+  it('tells another image as another look', () => {
+    const with1 = (src: string, opacity = 1) =>
+      graphOf({ nodes: [{ ...a, image: { src, opacity } }, b, c], links });
+    const look = { ...nothing, look: { ...none, nodes: new Set(['a']) } };
+    const one = with1('https://a.example/1');
+    expect(compareGraphs(graph, one)).toEqual(look);
+    expect(compareGraphs(one, graph)).toEqual(look);
+    expect(compareGraphs(one, with1('https://a.example/2'))).toEqual(look);
+    expect(compareGraphs(one, with1('https://a.example/1', 0.5))).toEqual(look);
+    expect(compareGraphs(one, with1('https://a.example/1'))).toBeNull();
+  });
+
   it('tells group, level, size and look apart', () => {
     expect(differ([{ ...a, level: 0 }, b, c], links)).toEqual({
       ...nothing,

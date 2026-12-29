@@ -861,7 +861,7 @@ function warnOfFaults({ ignored, unusable }: Intake): void {
       : [`${left.join(' and ')} ${verb} ignored; see state().ignored`]),
     ...count(unusable.length, 'node').map(
       (some) =>
-        `${some} ${unusable.length === 1 ? 'has' : 'have'} a shape or shape3D that cannot be used`,
+        `${some} ${unusable.length === 1 ? 'has' : 'have'} a shape, shape3D or image that cannot be used`,
     ),
   ];
   if (parts.length === 0) return;

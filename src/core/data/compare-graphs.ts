@@ -79,7 +79,9 @@ function looksSame(a: ModelNode, b: ModelNode): boolean {
     a.pattern === b.pattern &&
     a.border?.color === b.border?.color &&
     a.border?.width === b.border?.width &&
-    a.border?.dashed === b.border?.dashed
+    a.border?.dashed === b.border?.dashed &&
+    a.image?.src === b.image?.src &&
+    a.image?.opacity === b.image?.opacity
   );
 }
 

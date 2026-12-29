@@ -40,6 +40,8 @@ export interface GraphNode {
    * shown node has take no room, and nodes without one come last.
    */
   readonly level?: number | undefined;
+  /** A picture inside the edge of the node, in 2D only; none when omitted. */
+  readonly image?: NodeImage | undefined;
   /** Further texts that the search finds the node by; never displayed. */
   readonly searchTerms?: readonly string[] | undefined;
   /** A word or two on what the node is, displayed in the search result. */
@@ -62,6 +64,17 @@ export interface NodeBorder {
   readonly width?: number | undefined;
   /** `solid` when omitted. */
   readonly line?: 'solid' | 'dashed' | undefined;
+}
+
+/** A picture in a node, cut to its edge. The browser fetches it. */
+export interface NodeImage {
+  /**
+   * An address of http or https, one relative to the page, or `data:` of an
+   * image type.
+   */
+  readonly src: string;
+  /** Of the picture alone, from 0 to 1; 1 when omitted. */
+  readonly opacity?: number | undefined;
 }
 
 /**

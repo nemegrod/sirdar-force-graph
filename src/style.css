@@ -156,6 +156,11 @@
   pointer-events: none;
 }
 
+/* Cut to the edge. The shape under it takes the pointer. */
+.sfg-node-image {
+  pointer-events: none;
+}
+
 /* With something along the edge the pin has a line of its own, outside, and the
    outline parts the two. */
 .sfg-node.is-framed.is-pinned .sfg-node-shape,

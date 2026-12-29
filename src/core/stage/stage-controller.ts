@@ -52,6 +52,7 @@ import {
   setKeyboardRing,
 } from './marks.js';
 import type { HoverContent } from './marks.js';
+import { Images } from './images.js';
 import { CLICK_DISTANCE, NodeDrag } from './node-drag.js';
 import {
   acted,
@@ -158,6 +159,7 @@ export class StageController {
   private readonly nodeLayer: Group;
   private readonly heads: Arrowheads;
   private readonly outsides: Outsides;
+  private readonly images: Images;
   private readonly hatchId: string;
   private readonly engine: LayoutEngine;
   private graph: Graph = NO_GRAPH;
@@ -232,6 +234,7 @@ export class StageController {
     appendHatch(defs, this.hatchId);
     this.heads = new Arrowheads(defs, prefix);
     this.outsides = new Outsides(defs, prefix);
+    this.images = new Images(() => this.guard(() => this.showImages()));
     this.viewLayer = this.svg.append('g').attr('class', 'sfg-view');
     // Must stay before `svg.call(this.zoom)` below: `d3-zoom` stops `wheel` and
     // `mousedown` for the listeners added after its own, so `wheel.page` and
@@ -420,6 +423,7 @@ export class StageController {
       this.following = false;
     }
     this.nodeDrag.setGraph(graph);
+    this.images.keep(graph);
     this.engine.setGraph(graph);
 
     const has = (id: NodeId) => graph.nodes.has(id);
@@ -507,6 +511,7 @@ export class StageController {
     window.removeEventListener('keydown', this.keyPressed, true);
     window.removeEventListener('pointerdown', this.pointerPressed, true);
     this.nodeDrag.destroy();
+    this.images.destroy();
     this.engine.stop();
     this.zoom.on('zoom', null);
     this.svg
@@ -913,6 +918,7 @@ export class StageController {
         maxLength: settings.labels.maxLength,
         hatchId: this.hatchId,
         outsides: this.outsides,
+        images: this.images,
       },
       redress.nodes,
     );
@@ -934,6 +940,16 @@ export class StageController {
     }
     if (focused !== null && !focused.isConnected) this.focusNearest(focused);
     if (this.hovered !== null && !this.hovered.isConnected) this.hover(null);
+  }
+
+  /** Dresses the shown nodes whose image has come. */
+  private showImages(): void {
+    if (this.input === null) return;
+    const shown = [...this.input.view.shownNodes];
+    const nodes = this.images.taken(
+      shown.flatMap((id) => this.graph.nodes.get(id) ?? []),
+    );
+    if (nodes.size > 0) this.draw(this.input, { nodes, links: NONE });
   }
 
   /**

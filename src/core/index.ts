@@ -22,6 +22,7 @@ export type {
   MeshOfParts,
   MeshPart,
   NodeBorder,
+  NodeImage,
   NodeState,
   NodeTooltip,
   OpenPart,

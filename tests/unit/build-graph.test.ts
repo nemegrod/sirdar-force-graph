@@ -36,6 +36,7 @@ describe('a node', () => {
       pattern: 'none',
       border: null,
       level: null,
+      image: null,
       terms: ['n'],
       linkCount: 0,
     });
@@ -113,6 +114,31 @@ describe('a node', () => {
     for (const level of [0, 3]) expect(node({ level }).level).toBe(level);
     for (const level of [-1, 1.5, NaN, Infinity, '2', null]) {
       expect(node({ level })).toEqual(node());
+    }
+  });
+
+  it('has an image with an address and an opacity that can be used', () => {
+    const src = 'data:image/gif;base64,R0lGODlh';
+    expect(node({ image: { src } }).image).toEqual({ src, opacity: 1 });
+    for (const opacity of [0, 0.4, 1]) {
+      expect(node({ image: { src, opacity } }).image).toEqual({ src, opacity });
+    }
+    for (const opacity of [-0.1, 1.1, NaN, Infinity, '0.5', null]) {
+      expect(node({ image: { src, opacity } }).image?.opacity).toBe(1);
+    }
+  });
+
+  it('counts once among the unusable for an image without an address', () => {
+    for (const image of [
+      { src: 'javascript:alert(1)' },
+      ...[{ src: ' blob:https://a.example/x' }, { src: 1 }, {}, null, 'x.png'],
+    ]) {
+      const both = { id: 'n', image, shape: 'star' } as unknown as GraphNode;
+      const { graph, unusable } = buildGraph([both, { id: 'm' }], []);
+      expect(graph.nodes.get('n')!.image).toBeNull();
+      expect(unusable).toEqual(['n']);
+      // Nor when it is given again.
+      expect(buildGraph([both], [], graph).unusable).toEqual(['n']);
     }
   });
 

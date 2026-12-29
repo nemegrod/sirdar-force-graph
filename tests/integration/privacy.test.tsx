@@ -1,6 +1,7 @@
 /** A session makes no request and leaves no trace. */
 import { fireEvent } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { fakeImages } from '../helpers/fake-image.js';
 import { offerWebGL2, recordedGraph3D } from '../helpers/fake-stage-3d.js';
 import {
   button,
@@ -17,6 +18,7 @@ beforeEach(watchErrors);
 it('makes no request, sets no cookie and stores nothing', async () => {
   const fetchFn = vi.fn<typeof fetch>();
   vi.stubGlobal('fetch', fetchFn);
+  const images = fakeImages();
   const xhr = vi.spyOn(XMLHttpRequest.prototype, 'open');
   const cookie = vi.spyOn(Document.prototype, 'cookie', 'set');
   const stored = vi.spyOn(Storage.prototype, 'setItem');
@@ -38,6 +40,8 @@ it('makes no request, sets no cookie and stores nothing', async () => {
   expect(document.querySelector('.sfg-3d canvas')).not.toBeNull();
 
   expect(fetchFn).not.toHaveBeenCalled();
+  expect(images.asked()).toEqual([]);
+  expect(document.querySelector('image, img')).toBeNull();
   expect(xhr).not.toHaveBeenCalled();
   expect(cookie).not.toHaveBeenCalled();
   expect(stored).not.toHaveBeenCalled();

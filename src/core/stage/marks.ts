@@ -5,12 +5,13 @@ import type {
   Graph,
   LinkId,
   ModelBorder,
+  ModelImage,
   ModelLink,
   ModelNode,
   NodeId,
 } from '../data/graph.js';
 import { cutLabel } from '../cut-label.js';
-import { bandsOf, dashCount, lowest, ringPath } from './contour.js';
+import { bandsOf, dashCount, edgeBox, lowest, ringPath } from './contour.js';
 import {
   linkLabelPlace,
   linkPath,
@@ -18,6 +19,7 @@ import {
   loopPath,
 } from './geometry.js';
 import type { NodeOutline } from './geometry.js';
+import type { Images } from './images.js';
 import type { SimNode } from './layout-engine.js';
 
 const NONE: ReadonlySet<LinkId> = new Set();
@@ -55,6 +57,7 @@ interface NodeDress {
   readonly maxLength: number;
   readonly hatchId: string;
   readonly outsides: Outsides;
+  readonly images: Images;
 }
 
 /**
@@ -98,21 +101,35 @@ function dressNode(
   element: SVGGElement,
   node: ModelNode,
   radius: number,
-  { maxLength, hatchId, outsides }: NodeDress,
+  { maxLength, hatchId, outsides, images }: NodeDress,
 ): void {
   const { picture } = node;
+  // Until it has come the node is drawn as without it.
+  const image =
+    node.image !== null && images.ready(node.image.src) ? node.image : null;
   const group = select(element)
     .classed('is-square', node.square)
-    .classed('is-framed', node.border !== null);
+    .classed('is-framed', node.border !== null || image !== null);
   // Under the shape; it widens what the pointer finds on a small node, and near
   // the middle of a picture.
   if (radius < HIT_RADIUS || picture !== null) {
     group.append('circle').attr('class', 'sfg-node-hit').attr('r', HIT_RADIUS);
   }
-  if (picture === null) appendOutline(group, node, radius, hatchId);
+  if (picture === null) appendOutline(group, node, image, radius, hatchId);
   else {
     const outside = outsides.reference(picture);
-    appendPicture(group, picture, node.color, radius, outside);
+    const body = appendPicture(group, picture, radius, outside);
+    const paint = (part: FormPart) =>
+      paintForms(body, picture, node.color, radius, part);
+    if (image === null) paint('all');
+    else {
+      paint('fills');
+      const edge = appendEdge(body, hatchId, (clip) =>
+        clip.append('path').attr('d', picture.outer),
+      );
+      appendImage(body, image, edgeBox(picture), edge);
+      paint('lines');
+    }
   }
   const bottom = picture === null ? radius : lowest(picture, radius);
   group
@@ -123,19 +140,14 @@ function dressNode(
     .text(cutLabel(node.label, maxLength));
 }
 
-/**
- * The forms of a picture in their order, each with its line, and in colours of
- * their own, but for those that ask for the colour of the node, which is null
- * when it gives none.
- */
+/** The body of a picture with what lies under its forms. */
 function appendPicture(
   group: Layer,
   picture: Drawing,
-  color: string | null,
   radius: number,
   outside: string | null,
-): void {
-  const { forms, outer, holes } = picture;
+): Layer {
+  const { outer, holes } = picture;
   // One body, so that dimming takes all forms as one.
   const body = group
     .append('g')
@@ -151,8 +163,29 @@ function appendPicture(
       .attr('clip-path', outside)
       .style('stroke-width', `${(width + 2) / radius}px`);
   }
-  for (const form of forms) {
-    const { d, evenOdd, fill, current, line } = form;
+  return body;
+}
+
+/** The forms with their lines, or, to put something between, one of the two. */
+type FormPart = 'all' | 'fills' | 'lines';
+
+/**
+ * The forms of a drawing in their order, in colours of their own, but for those
+ * that ask for another, which is null when there is none. `scale` is that of the
+ * body.
+ */
+export function paintForms(
+  body: Layer,
+  drawing: Drawing,
+  color: string | null,
+  scale: number,
+  part: FormPart,
+): void {
+  for (const form of drawing.forms) {
+    const { d, evenOdd, current } = form;
+    const fill = part === 'lines' ? undefined : form.fill;
+    const line = part === 'fills' ? undefined : form.line;
+    if (part === 'lines' && line === undefined) continue;
     const path = body
       .append('path')
       .attr('class', 'sfg-node-form')
@@ -172,12 +205,12 @@ function appendPicture(
     if (line === undefined) continue;
     paint('stroke', line.color, line.current);
     /** The body is scaled, which a fixed length is not to follow. */
-    const length = (value: number) => (line.fixed ? value / radius : value);
+    const length = (value: number) => (line.fixed ? value / scale : value);
     path
       .style('stroke-width', `${length(line.width)}px`)
       .style('stroke-linejoin', line.join)
       .style('stroke-linecap', line.cap);
-    if (line.dash && dashCount(picture, form, radius) <= MOST_DASHES) {
+    if (line.dash && dashCount(drawing, form, scale) <= MOST_DASHES) {
       path.style('stroke-dasharray', line.dash.map(length).join(' '));
     }
   }
@@ -258,12 +291,13 @@ export class Outsides {
 function appendOutline(
   group: Layer,
   node: ModelNode,
+  image: ModelImage | null,
   radius: number,
   hatchId: string,
 ): void {
   // One body, so that dimming takes the colour and what lies on it as one.
   const body =
-    node.pattern === 'hatch' || node.border !== null
+    node.pattern === 'hatch' || node.border !== null || image !== null
       ? group.append('g').attr('class', 'sfg-node-body')
       : group;
   const appendShape = (name: string) =>
@@ -274,6 +308,12 @@ function appendOutline(
     appendShape('sfg-node-hatch').style('fill', `url(#${hatchId})`);
   } else if (node.pattern === 'dot') {
     body.append('circle').attr('class', 'sfg-node-dot').attr('r', 1);
+  }
+  if (image !== null) {
+    const edge = appendEdge(body, hatchId, (clip) =>
+      addShape(clip, null, node.square, radius, CORNER),
+    );
+    appendImage(body, image, [radius, radius], edge);
   }
   if (node.border !== null) {
     appendBorder(body, node.border, node.square, radius, hatchId);
@@ -301,8 +341,41 @@ function addShape<Parent extends SVGElement>(
     .attr('rx', corner);
 }
 
-/** Makes the ids of the edges that cut wide borders differ. */
+/** Makes the ids of the edges that cut something differ. */
 let edges = 0;
+
+/** What the edge of a node cuts away; returns the reference to it. */
+function appendEdge(
+  body: Layer,
+  hatchId: string,
+  shape: (clip: Selection<SVGElement, unknown, null, undefined>) => void,
+): string {
+  edges += 1;
+  const id = `${hatchId}-edge-${edges}`;
+  shape(body.append<SVGElement>('clipPath').attr('id', id));
+  return `url(#${id})`;
+}
+
+/** It fills the box round the edge, and what is too much is cut equally. */
+function appendImage(
+  body: Layer,
+  { src, opacity }: ModelImage,
+  [across, down]: readonly [number, number],
+  edge: string,
+): void {
+  body
+    .append('image')
+    .attr('class', 'sfg-node-image')
+    .attr('href', src)
+    .attr('x', -across)
+    .attr('y', -down)
+    .attr('width', 2 * across)
+    .attr('height', 2 * down)
+    .attr('preserveAspectRatio', 'xMidYMid slice')
+    .attr('opacity', opacity)
+    .attr('aria-hidden', 'true')
+    .attr('clip-path', edge);
+}
 
 /** A line whose outer side is the edge of the node. */
 function appendBorder(
@@ -319,13 +392,12 @@ function appendBorder(
   let edge: string | null = null;
   if (square && width >= 2 * CORNER) {
     // The middle of the line has sharp corners then, and so would its outside.
-    edges += 1;
-    edge = `${hatchId}-edge-${edges}`;
-    const clip = body.append<SVGElement>('clipPath').attr('id', edge);
-    addShape(clip, null, square, radius, CORNER);
+    edge = appendEdge(body, hatchId, (clip) =>
+      addShape(clip, null, square, radius, CORNER),
+    );
   }
   const border = addShape(body, 'sfg-node-border', square, half, corner)
-    .attr('clip-path', edge && `url(#${edge})`)
+    .attr('clip-path', edge)
     .style('stroke', () => color)
     .style('stroke-width', `${width}px`);
   if (!dashed) return;
@@ -340,8 +412,8 @@ function appendBorder(
 }
 
 /**
- * The line of a pin round a circle or square with a border, whose own outline
- * would be read as one more border. All of it is outside the edge, since a fill
+ * The line of a pin round a circle or square with a border or an image, whose own
+ * outline would be read as a border. All of it is outside the edge, since a fill
  * can be transparent; the outline of the shape covers the inner half.
  */
 function setFramePin(
@@ -568,9 +640,10 @@ export function markNodes(
         .join(', ');
     })
     .each(function ({ id, radius, picture }) {
-      const { border, square } = nodeOf(graph, id);
       if (picture !== null) setPicturePin(this, picture, radius, pins.has(id));
-      else if (border !== null) setFramePin(this, square, radius, pins.has(id));
+      else if (this.classList.contains('is-framed')) {
+        setFramePin(this, nodeOf(graph, id).square, radius, pins.has(id));
+      }
       setRing(this, 'sfg-ring-selected', SELECTED_RING, id === selection);
       setRing(this, 'sfg-ring-highlighted', HIGHLIGHT_RING, id === highlight);
     });

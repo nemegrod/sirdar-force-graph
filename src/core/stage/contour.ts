@@ -42,6 +42,19 @@ function edgesOf(drawing: Drawing): readonly Segment[] {
   return edges;
 }
 
+/**
+ * Half the width and half the height of the outer contour, which lies round the
+ * middle, in the unit of the drawing.
+ */
+export function edgeBox(drawing: Drawing): readonly [number, number] {
+  let [across, down] = [0, 0];
+  for (const [x, y] of edgesOf(drawing)) {
+    across = Math.max(across, Math.abs(x));
+    down = Math.max(down, Math.abs(y));
+  }
+  return [across, down];
+}
+
 /** The lines of a drawing by their forms, read once for each drawing. */
 function linesOf(drawing: Drawing): ReadonlyMap<Form, Line> {
   let lines = linesByDrawing.get(drawing);
