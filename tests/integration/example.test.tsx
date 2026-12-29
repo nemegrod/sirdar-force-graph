@@ -1,12 +1,12 @@
-/** The example: its data, its filter, its line and its 3D. */
+/** The example: its data, its filter, its line and its 3D, and its second page. */
 import { act, fireEvent, screen } from '@testing-library/react';
 import { render } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../../examples/sirdarstore/App.js';
 import { offerWebGL2 } from '../helpers/fake-stage-3d.js';
-import { names, node } from '../helpers/page.js';
+import { at, marked, names, node, settled } from '../helpers/page.js';
 import { button, flush, watchErrors } from '../helpers/react.js';
-import { viewButton } from '../helpers/view-card.js';
+import { isUnavailable, viewButton } from '../helpers/view-card.js';
 
 const drawn = vi.hoisted(() => ({
   pictures: [] as import('../helpers/fake-stage-3d.js').FakePicture[],
@@ -94,4 +94,70 @@ it('filters the licences, and "Show it" brings them back', async () => {
   await flush();
   expect(names()).toContain('MIT');
   expect(box()).toHaveProperty('checked', true);
+});
+
+it('has a second page that shows what else a node can have', async () => {
+  const app = document.createElement('div');
+  app.id = 'app';
+  document.body.append(app);
+  const warn = vi.spyOn(console, 'warn');
+  const choose = async (section: string, count: number) => {
+    fireEvent.click(button(section));
+    await act(() => vi.waitFor(() => expect(names()).toHaveLength(count)));
+    await flush();
+  };
+  await act(() => import('../../examples/sirdarstore/additions.js'));
+  await choose('Icons', 6);
+  expect(document.querySelectorAll('.sfg-node-form')).not.toHaveLength(0);
+
+  await choose('Borders and pins', 5);
+  expect(document.querySelectorAll('.sfg-node-border')).toHaveLength(4);
+  fireEvent.click(node('Hollow'), { detail: 1 });
+  await flush();
+  fireEvent.click(button('Pin the selected node'));
+  await flush();
+  expect(marked('is-pinned')).toEqual(['Hollow']);
+
+  await choose('Levels', 9);
+  await settled();
+  const rows = ['Food', 'Fruit', 'Apple', 'Not sorted'].map((n) => at(n)[1]);
+  rows.slice(1).forEach((y, i) => expect(y).toBeGreaterThan(rows[i]! + 20));
+
+  const expand = async (name: string) => {
+    fireEvent.contextMenu(node(name));
+    await flush();
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Expand/ }));
+    await flush();
+  };
+  await choose('Limit: make room', 6);
+  await expand('Library');
+  fireEvent.click(button('Make room'));
+  await flush();
+  expect(names()).toEqual(
+    ['Atlas', 'Cookbook', 'Library', 'Novel', 'Park', 'Town'].sort(),
+  );
+
+  await choose('Limit: only focus helps', 5);
+  await expand('Red gate');
+  expect(isUnavailable(button('Make room'))).toBe(true);
+  fireEvent.click(button('Focus on the node instead'));
+  await flush();
+  expect(names()).toEqual(
+    ['Bench', 'Fountain', 'Red gate', 'White gate', 'Yellow gate'].sort(),
+  );
+
+  offerWebGL2();
+  await choose('3D', 5);
+  fireEvent.click(viewButton('3D view'));
+  await act(() =>
+    vi.waitFor(() =>
+      expect(drawn.pictures.at(-1)?.scenes.length).toBeGreaterThan(0),
+    ),
+  );
+  const solids = [...drawn.pictures.at(-1)!.solids.at(-1)!.keys()];
+  const kinds = solids.map(({ kind }) => kind);
+  expect(kinds.filter((kind) => kind === 'tile')).toHaveLength(2);
+  expect(kinds.filter((kind) => kind === 'mesh').length).toBeGreaterThan(1);
+  expect(warn).not.toHaveBeenCalled();
+  app.remove();
 });

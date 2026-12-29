@@ -915,7 +915,7 @@ The graph is one tab stop. In 2D every node is a button for a screen reader; in 
 - **Modules.** ECMAScript modules with types for strict TypeScript. There is no CommonJS version. The main and the React entry can be imported and rendered on a server; the graph is drawn in the browser.
 - **Size of graph.** Made for up to about 1,000 nodes and 5,000 links. An automatic test draws and filters 3,000 nodes and 10,000 links, but no speed has been measured. Beyond that nothing is promised and nothing is blocked. The reason is that 2D uses at least one SVG element for each node and link, which is also what makes nodes reachable for a screen reader.
 - **Pictures and meshes.** Made for up to 20 different SVG shapes in a graph, each of at most 5 forms and 2,000 characters, and up to 20 different meshes, each of at most 1,000 triangles, those of all its parts together. Any number of nodes may share one. Each object counts, also one that is equal to another or differs only in a colour written in it. More and richer ones work, but nothing is promised about speed, and none has been measured.
-- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 65 kB, or 73 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 172 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
+- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 68 kB, or 75 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 172 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
 - **Content security policy.** Works where only scripts and styles from the page's own origin are allowed. It needs no exception.
 - **Privacy.** It makes no request, sets no cookie, stores nothing and has no telemetry. Your data stays in memory.
 
@@ -929,7 +929,7 @@ npm run build
 npm run check:package    # what would be packed: files, imports, types, weight
 ```
 
-The example, [`examples/sirdarstore`](examples/sirdarstore), is a small application with its own colours, filter and line of text. It is not in the published package.
+The example, [`examples/sirdarstore`](examples/sirdarstore), is a small application with its own colours, filter and line of text. A second page, `/additions.html`, shows icons with lines, borders, pins by command, levels, the node limit and meshes, with what to try written beside each. The example is not in the published package.
 
 Versions follow Semantic Versioning. Before 1.0.0 a breaking change raises the minor version and is marked in the [changelog](CHANGELOG.md).
 
