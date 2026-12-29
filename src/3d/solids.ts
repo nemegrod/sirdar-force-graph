@@ -1,18 +1,35 @@
 /*
  * The plates that pictures are in 3D, and the meshes of the application, as
- * triangles. Either has radius 1, its middle at 0 and y upwards, and a plate has
- * thickness 1.
+ * triangles. Either has radius 1, beyond which a plate has only the width of its
+ * lines, its middle at 0 and y upwards. A plate has thickness 1.
  */
 import { isColour } from '../core/data/colour.js';
-import type { Drawing } from '../core/data/forms.js';
-import { boxOf, flatten, sweep } from '../core/data/plane.js';
-import type { Span } from '../core/data/plane.js';
+import type { Drawing, DrawnLine } from '../core/data/forms.js';
+import {
+  boundary,
+  boxOf,
+  flatten,
+  inside,
+  loopsOf,
+  sweep,
+} from '../core/data/plane.js';
+import type { PlaneForm, Span } from '../core/data/plane.js';
 import type { GraphMesh } from '../core/types.js';
+import { outlineOf } from './outline.js';
 
 /** Of the grid, for half the box: finer than a pixel at the largest zoom. */
 const STEPS = 2_048;
 /** The share of that half by which a curve may miss its pieces. */
 const TOLERANCE = 1 / 500;
+/** From one size to the next for which a line of so many px has its own plate. */
+const SIZE_STEP = 1.5;
+/**
+ * Half the width of a line on a plate, in units of its radius. A thinner one
+ * would fall through the grid, and a wider one would leave it no room for the
+ * rest of the picture.
+ */
+const THINNEST = 1 / STEPS;
+const WIDEST = 10;
 
 /**
  * Of a mesh without a colour that can be used, on a node without one. On black no
@@ -27,14 +44,16 @@ export interface Solid {
   /** The same on all corners of a triangle, so that it is flat. */
   readonly normals: Float32Array;
   /**
-   * For each corner the place of its colour: that of its form, and on an edge
-   * that of the form at it. A mesh has one.
+   * For each corner the place of its colour: that of its fill or line, and on an
+   * edge that of what lies at it. A mesh has one.
    */
   readonly fills: Float32Array;
-  /** Of the forms, or of the mesh. */
+  /** Of the fills and lines in the order of painting, or of the mesh. */
   readonly colours: readonly string[];
   /** For each of them: the colour of the node goes before it. */
   readonly current: readonly boolean[];
+  /** How far from the middle its farthest point is; 1 without lines. */
+  readonly reach: number;
   /** For the rim: x, y and z of both ends of each edge that can be an outline. */
   readonly edges: Float32Array;
   /**
@@ -44,19 +63,29 @@ export interface Solid {
   readonly border: Float32Array;
 }
 
-const made = new WeakMap<object, Solid | null>();
+const made = new WeakMap<object, Map<number, Solid | null>>();
 
 /**
- * What a form is drawn as, made once. The plate of a drawing has no triangles if
- * nothing is filled. Null for a mesh that cannot be used.
+ * What a form is drawn as on a node of a size, made once. All sizes have the same
+ * one, but for a drawing with lines that are so many px wide: there sizes that
+ * are close together share a plate, on which a line is at most a quarter wider or
+ * thinner than it says. The plate of a drawing has no triangles if nothing is
+ * filled. Null for a mesh that cannot be used.
  */
-export function solidOf(form: Drawing): Solid;
-export function solidOf(form: Drawing | GraphMesh): Solid | null;
-export function solidOf(form: Drawing | GraphMesh): Solid | null {
-  let solid = made.get(form);
+export function solidOf(form: Drawing, size: number): Solid;
+export function solidOf(form: Drawing | GraphMesh, size: number): Solid | null;
+export function solidOf(form: Drawing | GraphMesh, size: number): Solid | null {
+  let solids = made.get(form);
+  if (solids === undefined) made.set(form, (solids = new Map()));
+  const isMesh = 'corners' in form;
+  const step =
+    !isMesh && form.forms.some(({ line }) => line?.fixed)
+      ? Math.round(Math.log(size) / Math.log(SIZE_STEP))
+      : 0;
+  let solid = solids.get(step);
   if (solid === undefined) {
-    solid = 'corners' in form ? meshOf(form) : plateOf(form);
-    made.set(form, solid);
+    solid = isMesh ? meshOf(form) : plateOf(form, SIZE_STEP ** step);
+    solids.set(step, solid);
   }
   return solid;
 }
@@ -144,6 +173,7 @@ function meshOf({ corners, triangles, color }: GraphMesh): Solid | null {
     fills: new Float32Array(positions.length / 3),
     colours: [hasColour ? color : MESH_COLOUR],
     current: [!hasColour],
+    reach: 1,
     edges: new Float32Array(edges),
     border: new Float32Array(),
   };
@@ -172,17 +202,29 @@ type Corner = readonly [number, number];
  * triangles where another covers it. Neighbouring triangles share whole edges,
  * so that no gap shows between them.
  */
-function plateOf({ forms, outer }: Drawing): Solid {
+function plateOf({ forms, outer }: Drawing, size: number): Solid {
   // The ends of the curves are enough to say how fine their pieces must be.
   const { half } = boxOf(forms.flatMap(({ d }) => flatten(d, Infinity)));
-  const swept = sweep(
-    forms.map(({ d, evenOdd, fill }) => ({
-      // Lines are not drawn here, so without a fill it covers nothing.
-      loops: fill === undefined ? [] : flatten(d, half * TOLERANCE),
-      evenOdd,
-    })),
-    STEPS,
-  );
+  /** Each fill, and over it the line of the same form. */
+  const layers: (PlaneForm & {
+    readonly colour: string;
+    readonly current: boolean;
+  })[] = [];
+  for (const { d, evenOdd, fill, current, line } of forms) {
+    const loops = flatten(d, half * TOLERANCE);
+    if (fill !== undefined) {
+      layers.push({ loops, evenOdd, colour: fill, current: current === true });
+    }
+    if (line !== undefined) {
+      layers.push({
+        loops: areaOf(line, d, loops, size),
+        evenOdd: false,
+        colour: line.color,
+        current: line.current === true,
+      });
+    }
+  }
+  const swept = sweep(layers, STEPS);
   const { lines, strips, origin, step } = swept;
   const positions: number[] = [];
   const normals: number[] = [];
@@ -291,22 +333,52 @@ function plateOf({ forms, outer }: Drawing): Solid {
     });
   });
 
+  let contour = flatten(outer, Infinity);
+  let reach = 1;
+  if (forms.some(({ line }) => line !== undefined)) {
+    // The one that is given runs along the middle of the lines.
+    const within = inside(swept);
+    const border = boundary(swept, (strip, span) => within[strip]![span]!);
+    contour = loopsOf(border).map((loop) =>
+      loop.map((value, i) => origin[i % 2 === 0 ? 0 : 1] + value * step),
+    );
+    for (const loop of contour) {
+      for (let i = 0; i < loop.length; i += 2) {
+        reach = Math.max(reach, Math.hypot(loop[i]!, loop[i + 1]!));
+      }
+    }
+  }
+
   return {
     kind: 'tile',
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),
     fills: new Float32Array(fills),
-    // Of one without a fill no corner has the colour.
-    colours: forms.map(({ fill }) => fill ?? '#000'),
-    current: forms.map(({ current }) => current === true),
-    edges: new Float32Array(edgesOf(outer)),
+    colours: layers.map(({ colour }) => colour),
+    current: layers.map(({ current }) => current),
+    reach,
+    edges: new Float32Array(edgesOf(contour)),
     border: new Float32Array(border),
   };
 }
 
+/** What a line covers on a node of a size. Its dashes are closed. */
+function areaOf(
+  { width, fixed, join, cap }: DrawnLine,
+  d: string,
+  loops: readonly (readonly number[])[],
+  size: number,
+): number[][] {
+  const half = (fixed ? width / size : width) / 2;
+  // Each subpath is one of the loops.
+  const closed = d.split(/(?=M)/).map((subpath) => subpath.includes('Z'));
+  const within = Math.min(WIDEST, Math.max(THINNEST, half));
+  return outlineOf(loops, closed, within, join, cap);
+}
+
 /** The outer contour in front and behind, and across the plate at each point. */
-function edgesOf(outer: string): number[] {
-  return flatten(outer, Infinity).flatMap((loop) => {
+function edgesOf(contour: readonly (readonly number[])[]): number[] {
+  return contour.flatMap((loop) => {
     const edges: number[] = [];
     let [fromX, fromY] = [loop.at(-2)!, -loop.at(-1)!];
     for (let i = 0; i < loop.length; i += 2) {

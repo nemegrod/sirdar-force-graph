@@ -2,6 +2,7 @@
 /** The force layout in three dimensions, reduced to numbers. */
 import { describe, expect, it } from 'vitest';
 import { Engine3D } from '../../src/3d/engine-3d.js';
+import type { Drawing, DrawnLine } from '../../src/core/data/forms.js';
 import { DEFAULT_SETTINGS } from '../../src/core/settings.js';
 import {
   bakery,
@@ -411,5 +412,24 @@ describe('the form of a node', () => {
     // The form that follows from the shape.
     expect(measures('faulty')).toEqual(cube);
     expect(measures('picture')).toEqual([size, false, size, true]);
+  });
+
+  it('has a plate for its size when the lines have a width in px', () => {
+    const { drawing } = handShape() as { drawing: Drawing };
+    const line: DrawnLine = {
+      ...{ color: 'red', width: 2, fixed: true },
+      ...{ join: 'round', cap: 'round' },
+    };
+    const forms = drawing.forms.map((form) => ({ ...form, line }));
+    const shape = { drawing: { ...drawing, forms } };
+    const sizes = [10, 11, 40];
+    const nodes = sizes.map((size) => ({ id: `n${size}`, size, shape }));
+    const layout = new Engine3D(graphOf({ nodes, links: [] }), new Map(), {
+      tick: () => {},
+      settled: () => {},
+    });
+    const [a, b, c] = sizes.map((size) => layout.node(`n${size}`).solid);
+    expect(b).toBe(a);
+    expect(c!.reach).toBeLessThan(a!.reach);
   });
 });

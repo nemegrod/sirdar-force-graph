@@ -627,7 +627,10 @@ export const createPicture: CreatePicture = (
       // Behind the farthest point of the plate, or of the sphere round a mesh.
       const { depth } = project(at, view, frame);
       const behind =
-        depth + (isMesh ? radius : radius * across + (thickness / 2) * along);
+        depth +
+        (isMesh
+          ? radius
+          : radius * solid.reach * across + (thickness / 2) * along);
       const { rim } = tile;
       const addRim = (width: number, colour: Rgb, gap: number) => {
         const place = rim.mesh.count;
@@ -748,7 +751,8 @@ export const createPicture: CreatePicture = (
         const reach =
           solid === null
             ? 0
-            : Math.hypot(radius, thicknessOf(solid, drawn) / 2) + 2 * RIM_GAP;
+            : Math.hypot(radius * solid.reach, thicknessOf(solid, drawn) / 2) +
+              2 * RIM_GAP;
         const { depth } = project(at, view, frame);
         return Math.max(far, depth + Math.max(FAR_MARGIN, reach));
       }, camera.near * 2);

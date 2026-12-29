@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { createPicture } from '../../src/3d/picture.js';
 import type { Body } from '../../src/3d/picture.js';
 import { solidOf } from '../../src/3d/solids.js';
-import { frontView, project } from '../../src/3d/viewpoint.js';
+import { frontView, project, turnBy } from '../../src/3d/viewpoint.js';
 import type { Drawing } from '../../src/core/data/forms.js';
 import { handMesh, handShape } from '../helpers/graphs.js';
 
@@ -39,7 +39,7 @@ it('makes, grows, colours and disposes the plates', () => {
   const canvas = document.createElement('canvas');
   const room = { bodies: 2, cones: 0 };
   const picture = createPicture(canvas, tokens, () => {}, room);
-  const solid = solidOf(handShape().drawing as Drawing);
+  const solid = solidOf(handShape().drawing as Drawing, 10);
   const body = (x: number): Body => ({
     at: new Vector3(x, 0, 0),
     radius: 18,
@@ -53,9 +53,10 @@ it('makes, grows, colours and disposes the plates', () => {
   });
   let thickness = 4;
   let rims: InstancedMesh[] = [];
+  let view = frontView();
   const draw = (...bodies: Body[]) => {
     picture.draw({
-      view: frontView(),
+      view,
       frame: FRAME,
       bodies,
       thickness,
@@ -127,7 +128,7 @@ it('makes, grows, colours and disposes the plates', () => {
   rims[0]!.geometry.addEventListener('dispose', disposed);
   // A mesh has its size in every direction, and the mark of a pin in place of
   // its rim, behind the sphere round it.
-  const mesh = solidOf(handMesh())!;
+  const mesh = solidOf(handMesh(), 10)!;
   picture.setSolids(new Map([[mesh, { nodes: 1, colours: [[0, 1, 0]] }]]));
   const [own] = draw({
     ...body(0),
@@ -148,6 +149,14 @@ it('makes, grows, colours and disposes the plates', () => {
   expect(valuesOf('nodeColour')[3]).toBe(0);
   expect(rimLooks()).toEqual([[1, expect.closeTo(middle + 18.5, 3)]]);
 
+  // Lines reach farther out than the size of the node, and the rim lies behind.
+  const wide = { ...solid, reach: 9 };
+  picture.setSolids(new Map([[wide, { nodes: 1, colours: [[0, 1, 0]] }]]));
+  // Half a turn is 450 px, so that this one is seen from the edge.
+  view = turnBy(view, 225, 0);
+  draw({ ...body(0), solid: wide });
+  expect(rimLooks()).toEqual([[1, expect.closeTo(middle + 9 * 18 + 0.5, 3)]]);
+  expect(drawn.far).toBeGreaterThan(middle + 9 * 18);
   picture.setSolids(new Map());
   expect(disposed).toHaveBeenCalledTimes(4);
   expect(draw()).toEqual([]);
@@ -156,7 +165,7 @@ it('makes, grows, colours and disposes the plates', () => {
   // A drawing whose forms fill nothing has a plate without triangles.
   const line = 'M0 0L1 0Z';
   const forms = [{ d: line, evenOdd: false, fill: 'red' }];
-  const empty = solidOf({ forms, outer: line, bottom: 0, holes: false });
+  const empty = solidOf({ forms, outer: line, bottom: 0, holes: false }, 10);
   picture.setSolids(new Map([[empty, { nodes: 1, colours: [[0, 1, 0]] }]]));
   const [nothing] = draw({ ...body(0), solid: empty });
   expect(nothing!.geometry.getAttribute('position').count).toBe(0);

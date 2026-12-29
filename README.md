@@ -291,7 +291,7 @@ export function Parcels() {
 }
 ```
 
-The tile is `tile.thickness` thick and turns with the graph. Both sides show the picture, mirrored from behind, and its edges have the colour of the form they belong to. It is made of the fills only: lines are not part of a tile yet. A picture of lines alone can therefore not be seen in 3D, unless its node has a `shape3D`.
+The tile is `tile.thickness` thick and turns with the graph. Both sides show the picture, mirrored from behind, and its edges have the colour of the fill or line they belong to. Lines are part of the tile. Their dashes are closed there, and a line with a constant width can be up to a quarter wider or thinner than in 2D.
 
 **What is read.** The forms `path`, `rect`, `circle`, `ellipse`, `polygon`, `polyline` and `line`, also in groups, with the attribute `transform`, both fill rules and their lines. The fill comes from the attribute `fill` or from the element's own `style`, and is inherited as in any SVG. `viewBox` and empty margins count for nothing. A form that is hidden is left out, and so is one with neither a fill nor a line that is seen.
 
@@ -857,7 +857,7 @@ The graph is one tab stop. In 2D every node is a button for a screen reader; in 
 - **Modules.** ECMAScript modules with types for strict TypeScript. There is no CommonJS version. The main and the React entry can be imported and rendered on a server; the graph is drawn in the browser.
 - **Size of graph.** Made for up to about 1,000 nodes and 5,000 links. An automatic test draws and filters 3,000 nodes and 10,000 links, but no speed has been measured. Beyond that nothing is promised and nothing is blocked. The reason is that 2D uses at least one SVG element for each node and link, which is also what makes nodes reachable for a screen reader.
 - **Pictures and meshes.** Made for up to 20 different SVG shapes in a graph, each of at most 5 forms and 2,000 characters, and up to 20 different meshes, each of at most 1,000 triangles. Any number of nodes may share one. Each object counts, also one that is equal to another or differs only in a colour written in it. More and richer ones work, but nothing is promised about speed, and none has been measured.
-- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 65 kB, or 73 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 170 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
+- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 65 kB, or 73 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 172 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
 - **Content security policy.** Works where only scripts and styles from the page's own origin are allowed. It needs no exception.
 - **Privacy.** It makes no request, sets no cookie, stores nothing and has no telemetry. Your data stays in memory.
 

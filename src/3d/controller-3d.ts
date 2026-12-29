@@ -1521,7 +1521,8 @@ function reportMeshes(graph: Graph): void {
   if (reported.has(graph)) return;
   reported.add(graph);
   const { length } = [...graph.nodes.values()].filter(
-    ({ form3D }) => typeof form3D !== 'string' && solidOf(form3D) === null,
+    ({ form3D, size }) =>
+      typeof form3D !== 'string' && solidOf(form3D, size) === null,
   );
   if (length === 0) return;
   const nodes = length === 1 ? '1 node has' : `${length} nodes have`;

@@ -424,10 +424,10 @@ export class Engine3D {
 /** The size and form of a node in space, whatever it is in 2D. */
 function formOf(node: ModelNode) {
   const { form3D, size } = node;
-  const own = typeof form3D === 'string' ? null : solidOf(form3D);
+  const own = typeof form3D === 'string' ? null : solidOf(form3D, size);
   // A mesh that cannot be used counts as none.
   const form = typeof form3D === 'string' ? form3D : followingForm(node);
-  const solid = own ?? (typeof form === 'string' ? null : solidOf(form));
+  const solid = own ?? (typeof form === 'string' ? null : solidOf(form, size));
   const square = solid === null && form === 'cube';
   const radius = halfWidth(size, square);
   return {

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** What 3D makes of a picture and of a mesh, judged by its triangles. */
+import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { solidOf } from '../../src/3d/solids.js';
+import { solidOf, solidReach } from '../../src/3d/solids.js';
 import type { Solid } from '../../src/3d/solids.js';
 import type { Drawing } from '../../src/core/data/forms.js';
 import { svgShape } from '../../src/core/index.js';
@@ -63,19 +64,9 @@ function trianglesOf({ positions, normals, fills }: Solid) {
 }
 
 it('is closed, faces outward and is as large as the picture', () => {
-  const triangles = trianglesOf(solidOf(drawing));
+  const triangles = trianglesOf(solidOf(drawing, 10));
 
-  // Each edge is run through as often one way as the other.
-  const runs = new Map<string, number>();
-  for (const { corners } of triangles) {
-    corners.forEach((from, i) => {
-      const to = corners[(i + 1) % 3]!;
-      const [key, back] = [`${from}|${to}`, `${to}|${from}`];
-      runs.set(key, (runs.get(key) ?? 0) + 1);
-      runs.set(back, (runs.get(back) ?? 0) - 1);
-    });
-  }
-  expect([...runs.values()].filter((count) => count !== 0)).toEqual([]);
+  expect(openEdges(triangles)).toEqual([]);
 
   // The order of the corners and the normal say the same side.
   for (const { turned, normal, area } of triangles) {
@@ -91,7 +82,7 @@ it('is closed, faces outward and is as large as the picture', () => {
 });
 
 it('has the picture on both faces, without what is covered', () => {
-  const triangles = trianglesOf(solidOf(drawing));
+  const triangles = trianglesOf(solidOf(drawing, 10));
   const area = (z: number, form: number) =>
     triangles
       .filter(({ normal, fill }) => normal[2] === z && fill === form)
@@ -121,42 +112,109 @@ it('has the picture on both faces, without what is covered', () => {
     .filter(({ fill }) => fill === 1)
     .flatMap(({ corners }) => corners.map(([, y]) => y));
   expect(Math.min(...bar)).toBeCloseTo(-0.2, 2);
-  expect(solidOf(drawing).colours).toEqual(['#0000ff', '#ff0000']);
-  expect(solidOf(drawing).current).toEqual([false, false]);
-  expect(solidOf(drawing)).toBe(solidOf(drawing));
+  expect(solidOf(drawing, 10).colours).toEqual(['#0000ff', '#ff0000']);
+  expect(solidOf(drawing, 10).current).toEqual([false, false]);
+  expect(solidOf(drawing, 40)).toBe(solidOf(drawing, 10));
+  expect(solidOf(drawing, 10).reach).toBe(1);
   // Four corners outside: in front, behind and across; none in the hole.
-  expect(solidOf(drawing).edges).toHaveLength(4 * 3 * 6);
+  expect(solidOf(drawing, 10).edges).toHaveLength(4 * 3 * 6);
 });
 
 it('has no triangles where nothing is filled', () => {
   const line = loop([0, 0], [1, 0]);
   const forms = [{ d: line, evenOdd: false, fill: '#0000ff' }];
-  const solid = solidOf({ forms, outer: line, bottom: 0, holes: false });
+  const solid = solidOf({ forms, outer: line, bottom: 0, holes: false }, 10);
   expect(solid.positions).toHaveLength(0);
 });
 
-it('has only the forms with a fill, in their places', () => {
-  const [plate, bar] = drawing.forms;
+/** Each edge of a closed body is run through as often one way as the other. */
+function openEdges(triangles: ReturnType<typeof trianglesOf>) {
+  const runs = new Map<string, number>();
+  for (const { corners } of triangles) {
+    corners.forEach((from, i) => {
+      const to = corners[(i + 1) % 3]!;
+      const [key, back] = [`${from}|${to}`, `${to}|${from}`];
+      runs.set(key, (runs.get(key) ?? 0) + 1);
+      runs.set(back, (runs.get(back) ?? 0) - 1);
+    });
+  }
+  return [...runs.values()].filter((count) => count !== 0);
+}
+
+describe('the lines of a picture', () => {
   const line = {
-    ...{ color: 'red', width: 0.1 },
+    ...{ color: 'red', width: 0.2 },
     ...({ join: 'miter', cap: 'butt' } as const),
   };
-  const alone = { d: bar!.d, evenOdd: false, line };
-  const both = solidOf({ ...drawing, forms: [alone, { ...plate!, line }] });
-  expect(both.colours).toEqual(['#000', '#0000ff']);
-  expect(both.current).toEqual([false, false]);
-  expect(new Set(both.fills)).toEqual(new Set([1]));
+  const square = box(-0.7, -0.7, 1.4, 1.4);
+  const framed = (more: object, fill?: string): Drawing => ({
+    forms: [
+      {
+        ...{ d: square, evenOdd: false, line: { ...line, ...more } },
+        ...(fill === undefined ? {} : { fill }),
+      },
+    ],
+    outer: square,
+    bottom: 0.7,
+    holes: fill === undefined,
+  });
+  const faceOf = (solid: Solid, colour: number) =>
+    trianglesOf(solid)
+      .filter(({ normal, fill }) => normal[2] === 1 && fill === colour)
+      .reduce((sum, { area }) => sum + area, 0);
 
-  const none = solidOf({ ...drawing, forms: [alone] });
-  expect(none.positions).toHaveLength(0);
-  expect(none.border).toHaveLength(0);
-  // The rim is that of the contour.
-  expect(none.edges).toHaveLength(4 * 3 * 6);
+  it('lie over its fill and at the edge of the plate', () => {
+    const solid = solidOf(framed({ current: true }, 'blue'), 10);
+    expect(openEdges(trianglesOf(solid))).toEqual([]);
+    expect(solid.colours).toEqual(['blue', 'red']);
+    expect(solid.current).toEqual([false, true]);
+    expect(faceOf(solid, 0)).toBeCloseTo(1.44, 2);
+    expect(faceOf(solid, 1)).toBeCloseTo(2.56 - 1.44, 2);
+    const walls = trianglesOf(solid).filter(({ normal }) => normal[2] === 0);
+    expect(new Set(walls.map(({ fill }) => fill))).toEqual(new Set([1]));
+    // The rim is round the lines: four corners, in front, behind and across.
+    expect(solid.edges).toHaveLength(4 * 3 * 6);
+    expect(Math.max(...solid.edges)).toBeCloseTo(0.8, 2);
+    expect(solid.reach).toBeCloseTo(Math.hypot(0.8, 0.8), 2);
+  });
+
+  it('are a closed plate by themselves', () => {
+    const solid = solidOf(framed({}), 10);
+    expect(openEdges(trianglesOf(solid))).toEqual([]);
+    expect(solid.colours).toEqual(['red']);
+    expect(faceOf(solid, 0)).toBeCloseTo(2.56 - 1.44, 2);
+    // A link comes to the outer edge of the line, and through the middle.
+    const reach = (x: number, z: number) =>
+      solidReach(solid, 0.1, new Vector3(x, 0, z).normalize());
+    expect(reach(1, 0)).toBeCloseTo(0.8, 2);
+    expect(reach(0, 1)).toBe(1);
+  });
+
+  it('share a plate among sizes that are close, when they are in px', () => {
+    const growing = framed({});
+    expect(solidOf(growing, 40)).toBe(solidOf(growing, 10));
+    const fixed = framed({ width: 1.5, fixed: true });
+    expect(solidOf(fixed, 11)).toBe(solidOf(fixed, 10));
+    expect(solidOf(fixed, 40)).not.toBe(solidOf(fixed, 10));
+    for (const size of [3, 8, 10, 14, 22, 40, 100]) {
+      const width = 2 * (Math.max(...solidOf(fixed, size).edges) - 0.7) * size;
+      expect(width / 1.5).toBeGreaterThan(0.75);
+      expect(width / 1.5).toBeLessThan(1.25);
+    }
+  });
+
+  it('end at a width of ten sizes, and never fall out of the plate', () => {
+    const wide = solidOf(framed({ width: 1e7 }), 10);
+    expect(wide.reach).toBeLessThan(16);
+    const thin = solidOf(framed({ width: 1e-5 }), 10);
+    expect(openEdges(trianglesOf(thin))).toEqual([]);
+    expect(thin.positions.length).toBeGreaterThan(0);
+  });
 });
 
 it("has the node's place at its middle, and the size of the picture", () => {
   const shape = svgShape('<svg><path d="M100 50H140V60L130 80H100Z"/></svg>');
-  const { positions } = solidOf(shape.drawing as Drawing);
+  const { positions } = solidOf(shape.drawing as Drawing, 10);
   const along = (axis: number) => positions.filter((_, i) => i % 3 === axis);
   for (const axis of [0, 1, 2]) {
     const values = along(axis);
@@ -179,7 +237,7 @@ describe('a mesh', () => {
   };
 
   it('keeps its proportions, is flat and has each edge once', () => {
-    const solid = solidOf(mesh)!;
+    const solid = solidOf(mesh, 10)!;
     const triangles = trianglesOf(solid);
     const middle = [102, 1, 0.5];
     const radius = Math.hypot(2, 1, 0.5);
@@ -203,14 +261,14 @@ describe('a mesh', () => {
   it('has the colour of the node, else grey, without one of its own', () => {
     for (const color of [undefined, 'no colour', 'var(--x)', 7]) {
       const given = { ...mesh, color } as GraphMesh;
-      expect(solidOf(given)!.colours).toEqual(['#8a8883']);
-      expect(solidOf(given)!.current).toEqual([true]);
+      expect(solidOf(given, 10)!.colours).toEqual(['#8a8883']);
+      expect(solidOf(given, 10)!.current).toEqual([true]);
     }
   });
 
   it('is made of very large numbers too', () => {
     const corners = [-1e308, 0, 0, 1e308, 0, 0, 0, 1e308, 0];
-    const { positions } = solidOf({ corners, triangles: [0, 1, 2] })!;
+    const { positions } = solidOf({ corners, triangles: [0, 1, 2] }, 10)!;
     expect(positions.every(Number.isFinite)).toBe(true);
     expect(Math.hypot(positions[0]!, positions[1]!)).toBeCloseTo(1);
   });
@@ -232,6 +290,6 @@ describe('a mesh', () => {
     ['a claimed length', claimed, triangles],
     ['a claimed number of triangles', corners, claimed],
   ])('cannot be used with %s', (_, corners, triangles) => {
-    expect(solidOf({ corners, triangles } as GraphMesh)).toBeNull();
+    expect(solidOf({ corners, triangles } as GraphMesh, 10)).toBeNull();
   });
 });
