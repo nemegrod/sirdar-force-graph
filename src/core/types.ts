@@ -16,7 +16,7 @@ export interface GraphNode {
   /**
    * The fill of a circle, square, sphere or cube, any CSS colour; `--sfg-node`
    * when omitted. An SVG shape takes it where the SVG says `currentColor`, and a
-   * mesh when it has no `color` of its own.
+   * mesh when it has neither a `color` of its own nor `parts`.
    */
   readonly color?: string | undefined;
   /** `circle` when omitted. */
