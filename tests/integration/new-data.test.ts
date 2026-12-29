@@ -118,6 +118,31 @@ describe('(c) the layout and the camera', () => {
     },
   );
 
+  it('arranges again for another level, in rows and not in force', async () => {
+    const { graph } = await open({ settings: { layout: { kind: 'layered' } } });
+    const y = (name: string) => at(name)[1];
+    // By its links it is far down; no other node gives a level.
+    const moved = async (act: () => void) => {
+      const old = places().get('Machine');
+      act();
+      await vi.waitFor(() => expect(places().get('Machine')).not.toBe(old), {
+        timeout: 4000,
+      });
+      await settled();
+    };
+    await moved(() =>
+      graph.update({ nodes: altered('Machine', { level: 0 }) }),
+    );
+    const others = names().filter((name) => name !== 'Machine');
+    for (const name of others) expect(y('Machine')).toBeLessThan(y(name));
+
+    await moved(() => graph.setLayout('force'));
+    const before = places();
+    graph.update({ nodes: altered('Machine', { level: 4 }) });
+    await settled();
+    expect(places()).toEqual(before);
+  });
+
   it('fits the graph when no node was shown before', async () => {
     const { graph } = await open({ nodes: [], links: [] });
     expect(graph.state().message).toBe('noNodes');

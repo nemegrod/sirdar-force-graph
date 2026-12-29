@@ -26,7 +26,7 @@ const node = (
   id: string,
   group: string | null = null,
   radius = 8,
-): LayoutNode => ({ id, group, radius, reach: radius + 6 });
+): LayoutNode => ({ id, group, level: null, radius, reach: radius + 6 });
 const nodesOf = (...ids: string[]) => ids.map((id) => node(id));
 /** `'a>b'` is a link from a to b. */
 const linksOf = (...specs: string[]): LayoutLink[] =>
@@ -91,6 +91,47 @@ function expectTargetPerNode(map: Targets, nodes: readonly LayoutNode[]) {
 // r has two links down to a and b; a has one to c.
 const tree = nodesOf('c', 'a', 'r', 'b');
 const treeLinks = linksOf('r>a', 'r>b', 'a>c');
+
+describe('given levels', () => {
+  /** `'a:3'` is a node with the level 3, `'a'` one without. */
+  const given = (...specs: string[]) =>
+    specs.map((spec) => {
+      const [id = '', level] = spec.split(':');
+      return { ...node(id), level: level === undefined ? null : Number(level) };
+    });
+  const levelsOf = (nodes: LayoutNode[], links: LayoutLink[], focus?: string) =>
+    Object.fromEntries(layoutLevels(nodes, links, focus ?? null));
+
+  it('put the few above the many that point at them', () => {
+    const nodes = given('a:1', 'b:1', 'c:1', 'few:0');
+    const links = linksOf('a>few', 'b>few', 'c>few');
+    const rows = targets('layered', nodes, links);
+    const rings = targets('radial', nodes, links);
+    expect(ring(rings, 'few')).toBe(0);
+    for (const id of ['a', 'b', 'c']) {
+      expect(row(rows, id)).toBeGreaterThan(row(rows, 'few'));
+      expect(ring(rings, id)).toBeGreaterThan(0);
+    }
+  });
+
+  it('are the only rule, close gaps, and leave the others for the last', () => {
+    const nodes = given('x', 'b:7', 'a:2', 'c:900000000', 'y', 'd:7');
+    const expected = { a: 0, b: 1, d: 1, c: 2, x: 3, y: 3 };
+    expect(levelsOf(nodes, [])).toEqual(expected);
+    expect(levelsOf(nodes, linksOf('x>a', 'x>y', 'c>b'), 'y')).toEqual(
+      expected,
+    );
+    expectTargetPerNode(targets('layered', nodes), nodes);
+    expectTargetPerNode(targets('radial', nodes), nodes);
+  });
+
+  it('count for nothing in clusters', () => {
+    const plain = nodesOf('a', 'b');
+    expect(targets('grouped', given('a:3', 'b'))).toEqual(
+      targets('grouped', plain),
+    );
+  });
+});
 
 describe('roots and levels', () => {
   it('counts links from the nodes nothing points at, in either direction', () => {
@@ -438,9 +479,10 @@ describe('any graph', () => {
 function load(data: GraphData) {
   const graph = graphOf(data);
   const nodes = [...graph.nodes.values()].map(
-    ({ id, group, radius, square }): LayoutNode => ({
+    ({ id, group, level, radius, square }): LayoutNode => ({
       id,
       group,
+      level,
       radius,
       reach: nodeReach(radius, square, 6),
     }),

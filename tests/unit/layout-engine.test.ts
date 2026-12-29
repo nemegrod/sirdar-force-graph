@@ -85,9 +85,9 @@ describe('a settled layout', () => {
     // More than the steps of a whole run.
     layout.advance(300);
     // The engine's nodes have the places; the graph's say the groups.
-    return [...graph.nodes.values()].map(({ id, group }) => {
+    return [...graph.nodes.values()].map(({ id, group, level }) => {
       const { x, y, radius, reach } = layout.node(id);
-      return { id, group, radius, reach, x, y };
+      return { id, group, level, radius, reach, x, y };
     });
   };
 

@@ -35,6 +35,7 @@ describe('a node', () => {
       color: null,
       pattern: 'none',
       border: null,
+      level: null,
       terms: ['n'],
       linkCount: 0,
     });
@@ -106,6 +107,13 @@ describe('a node', () => {
         ? { color: 'teal', width: 2.5, dashed: true }
         : { ...plain, ...expected },
     );
+  });
+
+  it('has a level that is a whole number from 0, or none', () => {
+    for (const level of [0, 3]) expect(node({ level }).level).toBe(level);
+    for (const level of [-1, 1.5, NaN, Infinity, '2', null]) {
+      expect(node({ level })).toEqual(node());
+    }
   });
 
   it('has no border with width 0, on a picture and for what is none', () => {

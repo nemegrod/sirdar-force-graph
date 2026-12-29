@@ -60,6 +60,7 @@ describe('the difference between two graphs', () => {
   const nothing = {
     structure: false,
     groups: false,
+    levels: false,
     size: false,
     size3D: false,
     look: none,
@@ -86,7 +87,11 @@ describe('the difference between two graphs', () => {
     });
   });
 
-  it('tells group, size and look apart', () => {
+  it('tells group, level, size and look apart', () => {
+    expect(differ([{ ...a, level: 0 }, b, c], links)).toEqual({
+      ...nothing,
+      levels: true,
+    });
     expect(differ([{ ...a, group: 'g' }, b, c], links)).toEqual({
       ...nothing,
       groups: true,

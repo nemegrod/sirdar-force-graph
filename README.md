@@ -24,6 +24,7 @@ Licence: [Apache License 2.0](LICENSE).
 - [Use it](#use-it)
 - [Giving data anew](#giving-data-anew)
 - [Pictures and 3D forms](#pictures-and-3d-forms)
+- [Levels](#levels)
 - [Many nodes](#many-nodes)
 - [Reference](#reference): [nodes](#nodes), [links](#links), [settings](#settings), [options and props](#options-and-props), [commands](#commands), [state](#state), [texts](#texts), [CSS variables](#css-variables)
 - [Colours](#colours), [your own content](#your-own-content), [keyboard and pointer](#keyboard-and-pointer)
@@ -388,6 +389,42 @@ Make a shape or a mesh once, outside the render, and give the same object to all
 
 The package draws pictures and meshes in the colours that they and their nodes have, in 3D under its light. No CSS variable replaces them, and nothing checks their contrast. A black icon can disappear on a dark `--sfg-background`, and a pale one on a white. See to it that they read on the backgrounds you use, at the size they are drawn, or give a picture a plate.
 
+## Levels
+
+The layouts "Layered" and "Radial" put a node in a row or on a ring by its distance in links from a root: the node you focus on, or else one that no link points to. Where your links run the other way, or say nothing about rank, give the nodes a `level`:
+
+```ts
+import type { GraphLink, GraphNode } from 'sirdar-force-graph';
+
+export const nodes: GraphNode[] = [
+  { id: 'fruit', level: 0 },
+  { id: 'apple', level: 1 },
+  { id: 'pear', level: 1 },
+];
+export const links: GraphLink[] = [
+  { source: 'apple', target: 'fruit' },
+  { source: 'pear', target: 'fruit' },
+];
+```
+
+`fruit` is now the top row, and in the middle in "Radial".
+
+- As soon as one node on screen has a `level`, the levels are the only rule. Links, roots and the focused node no longer count for rows and rings.
+- A node without a `level` then comes after the last one: in the lowest row, or on the outermost ring.
+- Only the order counts. Levels that no node on screen has take no room.
+- `level` does nothing in the layouts "Force" and "Grouped", nor in 3D.
+
+The layout menu describes the two layouts by steps from the root nodes, which is then no longer true. Say what your levels mean instead:
+
+```ts
+export const settings = {
+  texts: {
+    layoutLayeredLine: 'Rows from the top, from the general to the special.',
+    layoutRadialLine: 'Rings from the middle, from the general to the special.',
+  },
+};
+```
+
 ## Many nodes
 
 A graph with several hundred nodes on screen is hard to read. With a limit it shows the first of them, and people go on from there:
@@ -463,6 +500,7 @@ The question goes by itself at a press or a wheel turn on the graph, at new data
 | `pattern`     | `'none'`, `'dot'`, `'hatch'`       | `'none'`      | On top of `color`, and only where that is drawn; for those who do not tell colours apart                                         |
 | `border`      | `NodeBorder`                       | None          | A line inside the edge of a circle or square in 2D; see below                                                                    |
 | `group`       | `string`                           | None          | The cluster of the node in the layout "Grouped", and nothing else                                                                |
+| `level`       | `number`                           | None          | The row or ring of the node in the layouts "Layered" and "Radial", a whole number from 0; see [Levels](#levels)                  |
 | `searchTerms` | `string[]`                         | None          | More texts that the search finds the node by; never displayed                                                                    |
 | `caption`     | `string`                           | None          | A word or two on what the node is, in the search result                                                                          |
 | `description` | `string`                           | The `caption` | Spoken after the label; `''` adds nothing                                                                                        |

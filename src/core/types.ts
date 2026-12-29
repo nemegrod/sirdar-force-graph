@@ -33,6 +33,13 @@ export interface GraphNode {
    * SVG shape and the forms in 3D have none.
    */
   readonly border?: NodeBorder | undefined;
+  /**
+   * A whole number from 0: the row from the top in the layout "layered" and the
+   * ring from the middle in "radial", in 2D. Once a shown node has one, links
+   * and the focused node do not count for the rows and rings, levels that no
+   * shown node has take no room, and nodes without one come last.
+   */
+  readonly level?: number | undefined;
   /** Further texts that the search finds the node by; never displayed. */
   readonly searchTerms?: readonly string[] | undefined;
   /** A word or two on what the node is, displayed in the search result. */

@@ -17,6 +17,7 @@ The first version.
 - An SVG as the shape of a node, and in 3D a tile cut from it, a sphere, a cube or a mesh of your own.
 - The `color` of a node goes into its picture where the SVG says `currentColor`, so that one shape serves every colouring. A mesh without a colour takes the `color` of the node too; before, it was grey.
 - A circle or square can have a `border` inside its edge, solid or dashed, with a colour and a width of its own; in 2D only. The type `NodeBorder` is new.
+- A node can give its `level`, which is its row in the layout "Layered" and its ring in "Radial", in place of the rule by links and roots.
 - A limit for how many nodes are shown at once, `limit.nodes`, and a question before an expansion passes it. In React with a slider, the numbers in the status row and the question as a dialog, which `limitQuestion={false}` leaves to the application. A node that the limit leaves out has a reason of the new kind `'limit'`: code that reads the kinds of `HiddenReason` one by one, with a check that none is missing, has to name it to compile.
 - `pin(id)` pins a node where it stands, as a drag does where it is dropped.
 - A mesh can have several colours: `parts` in place of `triangles`, each with a `color` of its own. The `color` of the node has no effect on such a mesh. `GraphMesh` is now one of two types, `WholeMesh` or `MeshOfParts`, so code that reads its `triangles`, or extends it as an interface, has to say which of them it means.

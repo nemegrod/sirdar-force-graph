@@ -22,6 +22,8 @@ export interface ModelNode extends NodeForms {
   readonly pattern: 'none' | 'dot' | 'hatch';
   /** Null for none, and on a picture. */
   readonly border: ModelBorder | null;
+  /** A whole number from 0, in the layouts with rows or rings. */
+  readonly level: number | null;
   /** Label and search terms, trimmed and lower-cased, without blank ones. */
   readonly terms: readonly string[];
   /** Links of the full graph that touch the node, a loop once. */

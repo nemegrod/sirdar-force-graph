@@ -135,6 +135,7 @@ function toModelNode(
     color: colourOf(node.color),
     pattern: pattern === 'dot' || pattern === 'hatch' ? pattern : 'none',
     border: forms.picture === null ? borderOf(node.border, size) : null,
+    level: levelOf(node.level),
     terms: [label, ...(Array.isArray(searchTerms) ? searchTerms : [])].flatMap(
       (term: unknown) => textOf(term)?.trim().toLowerCase() || [],
     ),
@@ -178,6 +179,10 @@ function positive(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
     ? value
     : null;
+}
+
+function levelOf(value: unknown): number | null {
+  return Number.isInteger(value) && Number(value) >= 0 ? Number(value) : null;
 }
 
 function colourOf(value: unknown): string | null {

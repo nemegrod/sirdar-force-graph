@@ -217,8 +217,8 @@ export class LayoutEngine {
       layout,
       [...nodes].map((id) => {
         const node = this.node(id);
-        const group = this.graph.nodes.get(id)?.group ?? null;
-        return { id, group, radius: roomOf(node), reach: node.reach };
+        const { group = null, level = null } = this.graph.nodes.get(id) ?? {};
+        return { id, group, level, radius: roomOf(node), reach: node.reach };
       }),
       links,
       { focusRoot, linkDistance, minLinkLength },

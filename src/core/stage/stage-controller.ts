@@ -674,7 +674,9 @@ export class StageController {
       const { diff } = input;
       if (
         diff?.structure === true ||
-        (diff?.groups === true && input.state.layout === 'grouped')
+        (diff?.groups === true && input.state.layout === 'grouped') ||
+        (diff?.levels === true &&
+          (input.state.layout === 'layered' || input.state.layout === 'radial'))
       ) {
         this.following = false;
         return { alpha: DATA_HEAT };

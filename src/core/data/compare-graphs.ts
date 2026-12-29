@@ -9,6 +9,8 @@ export interface GraphDiff {
   readonly structure: boolean;
   /** A node is in another group. */
   readonly groups: boolean;
+  /** A node gives another level. */
+  readonly levels: boolean;
   /** A node has another size or form in 2D. */
   readonly size: boolean;
   /** A node has another size or form in 3D. */
@@ -26,6 +28,7 @@ export function compareGraphs(before: Graph, after: Graph): GraphDiff | null {
     before.nodes.size !== after.nodes.size ||
     before.links.length !== after.links.length;
   let groups = false;
+  let levels = false;
   let size = false;
   let size3D = false;
   let unseen = false;
@@ -39,6 +42,7 @@ export function compareGraphs(before: Graph, after: Graph): GraphDiff | null {
       continue;
     }
     if (old.group !== node.group) groups = true;
+    if (old.level !== node.level) levels = true;
     // Equal drawings and meshes are one object since the intake.
     const resized =
       old.radius !== node.radius ||
@@ -61,8 +65,8 @@ export function compareGraphs(before: Graph, after: Graph): GraphDiff | null {
   }
 
   // A node with another size or form is among the nodes.
-  return structure || groups || unseen || nodes.size + links.size > 0
-    ? { structure, groups, size, size3D, look: { nodes, links } }
+  return structure || groups || levels || unseen || nodes.size + links.size > 0
+    ? { structure, groups, levels, size, size3D, look: { nodes, links } }
     : null;
 }
 
