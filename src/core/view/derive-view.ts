@@ -1,20 +1,21 @@
 import type { Graph, NodeId } from '../data/graph.js';
 import { companionsOf } from './companions.js';
-import { hiddenInView, hiddenReasonsOf } from './hidden-reasons.js';
+import {
+  hiddenInView,
+  hiddenReasonsOf,
+  shownNodesOf,
+} from './hidden-reasons.js';
 import type { DerivedView, NodeOffers, ShownBy } from './types.js';
 
 /**
  * Derives what is shown. The application's filter and removal decide what may be
- * shown; focus, collapse and hide choose within that, and nothing else hides
- * anything.
+ * shown; focus, collapse and hide choose within that, a node limit cuts what is
+ * left, and nothing else hides anything.
  */
 export function deriveView(graph: Graph, by: ShownBy): DerivedView {
-  const { focus, removed, filter } = by;
+  const { focus, removed, filter, over } = by;
 
-  const shownNodes = new Set<NodeId>();
-  for (const node of graph.nodes.values()) {
-    if (hiddenReasonsOf(node, by).length === 0) shownNodes.add(node.id);
-  }
+  const shownNodes = shownNodesOf(graph, by);
 
   const hidden = hiddenInView(by);
   let hiddenCount = 0;
@@ -23,7 +24,9 @@ export function deriveView(graph: Graph, by: ShownBy): DerivedView {
   let filteredMembers = 0;
   for (const id of focus?.members ?? []) {
     if (id === focus?.root || shownNodes.has(id)) continue;
-    if (!removed.has(id) && !hidden.has(id)) filteredMembers += 1;
+    if (!removed.has(id) && !hidden.has(id) && !over.has(id)) {
+      filteredMembers += 1;
+    }
   }
 
   return {

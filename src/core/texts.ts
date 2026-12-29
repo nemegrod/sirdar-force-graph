@@ -125,6 +125,23 @@ export interface GraphTexts {
   readonly resetLayout: string;
   readonly resetLayoutLine: string;
 
+  // The node limit
+  /** The reason of a node that the limit leaves out. */
+  readonly reasonLimit: string;
+  /** How many are shown, of how many there would be without the limit. */
+  readonly limitCount: (shown: number, all: number) => string;
+  readonly nodeLimit: string;
+  /** Asks whether to expand the node. */
+  readonly limitQuestion: OfName;
+  /** How many nodes an expansion adds, and the limit. */
+  readonly limitAdds: (count: number, limit: number) => string;
+  readonly limitRoomFor: OfCount;
+  readonly limitMakeRoom: string;
+  readonly limitMakeRoomLine: OfCount;
+  readonly limitNoRoom: string;
+  readonly limitFocus: string;
+  readonly limitCancel: string;
+
   // The notice of the 3D graph and its gestures
   readonly loading3D: string;
   readonly noWebGL: string;
@@ -153,6 +170,8 @@ const menuKeys = (hasMenu: boolean): readonly string[] =>
 const ESCAPE_KEY =
   'Escape clears the highlight, else shows the full graph, else clears the ' +
   'selection.';
+
+const nodesOf: OfCount = (count) => (count === 1 ? '1 node' : `${count} nodes`);
 
 /** The English texts, each in use where the application gives none. */
 export const DEFAULT_TEXTS: GraphTexts = {
@@ -296,6 +315,20 @@ export const DEFAULT_TEXTS: GraphTexts = {
   layoutGroupedLine: 'One cluster for each group.',
   resetLayout: 'Reset layout',
   resetLayoutLine: 'Arrange again and release all pins.',
+
+  reasonLimit: 'Over the limit',
+  limitCount: (shown, all) => `Limit: ${shown} of ${nodesOf(all)}`,
+  nodeLimit: 'Node limit',
+  limitQuestion: (name) => `Expand ${name}?`,
+  limitAdds: (count, limit) =>
+    `This adds ${nodesOf(count)}, past the limit of ${limit}.`,
+  limitRoomFor: (count) =>
+    `Only ${count} of them ${count === 1 ? 'finds' : 'find'} room.`,
+  limitMakeRoom: 'Make room',
+  limitMakeRoomLine: (count) => `Hides ${nodesOf(count)} with a single link.`,
+  limitNoRoom: 'No node can make way.',
+  limitFocus: 'Focus on the node instead',
+  limitCancel: 'Cancel',
 
   loading3D: 'Loading 3D…',
   noWebGL:

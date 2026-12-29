@@ -1,8 +1,19 @@
 import type { Filter, Graph, NodeId } from '../data/graph.js';
 import { isLayout } from '../settings.js';
-import type { ResolvedSettings, SliderRange } from '../types.js';
+import type {
+  ExpansionAnswer,
+  ResolvedSettings,
+  SliderRange,
+} from '../types.js';
 import { companionsOf, leftAlone } from './companions.js';
 import { hiddenInView, hiddenReasonsOf, isShown } from './hidden-reasons.js';
+import {
+  decideOver,
+  exchange,
+  NONE_CALLED,
+  NONE_OVER,
+  planExpansion,
+} from './limit.js';
 import type {
   FocusState,
   Point3D,
@@ -26,9 +37,18 @@ export function viewReducer(
 ): ViewState {
   if ('node' in action && !graph.nodes.has(action.node)) return state;
   if ('value' in action && !Number.isFinite(action.value)) return state;
+  // Any other action on the view answers a question that waits with "cancel".
+  const leavesQuestion =
+    action.type === 'dismissNotice' ||
+    action.type === 'expandNode' ||
+    action.type === 'answerExpansion';
+  const start =
+    state.asking === null || leavesQuestion
+      ? state
+      : { ...state, asking: null };
   return keepSame(
     state,
-    new Reduction(graph, filter, settings).apply(state, action),
+    new Reduction(graph, filter, settings).apply(start, action),
   );
 }
 
@@ -67,6 +87,8 @@ class Reduction {
         return this.focus(state, action.node);
       case 'expandNode':
         return this.expand(state, action.node);
+      case 'answerExpansion':
+        return this.answer(state, action.answer);
       case 'collapseNode':
         return this.collapse(state, action.node);
       case 'hideNode':
@@ -80,7 +102,7 @@ class Reduction {
       case 'showFullGraph':
         return this.endFocus({ ...state, awaiting: null }, null);
       case 'bringAllBack':
-        return bringAllBack(state);
+        return this.decide(bringAllBack(state));
 
       case 'setNodeLabels':
         return { ...state, nodeLabels: action.on };
@@ -115,6 +137,15 @@ class Reduction {
           repulsion: toStep(action.value, sliders.repulsion),
           layoutCommit: state.layoutCommit + (action.final ? 1 : 0),
         };
+      case 'setLimit': {
+        const { value } = action;
+        return state.limit === null ||
+          state.limit === value ||
+          !Number.isInteger(value) ||
+          value < 1
+          ? state
+          : this.decide({ ...state, limit: value });
+      }
 
       case 'pinNode':
         return { ...state, pins: new Set(state.pins).add(action.node) };
@@ -154,14 +185,21 @@ class Reduction {
       case 'filterChanged':
         return this.letIn(state, action.committedSeq);
       case 'dataChanged':
-        return this.dropGone(state);
+        return this.decide(this.dropGone(state));
       case 'settingsChanged':
-        return startAnew(state, action.changed);
+        return action.changed.limit === undefined
+          ? startAnew(state, action.changed)
+          : this.decide(startAnew(state, action.changed));
     }
   }
 
-  private by({ focus, hidden, removed }: ViewState): ShownBy {
-    return { focus, hidden, removed, filter: this.filter };
+  private by({ focus, hidden, removed, over }: ViewState): ShownBy {
+    return { focus, hidden, removed, over, filter: this.filter };
+  }
+
+  /** Decides anew whom the limit leaves out. */
+  private decide(state: ViewState): ViewState {
+    return { ...state, over: decideOver(this.graph, state, this.filter) };
   }
 
   private shows(state: ViewState, node: NodeId): boolean {
@@ -180,7 +218,7 @@ class Reduction {
   private focus(state: ViewState, root: NodeId): ViewState {
     if (state.removed.has(root) || this.filter.nodes.has(root)) return state;
     const neighbours = this.neighbours(root);
-    return {
+    return this.decide({
       ...state,
       focus: {
         root,
@@ -191,18 +229,52 @@ class Reduction {
       },
       camera: { seq: state.camera.seq + 1, kind: 'fitAndFollow' },
       awaiting: null,
-    };
+    });
   }
 
   private expand(state: ViewState, node: NodeId): ViewState {
     if (!this.shows(state, node)) return state;
+    const plan = planExpansion(this.graph, state, this.filter, node);
+    return plan?.asks === true
+      ? { ...state, asking: node }
+      : this.bringIn({ ...state, asking: null }, node, plan?.comes ?? []);
+  }
 
+  private answer(state: ViewState, answer: ExpansionAnswer): ViewState {
+    const { asking } = state;
+    if (asking === null) return state;
+    const answered = { ...state, asking: null };
+    if (answer === 'cancel') return answered;
+    if (answer === 'focus') return this.focus(answered, asking);
+    const plan = planExpansion(this.graph, state, this.filter, asking);
+    if (answer !== 'makeRoom' || plan === null || plan.fits === 0) return state;
+    const { comes, fits, hides } = plan;
+    const next = this.bringIn(
+      hide(answered, hides),
+      asking,
+      comes.slice(0, fits),
+    );
+    return { ...next, over: new Set([...next.over, ...comes.slice(fits)]) };
+  }
+
+  /** Shows the neighbours of a node; `comes` are those that a limit admits. */
+  private bringIn(
+    state: ViewState,
+    node: NodeId,
+    comes: readonly NodeId[],
+  ): ViewState {
     const neighbours = this.neighbours(node);
     const joined =
       state.focus === null
         ? state
         : { ...state, focus: join(state.focus, neighbours, node) };
-    const next = withHidden(joined, without(hiddenInView(joined), neighbours));
+    const next = callFor(
+      withHidden(
+        { ...joined, over: without(state.over, comes) },
+        without(hiddenInView(joined), neighbours),
+      ),
+      comes,
+    );
 
     // A notice only when nothing new is shown. An expansion that shows some and
     // not all gets none: the counts that are always in view cover the others.
@@ -232,6 +304,7 @@ class Reduction {
     return {
       ...next,
       removed: new Set(next.removed).add(node),
+      called: next.called.filter((id) => id !== node),
       focus: next.focus && {
         ...next.focus,
         removed: new Set(next.focus.removed).add(node),
@@ -247,16 +320,18 @@ class Reduction {
    */
   private endFocus(state: ViewState, thenCentre: NodeId | null): ViewState {
     if (state.focus === null) return state;
-    const full = { ...state, focus: null };
-    return {
+    // Judged without the limit, which must hide nobody for good.
+    const full = { ...state, focus: null, over: NONE_OVER };
+    return this.decide({
       ...hide(full, leftAlone(this.graph, this.by(full), state.focus.removed)),
       camera: { seq: state.camera.seq + 1, kind: 'restore', thenCentre },
-    };
+    });
   }
 
   /**
    * Undoes what hides the node, and nothing more. A removed node stays away.
-   * What the application's filter keeps away waits until that lets it in.
+   * What the application's filter keeps away waits until that lets it in. When
+   * a limit leaves no room, another node gives way.
    */
   private reveal(state: ViewState, id: NodeId, focus: boolean): ViewState {
     const node = this.graph.nodes.get(id);
@@ -266,24 +341,35 @@ class Reduction {
 
     const filtered = reasons.includes('filtered');
     if (focus && !filtered) {
-      return this.focus({ ...state, hidden: without(state.hidden, [id]) }, id);
+      const back = { ...state, hidden: without(state.hidden, [id]) };
+      return this.focus(callFor(back, [id]), id);
     }
     const awaiting = filtered ? { node: id, focus } : null;
     let next: ViewState = { ...state, awaiting };
-    if (reasons.includes('notInFocus')) {
+    const ends = reasons.includes('notInFocus');
+    if (ends) {
       next = this.endFocus(next, filtered ? null : id);
     } else if (!filtered) {
       next = centreOn(next, id);
     }
     // Last, because the full graph has hidden nodes of its own.
-    return withHidden(next, without(hiddenInView(next), [id]));
+    next = withHidden(next, without(hiddenInView(next), [id]));
+    if (state.limit === null || filtered) return next;
+    next = callFor(next, [id]);
+    if (ends) return this.decide(next);
+    const over = exchange(this.graph, next, this.filter, id);
+    return over === null ? state : { ...next, over };
   }
 
   /** The node that "Show it" waits for is shown when the filter allows it. */
   private letIn(state: ViewState, committedSeq: number): ViewState {
     const { awaiting, camera } = state;
-    if (awaiting === null || this.filter.nodes.has(awaiting.node)) return state;
-    const next = { ...state, awaiting: null };
+    if (awaiting === null || this.filter.nodes.has(awaiting.node)) {
+      return this.decide(state);
+    }
+    const next = this.decide(
+      callFor({ ...state, awaiting: null }, [awaiting.node]),
+    );
     if (awaiting.focus) return this.focus(next, awaiting.node);
     if (!this.shows(next, awaiting.node)) return next;
     // One movement for both, when the return has not been drawn yet.
@@ -305,6 +391,7 @@ class Reduction {
       removed: kept(state.removed),
       pins: kept(state.pins),
       pins3D: new Map([...state.pins3D].filter(([id]) => has(id))),
+      called: state.called.filter(has),
       awaiting: awaiting !== null && has(awaiting.node) ? awaiting : null,
       focus: focus && {
         root: focus.root,
@@ -340,6 +427,7 @@ function startAnew(state: ViewState, changed: StartingValues): ViewState {
       ...state,
       ...values,
       layoutCommit: state.layoutCommit + (slid ? 1 : 0),
+      called: values.limit === null ? NONE_CALLED : state.called,
     },
     layout ?? state.layout,
   );
@@ -347,7 +435,18 @@ function startAnew(state: ViewState, changed: StartingValues): ViewState {
 
 /** Hides the nodes in the view in question: the focus, else the full graph. */
 function hide(state: ViewState, nodes: readonly NodeId[]): ViewState {
-  return withHidden(state, new Set([...hiddenInView(state), ...nodes]));
+  const gone = new Set(nodes);
+  return {
+    ...withHidden(state, new Set([...hiddenInView(state), ...nodes])),
+    called: state.called.filter((id) => !gone.has(id)),
+  };
+}
+
+/** Puts nodes before all others that were called for, while there is a limit. */
+function callFor(state: ViewState, nodes: readonly NodeId[]): ViewState {
+  return state.limit === null
+    ? state
+    : { ...state, called: [...new Set([...nodes, ...state.called])] };
 }
 
 function withHidden(state: ViewState, hidden: ReadonlySet<NodeId>): ViewState {
@@ -421,6 +520,8 @@ function keepSame(before: ViewState, after: ViewState): ViewState {
     removed: sameSet(before.removed, after.removed),
     pins: sameSet(before.pins, after.pins),
     pins3D: sameMap(before.pins3D, after.pins3D, samePoint),
+    over: sameSet(before.over, after.over),
+    called: sameList(before.called, after.called),
     focus:
       before.focus === null || after.focus === null
         ? after.focus
@@ -451,6 +552,13 @@ function orSame<T extends object>(before: T, after: T): T {
 
 function sameSet<T>(before: ReadonlySet<T>, after: ReadonlySet<T>) {
   return before.size === after.size && [...after].every((id) => before.has(id))
+    ? before
+    : after;
+}
+
+function sameList<T>(before: readonly T[], after: readonly T[]) {
+  return before.length === after.length &&
+    after.every((item, index) => item === before[index])
     ? before
     : after;
 }

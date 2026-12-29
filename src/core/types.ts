@@ -151,6 +151,18 @@ export interface ResolvedSettings {
     readonly repulsion: SliderRange;
     /** 30 to 200 in steps of 10. */
     readonly linkDistance: SliderRange;
+    /**
+     * 100 to 3000 in steps of 100, all of them whole numbers. It reaches out to
+     * a `limit.nodes` outside it.
+     */
+    readonly limit: SliderRange;
+  };
+  readonly limit: {
+    /**
+     * The most nodes that are shown at the start, a whole number from 1. Null,
+     * which is the default: no limit.
+     */
+    readonly nodes: number | null;
   };
   readonly spacing: {
     /** The room in px that a node keeps free around itself; 6. */
@@ -209,6 +221,9 @@ export type GraphNotice =
     }
   | { readonly seq: number; readonly kind: 'nothingToCollapse' };
 
+/** What to do with an expansion that would pass the node limit. */
+export type ExpansionAnswer = 'makeRoom' | 'focus' | 'cancel';
+
 /** What is open over the graph. */
 export type OpenPart =
   | {
@@ -239,6 +254,18 @@ export interface GraphState {
   /** Hidden in the view in question, removed ones not counted. */
   readonly hidden: number;
   readonly removed: number;
+  /** The node limit in force and how many nodes it leaves out; null: none. */
+  readonly limit: { readonly nodes: number; readonly over: number } | null;
+  /** An expansion that would pass the limit and waits for `answerExpansion`. */
+  readonly expansion: {
+    readonly node: GraphNode;
+    /** How many nodes it would add. */
+    readonly adds: number;
+    /** How many of them find room when others make way. */
+    readonly fits: number;
+    /** How many are hidden to make that room. */
+    readonly hides: number;
+  } | null;
   readonly message: 'noNodes' | 'nothingShown' | null;
   /** In the mode in view. */
   readonly anyPinned: boolean;
@@ -264,7 +291,7 @@ export interface GraphState {
 
 /** Why a node is not shown. */
 export interface HiddenReason {
-  readonly kind: 'removed' | 'notInFocus' | 'filtered' | 'hidden';
+  readonly kind: 'removed' | 'notInFocus' | 'filtered' | 'hidden' | 'limit';
   /** From the texts, or the application's own word. */
   readonly text: string;
 }
@@ -363,6 +390,11 @@ export interface ForceGraphHandle {
   focus(this: void, id: string): void;
   showFullGraph(this: void): void;
   expand(this: void, id: string): void;
+  /**
+   * Answers the expansion that `state().expansion` tells of: hides nodes with a
+   * single link to make room, focuses on the node instead, or does nothing.
+   */
+  answerExpansion(this: void, answer: ExpansionAnswer): void;
   collapse(this: void, id: string): void;
   hide(this: void, id: string): void;
   remove(this: void, id: string): void;
@@ -387,6 +419,8 @@ export interface ForceGraphHandle {
   /** `final` is false while a slider moves, and true when omitted. */
   setLinkDistance(this: void, value: number, final?: boolean): void;
   setRepulsion(this: void, value: number, final?: boolean): void;
+  /** A whole number from 1; nothing without a limit in force. */
+  setLimit(this: void, nodes: number): void;
   setNodeLabels(this: void, on: boolean): void;
   setLinkLabels(this: void, on: boolean): void;
 

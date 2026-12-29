@@ -20,7 +20,9 @@ describe('the settings', () => {
       sliders: {
         repulsion: { min: 50, max: 800, step: 50 },
         linkDistance: { min: 30, max: 200, step: 10 },
+        limit: { min: 100, max: 3000, step: 100 },
       },
+      limit: { nodes: null },
       spacing: { aroundNode: 6, minLinkLength: 40 },
       tile: { thickness: 4 },
       zoom: { min: 0.2, max: 4, maxFit: 1.5 },
@@ -71,6 +73,12 @@ describe('the settings', () => {
     [{ sliders: { repulsion: { min: 100, max: 10, step: 1 } } }],
     [{ sliders: { linkDistance: { min: 10, max: 100 } } }],
     [{ sliders: { linkDistance: { min: 10, max: 100, step: 0 } } }],
+    [{ limit: { nodes: 0 } }],
+    [{ limit: { nodes: 2.5 } }],
+    [{ limit: { nodes: '20' } }],
+    [{ limit: null }],
+    [{ sliders: { limit: { min: 0, max: 100, step: 10 } } }],
+    [{ sliders: { limit: { min: 1, max: 100, step: 0.5 } } }],
   ])('count %o as omitted', (given) => {
     expect(resolve(given)).toEqual(resolveSettings({}));
   });
@@ -89,6 +97,17 @@ describe('the settings', () => {
       sliders: { linkDistance: { min: 100, max: 300, step: 20 } },
     });
     expect(own.layout.linkDistance).toBe(100);
+  });
+
+  it('hold a node limit as given, and its slider reaches out to it', () => {
+    const slider = (nodes: number) => {
+      const { limit, sliders } = resolveSettings({ limit: { nodes } });
+      expect(limit).toEqual({ nodes });
+      return sliders.limit;
+    };
+    expect(slider(20)).toEqual({ min: 20, max: 3000, step: 100 });
+    expect(slider(250)).toEqual({ min: 100, max: 3000, step: 100 });
+    expect(slider(5000)).toEqual({ min: 100, max: 5000, step: 100 });
   });
 
   it('take the most that fitting enlarges into the zoom range', () => {

@@ -18,7 +18,9 @@ export const DEFAULT_SETTINGS: ResolvedSettings = {
   sliders: {
     repulsion: { min: 50, max: 800, step: 50 },
     linkDistance: { min: 30, max: 200, step: 10 },
+    limit: { min: 100, max: 3000, step: 100 },
   },
+  limit: { nodes: null },
   spacing: { aroundNode: 6, minLinkLength: 40 },
   tile: { thickness: 4 },
   zoom: { min: 0.2, max: 4, maxFit: 1.5 },
@@ -41,6 +43,7 @@ export function isLayout(kind: unknown): kind is LayoutKind {
 type Test = (value: number) => boolean;
 const notNegative: Test = (value) => value >= 0;
 const positive: Test = (value) => value > 0;
+const count: Test = (value) => value >= 1 && Number.isInteger(value);
 
 function number(value: unknown, fallback: number, usable: Test): number {
   return typeof value === 'number' && Number.isFinite(value) && usable(value)
@@ -62,10 +65,12 @@ function clamp(
 function range(
   given: SliderRange | undefined,
   fallback: SliderRange,
+  low: Test = notNegative,
+  other: Test = positive,
 ): SliderRange {
-  const min = number(given?.min, NaN, notNegative);
-  const max = number(given?.max, NaN, positive);
-  const step = number(given?.step, NaN, positive);
+  const min = number(given?.min, NaN, low);
+  const max = number(given?.max, NaN, other);
+  const step = number(given?.step, NaN, other);
   // False as well when one of them cannot be used.
   return min < max && step > 0 ? { min, max, step } : fallback;
 }
@@ -90,7 +95,8 @@ function frozenCopy(value: unknown): unknown {
 export function resolveSettings(
   given: GraphSettings | undefined,
 ): ResolvedSettings {
-  const { layout, sliders, spacing, tile, zoom, labels, insets } = given ?? {};
+  const { layout, sliders, limit, spacing, tile, zoom, labels, insets } =
+    given ?? {};
   const standard = DEFAULT_SETTINGS;
 
   const repulsion = range(sliders?.repulsion, standard.sliders.repulsion);
@@ -98,6 +104,10 @@ export function resolveSettings(
     sliders?.linkDistance,
     standard.sliders.linkDistance,
   );
+  const nodes = limit?.nodes;
+  const most =
+    typeof nodes === 'number' && count(nodes) ? nodes : standard.limit.nodes;
+  const limits = range(sliders?.limit, standard.sliders.limit, count, count);
   let scales = {
     min: number(zoom?.min, standard.zoom.min, positive),
     max: number(zoom?.max, standard.zoom.max, positive),
@@ -126,7 +136,17 @@ export function resolveSettings(
         positive,
       ),
     },
-    sliders: { repulsion, linkDistance },
+    sliders: {
+      repulsion,
+      linkDistance,
+      // Reaches out to the limit, which holds as given.
+      limit: {
+        min: Math.min(limits.min, most ?? limits.min),
+        max: Math.max(limits.max, most ?? limits.max),
+        step: limits.step,
+      },
+    },
+    limit: { nodes: most },
     spacing: {
       aroundNode: number(
         spacing?.aroundNode,
@@ -151,11 +171,7 @@ export function resolveSettings(
       ),
     },
     labels: {
-      maxLength: number(
-        labels?.maxLength,
-        standard.labels.maxLength,
-        (value) => value >= 1 && Number.isInteger(value),
-      ),
+      maxLength: number(labels?.maxLength, standard.labels.maxLength, count),
       hideLinkNamesBelow: number(
         labels?.hideLinkNamesBelow,
         standard.labels.hideLinkNamesBelow,

@@ -71,6 +71,7 @@ export function createForceGraph(
     focus: (node) => dispatch({ type: 'focusNode', node }),
     showFullGraph: () => dispatch({ type: 'showFullGraph' }),
     expand: (node) => dispatch({ type: 'expandNode', node }),
+    answerExpansion: (answer) => dispatch({ type: 'answerExpansion', answer }),
     collapse: (node) => dispatch({ type: 'collapseNode', node }),
     hide: (node) => dispatch({ type: 'hideNode', node }),
     remove: (node) => dispatch({ type: 'removeNode', node }),
@@ -90,6 +91,7 @@ export function createForceGraph(
       dispatch({ type: 'setLinkDistance', value, final }),
     setRepulsion: (value, final = true) =>
       dispatch({ type: 'setRepulsion', value, final }),
+    setLimit: (value) => dispatch({ type: 'setLimit', value }),
     setNodeLabels: (on) => dispatch({ type: 'setNodeLabels', on }),
     setLinkLabels: (on) => dispatch({ type: 'setLinkLabels', on }),
 

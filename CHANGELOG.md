@@ -18,3 +18,4 @@ The first version.
 - The `color` of a node goes into its picture where the SVG says `currentColor`, so that one shape serves every colouring. A mesh without a colour takes the `color` of the node too; before, it was grey.
 - A circle or square can have a `border` inside its edge, solid or dashed, with a colour and a width of its own; in 2D only. The type `NodeBorder` is new.
 - The strokes of an SVG are drawn as part of its picture in 2D, with their width, dashes, joins and ends; before, they were dropped, so an SVG with strokes looks different now. With `vector-effect="non-scaling-stroke"` a line has the same width at every `size`. Tiles in 3D do not have the lines yet.
+- A limit for how many nodes are shown at once, `limit.nodes`, and a question before an expansion passes it. A node that the limit leaves out has a reason of the new kind `'limit'`: code that reads the kinds of `HiddenReason` one by one, with a check that none is missing, has to name it to compile.

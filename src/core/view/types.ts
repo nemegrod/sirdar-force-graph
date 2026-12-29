@@ -1,5 +1,10 @@
 import type { Filter, ModelLink, NodeId } from '../data/graph.js';
-import type { GraphNotice, HiddenReason, LayoutKind } from '../types.js';
+import type {
+  ExpansionAnswer,
+  GraphNotice,
+  HiddenReason,
+  LayoutKind,
+} from '../types.js';
 
 export interface Point {
   readonly x: number;
@@ -64,10 +69,24 @@ export interface ViewState {
   readonly notice: GraphNotice | null;
   /** A node that shows as soon as the application's filter lets it in. */
   readonly awaiting: { readonly node: NodeId; readonly focus: boolean } | null;
+  /** The most nodes that are shown; null: no limit. */
+  readonly limit: number | null;
+  /** The nodes that only the limit leaves out. */
+  readonly over: ReadonlySet<NodeId>;
+  /**
+   * The nodes that an expansion or "Show it" has brought in: the last call
+   * first, those of one call in the order given.
+   */
+  readonly called: readonly NodeId[];
+  /** An expansion of this node would pass the limit, and waits for an answer. */
+  readonly asking: NodeId | null;
 }
 
 /** What decides which nodes and links are shown. */
-export type ShownBy = Pick<ViewState, 'focus' | 'hidden' | 'removed'> & {
+export type ShownBy = Pick<
+  ViewState,
+  'focus' | 'hidden' | 'removed' | 'over'
+> & {
   readonly filter: Filter;
 };
 
@@ -120,6 +139,8 @@ export type ViewAction =
       /** False while the slider is still moving. */
       readonly final: boolean;
     }
+  | { readonly type: 'setLimit'; readonly value: number }
+  | { readonly type: 'answerExpansion'; readonly answer: ExpansionAnswer }
   | { readonly type: 'dismissNotice'; readonly seq: number }
   | {
       /** The application's filter keeps others away than before. */
@@ -139,7 +160,12 @@ export type ViewAction =
 export type StartingValues = Partial<
   Pick<
     ViewState,
-    'layout' | 'linkDistance' | 'repulsion' | 'nodeLabels' | 'linkLabels'
+    | 'layout'
+    | 'linkDistance'
+    | 'repulsion'
+    | 'nodeLabels'
+    | 'linkLabels'
+    | 'limit'
   >
 >;
 

@@ -637,8 +637,17 @@ export class StageController {
       if (chosen) this.arranged = new Set(shownNodes);
       else for (const id of newcomers) this.arranged.add(id);
       this.placeByBringer(newcomers, after.broughtInBy);
-    } else if (input.diff?.structure === true && !rearranged) {
-      this.placeByNeighbour(previous, input);
+    } else if (!rearranged) {
+      // New ones and, with a limit, those that it has left out until now: in a
+      // large graph their first place could be far from all they belong to.
+      const structure = input.diff?.structure === true;
+      const limited = input.state.limit !== null;
+      if (structure || (limited && found.size > 0)) {
+        const unplaced = [...shownNodes].filter(
+          (id) => !previous.graph.nodes.has(id) || (limited && found.has(id)),
+        );
+        this.placeByNeighbour(unplaced, previous, input);
+      }
     }
 
     const run = (): Run | null => {
@@ -693,21 +702,21 @@ export class StageController {
     return { run: run(), found };
   }
 
-  /** Places each new node around its first neighbour that was shown before. */
-  private placeByNeighbour(previous: StageInput, input: StageInput): void {
-    const { graph, view } = input;
-    const fresh = [...view.shownNodes].filter(
-      (id) => !previous.graph.nodes.has(id),
-    );
+  /** Places each node around its first neighbour that was shown before. */
+  private placeByNeighbour(
+    unplaced: readonly NodeId[],
+    previous: StageInput,
+    { graph, view }: StageInput,
+  ): void {
     const by = new Map<NodeId, NodeId>();
-    for (const id of fresh) {
+    for (const id of unplaced) {
       const neighbour = [...(graph.neighbours.get(id) ?? [])].find(
         (other) =>
           previous.view.shownNodes.has(other) && view.shownNodes.has(other),
       );
       if (neighbour !== undefined) by.set(id, neighbour);
     }
-    this.placeByBringer(fresh, by);
+    this.placeByBringer(unplaced, by);
   }
 
   /** Places each newcomer around the node that brought it in. */

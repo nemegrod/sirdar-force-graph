@@ -2,7 +2,7 @@
 
 An interactive force-directed graph for the browser, in 2D (SVG) and 3D (WebGL), with or without React.
 
-You give it nodes and links. It draws them and lets people work with them: search, focus on a node and its neighbours, expand, collapse, hide, remove, move and pin, zoom, change the layout, and switch to 3D. All of it works by keyboard as well.
+You give it nodes and links. It draws them and lets people work with them: search, focus on a node and its neighbours, expand, collapse, hide, remove, move and pin, zoom, change the layout, and switch to 3D. The basic functions work by keyboard as well; [the newer ones need a mouse](#keyboard-and-pointer).
 
 **How it relates to D3.** [D3](https://d3js.org/) gives you the parts: forces, zoom, drag, selections. This package is built with those parts and gives you the finished graph: what is shown and why, the camera, menus, keys, texts for screen readers. If you want to decide every step of the drawing yourself, use D3.
 
@@ -24,6 +24,7 @@ Licence: [Apache License 2.0](LICENSE).
 - [Use it](#use-it)
 - [Giving data anew](#giving-data-anew)
 - [Pictures and 3D forms](#pictures-and-3d-forms)
+- [Many nodes](#many-nodes)
 - [Reference](#reference): [nodes](#nodes), [links](#links), [settings](#settings), [options and props](#options-and-props), [commands](#commands), [state](#state), [texts](#texts), [CSS variables](#css-variables)
 - [Colours](#colours), [your own content](#your-own-content), [keyboard and pointer](#keyboard-and-pointer)
 - [Environments and limits](#environments-and-limits)
@@ -367,6 +368,55 @@ Make a shape or a mesh once, outside the render, and give the same object to all
 
 The package draws pictures and meshes in the colours that they and their nodes have, in 3D under its light. No CSS variable replaces them, and nothing checks their contrast. A black icon can disappear on a dark `--sfg-background`, and a pale one on a white. See to it that they read on the backgrounds you use, at the size they are drawn, or give a picture a plate.
 
+## Many nodes
+
+A graph with several hundred nodes on screen is hard to read. With a limit it shows the first of them, and people go on from there:
+
+```ts
+import { createForceGraph } from 'sirdar-force-graph';
+
+const nodes = Array.from({ length: 50 }, (_, i) => ({ id: `n${i}` }));
+const links = nodes.slice(1).map(({ id }) => ({ source: 'n0', target: id }));
+
+const graph = createForceGraph(document.querySelector('#graph')!, {
+  nodes,
+  links,
+  settings: { limit: { nodes: 20 } },
+});
+graph.state().limit; // { nodes: 20, over: 30 }
+```
+
+**Who is shown.** The focused node first, then the nodes that an expansion or "Show it" has brought in, the last first, then the others in the order in which you give them. So give the most important ones first.
+
+**When it is decided.** Anew when the data, the order of the nodes, your filter, the limit or the focus changes, and when all is brought back. A node that is collapsed, hidden or removed lets no other in; the room it leaves is there for the next expansion.
+
+**What is left out** is counted in `state().limit.over`, and each such node has the reason "Over the limit" in `node(id).reasons`. Search finds it, and "Show it" shows it: when there is no room, the last node in the order gives way.
+
+**An expansion that would pass the limit asks first.** Nothing changes until `answerExpansion` is called. `state().expansion` holds the `node`, how many nodes it `adds`, how many of them have room (`fits`) and how many it `hides` for that:
+
+```ts
+import type { ForceGraphHandle } from 'sirdar-force-graph';
+
+export function ask(graph: ForceGraphHandle) {
+  const { expansion } = graph.state();
+  if (expansion === null) return;
+  const { node, adds, fits, hides } = expansion;
+  const room = `${adds} more. Hide ${hides} to make room for ${fits}?`;
+  const yes = confirm(`${node.label ?? node.id}: ${room}`);
+  graph.answerExpansion(yes ? 'makeRoom' : 'cancel');
+}
+```
+
+| Answer       | Does                                                                                                                                                                                                        |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `'makeRoom'` | Hides nodes with a single link, as many as are needed and the last first, and brings in the neighbours that have room. "Bring all back" brings back what the limit allows. When `fits` is 0 it does nothing |
+| `'focus'`    | Focuses on the node instead, within the limit                                                                                                                                                               |
+| `'cancel'`   | Nothing                                                                                                                                                                                                     |
+
+The question goes by itself at a press or a wheel turn on the graph, at new data and at any other action on the view.
+
+`setLimit(nodes)` changes the limit. Only the setting switches it on and off, and "Reset layout" leaves it.
+
 ## Reference
 
 ### Nodes
@@ -418,26 +468,28 @@ Several links between two nodes, and links from a node to itself, are drawn apar
 
 Every setting is optional by itself, except that a slider range is given whole. A value that makes no sense counts as omitted.
 
-| Setting                                                      | Default                           | Meaning                                                                             |
-| ------------------------------------------------------------ | --------------------------------- | ----------------------------------------------------------------------------------- |
-| `layout.kind`                                                | `'force'`                         | The layout at the start; also `'layered'`, `'radial'`, `'grouped'`                  |
-| `layout.repulsion`                                           | `300`                             | How strongly nodes push each other away at the start                                |
-| `layout.linkDistance`                                        | `80`                              | The distance in px between linked nodes at the start                                |
-| `layout.centrePull`                                          | `0.05`                            | How strongly nodes are drawn to the middle                                          |
-| `layout.repulsionReach`                                      | `600`                             | The distance in px beyond which nodes do not push each other                        |
-| `sliders.repulsion`                                          | `{ min: 50, max: 800, step: 50 }` | The range of the slider "Repulsion"                                                 |
-| `sliders.linkDistance`                                       | `{ min: 30, max: 200, step: 10 }` | The range of the slider "Link distance"                                             |
-| `spacing.aroundNode`                                         | `6`                               | The room in px that a node keeps free around itself                                 |
-| `spacing.minLinkLength`                                      | `40`                              | The least length of line in px between two linked nodes                             |
-| `tile.thickness`                                             | `4`                               | The thickness in px, at 100 % zoom, of the tile that a picture is in 3D             |
-| `zoom.min`, `zoom.max`                                       | `0.2`, `4`                        | The range of the zoom; 1 is 100 %                                                   |
-| `zoom.maxFit`                                                | `1.5`                             | The most that fitting enlarges                                                      |
-| `labels.maxLength`                                           | `24`                              | The characters after which a text on the graph is cut                               |
-| `labels.hideLinkNamesBelow`                                  | `0.6`                             | The zoom below which text is hidden in 2D                                           |
-| `labels.nodes`                                               | `true`                            | Whether node labels show at the start                                               |
-| `labels.links`                                               | `false`                           | Whether link names show at the start                                                |
-| `insets.top`, `insets.right`, `insets.bottom`, `insets.left` | `0`                               | Room in px for your own panels over the graph; the cards and "Fit" stay clear of it |
-| `texts`                                                      | English                           | See [Texts](#texts)                                                                 |
+| Setting                                                      | Default                              | Meaning                                                                                       |
+| ------------------------------------------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `layout.kind`                                                | `'force'`                            | The layout at the start; also `'layered'`, `'radial'`, `'grouped'`                            |
+| `layout.repulsion`                                           | `300`                                | How strongly nodes push each other away at the start                                          |
+| `layout.linkDistance`                                        | `80`                                 | The distance in px between linked nodes at the start                                          |
+| `layout.centrePull`                                          | `0.05`                               | How strongly nodes are drawn to the middle                                                    |
+| `layout.repulsionReach`                                      | `600`                                | The distance in px beyond which nodes do not push each other                                  |
+| `sliders.repulsion`                                          | `{ min: 50, max: 800, step: 50 }`    | The range of the slider "Repulsion"                                                           |
+| `sliders.linkDistance`                                       | `{ min: 30, max: 200, step: 10 }`    | The range of the slider "Link distance"                                                       |
+| `limit.nodes`                                                | None                                 | The most nodes that are shown, a whole number from 1; see [Many nodes](#many-nodes)           |
+| `sliders.limit`                                              | `{ min: 100, max: 3000, step: 100 }` | The range of the limit, in whole numbers from 1. It reaches out to a `limit.nodes` outside it |
+| `spacing.aroundNode`                                         | `6`                                  | The room in px that a node keeps free around itself                                           |
+| `spacing.minLinkLength`                                      | `40`                                 | The least length of line in px between two linked nodes                                       |
+| `tile.thickness`                                             | `4`                                  | The thickness in px, at 100 % zoom, of the tile that a picture is in 3D                       |
+| `zoom.min`, `zoom.max`                                       | `0.2`, `4`                           | The range of the zoom; 1 is 100 %                                                             |
+| `zoom.maxFit`                                                | `1.5`                                | The most that fitting enlarges                                                                |
+| `labels.maxLength`                                           | `24`                                 | The characters after which a text on the graph is cut                                         |
+| `labels.hideLinkNamesBelow`                                  | `0.6`                                | The zoom below which text is hidden in 2D                                                     |
+| `labels.nodes`                                               | `true`                               | Whether node labels show at the start                                                         |
+| `labels.links`                                               | `false`                              | Whether link names show at the start                                                          |
+| `insets.top`, `insets.right`, `insets.bottom`, `insets.left` | `0`                                  | Room in px for your own panels over the graph; the cards and "Fit" stay clear of it           |
+| `texts`                                                      | English                              | See [Texts](#texts)                                                                           |
 
 ### Options and props
 
@@ -500,6 +552,7 @@ On what `createForceGraph` returns and on the `ref` of `ForceGraph`. A command w
 | `focus(id)`                                                   | Shows only the node and its neighbours                                                                                     |
 | `showFullGraph()`                                             | Ends a focus                                                                                                               |
 | `expand(id)`                                                  | Shows all neighbours of the node                                                                                           |
+| `answerExpansion(answer)`                                     | Answers an expansion that would pass the [node limit](#many-nodes): `'makeRoom'`, `'focus'` or `'cancel'`                  |
 | `collapse(id)`                                                | Hides the neighbours that link to nothing else                                                                             |
 | `hide(id)`                                                    | Hides the node and those neighbours, until a neighbour is expanded                                                         |
 | `remove(id)`                                                  | Removes the node and hides those neighbours, until all are brought back                                                    |
@@ -509,6 +562,7 @@ On what `createForceGraph` returns and on the `ref` of `ForceGraph`. A command w
 | `zoomIn()`, `zoomOut()`, `fit()`, `centreView()`              | Moves the camera                                                                                                           |
 | `setLayout(kind)`, `resetLayout()`                            | Changes the layout, or arranges it again with the slider values of the start; both release the pins of 2D                  |
 | `setLinkDistance(value, final)`, `setRepulsion(value, final)` | The two sliders; `final` is `true` when omitted, and `false` while a slider moves                                          |
+| `setLimit(nodes)`                                             | Changes the [node limit](#many-nodes); nothing without one in force                                                        |
 | `setNodeLabels(on)`, `setLinkLabels(on)`                      | The two switches                                                                                                           |
 | `switchTo('2d')`, `switchTo('3d')`                            | Changes the mode                                                                                                           |
 | `dismissNotice3D()`                                           | Takes away the notice about 3D                                                                                             |
@@ -535,6 +589,8 @@ A snapshot that cannot be altered. It stays the same object until something chan
 | `focus`                     | `null`, or `node`, `away` (why the node is not shown itself), `hasNeighbours` and `filteredMembers`                        |
 | `nodes`, `links`            | `{ shown, all }`                                                                                                           |
 | `hidden`, `removed`         | How many nodes                                                                                                             |
+| `limit`                     | `{ nodes, over }`: the node limit and how many nodes it leaves out; `null` without one                                     |
+| `expansion`                 | `{ node, adds, fits, hides }` while an [expansion waits](#many-nodes) for an answer, or `null`                             |
 | `message`                   | `'noNodes'`, `'nothingShown'` or `null`                                                                                    |
 | `anyPinned`                 | In the mode in view                                                                                                        |
 | `layout`                    | The layout in use                                                                                                          |
@@ -673,6 +729,22 @@ Everything the graph displays or speaks is a key of `settings.texts`, English wh
 | `resetLayout`       | Reset layout                                               |
 | `resetLayoutLine`   | Arrange again and release all pins.                        |
 
+**The node limit**
+
+| Key                 | Default                                             |
+| ------------------- | --------------------------------------------------- |
+| `reasonLimit`       | Over the limit                                      |
+| `limitCount`        | Limit: {shown} of {all} nodes                       |
+| `nodeLimit`         | Node limit                                          |
+| `limitQuestion`     | Expand {name}?                                      |
+| `limitAdds`         | This adds {count} nodes, past the limit of {limit}. |
+| `limitRoomFor`      | Only {count} of them find room.                     |
+| `limitMakeRoom`     | Make room                                           |
+| `limitMakeRoomLine` | Hides {count} nodes with a single link.             |
+| `limitNoRoom`       | No node can make way.                               |
+| `limitFocus`        | Focus on the node instead                           |
+| `limitCancel`       | Cancel                                              |
+
 **3D**
 
 | Key         | Default                                                                                                      |
@@ -760,6 +832,8 @@ A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal
 | Escape                | Clears the highlight, else shows the full graph, else clears the selection          | The same                  |
 
 The graph is one tab stop. In 2D every node is a button for a screen reader; in 3D the nodes are not read out one by one. Those who have asked their system for reduced motion get the graph without movement.
+
+**What needs a mouse.** The keyboard does what the table above says and nothing more is promised. The [node limit](#many-nodes) and its question are made for the mouse, or for commands of yours.
 
 ## Environments and limits
 

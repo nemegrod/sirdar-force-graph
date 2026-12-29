@@ -79,6 +79,10 @@ describe('initial view state', () => {
       camera: { seq: 1, kind: 'fitAndFollow' },
       notice: null,
       awaiting: null,
+      limit: null,
+      over: new Set(),
+      called: [],
+      asking: null,
     });
     expect(shown(initial)).toEqual(allNodes);
     expect(view(graph, initial).shownLinks).toEqual(graph.links);
@@ -809,7 +813,7 @@ describe('what comes back', () => {
     if (focused === null) throw new Error('no focus');
     const node = tree.nodes.get('far')!;
     const set = new Set(['far']);
-    const limits = { removed: set, filter: without('far') };
+    const limits = { removed: set, filter: without('far'), over: set };
 
     expect(
       hiddenReasonsOf(node, {

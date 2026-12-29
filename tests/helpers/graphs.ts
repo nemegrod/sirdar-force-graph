@@ -200,3 +200,16 @@ export const handMesh = (height = 1): GraphMesh => ({
   corners: [0, 0, 0, 1, 0, 0, 0, height, 0],
   triangles: [0, 1, 2],
 });
+
+/**
+ * Fifty nodes `n0` to `n49`. `n0` is linked to `n1` to `n13`, and `n13` to `n40`
+ * to `n49`; the first twelve have no other link, and the rest none at all.
+ */
+export function fifty(): GraphData {
+  const linked = (from: string, first: number, last: number) =>
+    Array.from({ length: last - first + 1 }, (_, i) => `${from}>n${first + i}`);
+  return {
+    nodes: Array.from({ length: 50 }, (_, i) => ({ id: `n${i}` })),
+    links: linksOf(...linked('n0', 1, 13), ...linked('n13', 40, 49)),
+  };
+}
