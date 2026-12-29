@@ -55,6 +55,35 @@ it('lie inside the edge, over the fill and its pattern', async () => {
   expect(part('dot', 'sfg-node-border').style.strokeWidth).toBe('20px');
 });
 
+it('keep the corners of a square when they are wide', async () => {
+  const box = { shape: 'square', size: 20 } as const;
+  await show([
+    { id: 'narrow', ...box, border: { width: 3.9 } },
+    { id: 'wide', ...box, border: { width: 4 } },
+    { id: 'wider', ...box, border: { width: 9, line: 'dashed' } },
+    { id: 'round', size: 20, border: { width: 9 } },
+  ]);
+  const cuts = [...document.querySelectorAll('.sfg-node clipPath')];
+  expect(cuts).toHaveLength(2);
+  expect(cuts[0]!.id).not.toBe(cuts[1]!.id);
+  ['wide', 'wider'].forEach((id, i) => {
+    const border = part(id, 'sfg-node-border');
+    expect(border.previousElementSibling).toBe(cuts[i]);
+    expect(border.getAttribute('clip-path')).toBe(`url(#${cuts[i]!.id})`);
+    // The edge of the node, as its shape has it.
+    const [edge, shape] = [
+      cuts[i]!.firstElementChild!,
+      part(id, 'sfg-node-shape'),
+    ];
+    for (const key of ['x', 'y', 'width', 'height', 'rx']) {
+      expect(edge.getAttribute(key)).toBe(shape.getAttribute(key));
+    }
+  });
+  for (const id of ['narrow', 'round']) {
+    expect(part(id, 'sfg-node-border').hasAttribute('clip-path')).toBe(false);
+  }
+});
+
 it('have a whole number of dashes, at least four', async () => {
   await show([
     { id: 'one', size: 20, border: { width: 1.5, line: 'dashed' } },
@@ -85,8 +114,13 @@ it('stay when a node is pinned, whose mark is outside', async () => {
   expect(childrenOf(part('one', 'sfg-node-body'))).toEqual([
     ...['sfg-node-pin', 'sfg-node-shape', 'sfg-node-border'],
   ]);
-  expect(sizes('one', 'sfg-node-pin', 'r')).toEqual([20]);
-  expect(part('one', 'sfg-node-pin').style.strokeWidth).toBe('4px');
+  // Its inner side is the edge, so that a transparent fill shows none of it.
+  expect(sizes('one', 'sfg-node-pin', 'r')).toEqual([21]);
+  expect(part('one', 'sfg-node-pin').style.strokeWidth).toBe('2px');
+  const half = 4 * Math.sqrt(Math.PI) + 1;
+  expect(sizes('box', 'sfg-node-pin', 'x', 'width', 'rx')).toEqual([
+    ...[expect.closeTo(-half), expect.closeTo(2 * half), 3],
+  ]);
   expect(part('box', 'sfg-node-pin').tagName).toBe('rect');
   expect(node('one').classList.contains('is-framed')).toBe(true);
   expect(part('plain', 'sfg-node-pin')).toBeNull();

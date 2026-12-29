@@ -276,14 +276,14 @@ function appendOutline(
     body.append('circle').attr('class', 'sfg-node-dot').attr('r', 1);
   }
   if (node.border !== null) {
-    appendBorder(body, node.border, node.square, radius);
+    appendBorder(body, node.border, node.square, radius, hatchId);
   }
 }
 
 /** A circle or square round the middle, the last child or the one before. */
-function addShape(
-  parent: Layer,
-  name: string,
+function addShape<Parent extends SVGElement>(
+  parent: Selection<Parent, unknown, null, undefined>,
+  name: string | null,
   square: boolean,
   half: number,
   corner: number,
@@ -301,18 +301,31 @@ function addShape(
     .attr('rx', corner);
 }
 
+/** Makes the ids of the edges that cut wide borders differ. */
+let edges = 0;
+
 /** A line whose outer side is the edge of the node. */
 function appendBorder(
   body: Layer,
   { color, width: given, dashed }: ModelBorder,
   square: boolean,
   radius: number,
+  hatchId: string,
 ): void {
   // Half the side of a square is less than the size, which bounds the width.
   const width = Math.min(given, radius);
   const half = radius - width / 2;
   const corner = Math.min(half, Math.max(0, CORNER - width / 2));
+  let edge: string | null = null;
+  if (square && width >= 2 * CORNER) {
+    // The middle of the line has sharp corners then, and so would its outside.
+    edges += 1;
+    edge = `${hatchId}-edge-${edges}`;
+    const clip = body.append<SVGElement>('clipPath').attr('id', edge);
+    addShape(clip, null, square, radius, CORNER);
+  }
   const border = addShape(body, 'sfg-node-border', square, half, corner)
+    .attr('clip-path', edge && `url(#${edge})`)
     .style('stroke', () => color)
     .style('stroke-width', `${width}px`);
   if (!dashed) return;
@@ -327,8 +340,9 @@ function appendBorder(
 }
 
 /**
- * The line of a pin round a circle or square with a border, under the shape,
- * whose outline would be read as one more border.
+ * The line of a pin round a circle or square with a border, whose own outline
+ * would be read as one more border. All of it is outside the edge, since a fill
+ * can be transparent; the outline of the shape covers the inner half.
  */
 function setFramePin(
   node: SVGGElement,
@@ -344,10 +358,10 @@ function setFramePin(
       body,
       'sfg-node-pin',
       square,
-      radius,
-      CORNER,
+      radius + 1,
+      CORNER + 1,
       '.sfg-node-shape',
-    ).style('stroke-width', '4px');
+    ).style('stroke-width', '2px');
   }
 }
 
