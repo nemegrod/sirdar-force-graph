@@ -53,7 +53,16 @@ With TypeScript, 3D needs no types of `three`.
 
 ### From a folder
 
-In this repository, run `npm ci` and `npm run build`. Then, in your application:
+Beside the folder of your application, get [the repository](https://github.com/nemegrod/sirdar-force-graph) and build it:
+
+```sh
+git clone https://github.com/nemegrod/sirdar-force-graph.git
+cd sirdar-force-graph
+npm ci
+npm run build
+```
+
+Then, in your application:
 
 ```sh
 npm install ../sirdar-force-graph

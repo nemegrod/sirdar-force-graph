@@ -6,7 +6,7 @@ Corrections are made for the latest released version.
 
 ## Reporting a vulnerability
 
-Please report in private, not in a public issue or pull request: use private vulnerability reporting, under "Security" on the page of the repository. Say which version it concerns, what can happen, and how to make it happen.
+Please report in private, not in a public issue or pull request: use private vulnerability reporting, under "Security" on [the page of the repository](https://github.com/nemegrod/sirdar-force-graph/security). Say which version it concerns, what can happen, and how to make it happen.
 
 ## What the package promises
 

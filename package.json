@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "description": "Interactive force-directed graph in 2D (SVG) and 3D (WebGL), with or without React",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nemegrod/sirdar-force-graph.git"
+  },
   "type": "module",
   "engines": {
     "node": ">=20.19.0"
