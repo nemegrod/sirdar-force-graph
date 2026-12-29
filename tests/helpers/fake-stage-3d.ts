@@ -12,7 +12,9 @@ import type {
   PictureTokens,
   Room,
   Scene,
+  SolidUse,
 } from '../../src/3d/picture.js';
+import type { Solid } from '../../src/3d/solids.js';
 import { project } from '../../src/3d/viewpoint.js';
 import type { NodeId } from '../../src/core/data/graph.js';
 import type { Load3D } from '../../src/core/index.js';
@@ -99,6 +101,8 @@ export interface FakePicture {
   readonly scenes: Scene[];
   readonly rooms: Room[];
   readonly tokens: PictureTokens[];
+  /** The plates, for each time they were handed over. */
+  readonly solids: ReadonlyMap<Solid, SolidUse>[];
   disposed: boolean;
   /** Reports the drawing as lost, as the canvas would. */
   lose(error: unknown): void;
@@ -118,12 +122,14 @@ export function recordedGraph3D() {
           scenes: [],
           rooms: [room],
           tokens: [tokens],
+          solids: [],
           disposed: false,
           lose,
         };
         pictures.push(picture);
         return {
           setTokens: (next) => void picture.tokens.push(next),
+          setSolids: (next) => void picture.solids.push(next),
           reserve: (next) => void picture.rooms.push(next),
           resize: () => {},
           draw: (scene) => void picture.scenes.push(scene),

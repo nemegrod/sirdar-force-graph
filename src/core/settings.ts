@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS: ResolvedSettings = {
     linkDistance: { min: 30, max: 200, step: 10 },
   },
   spacing: { aroundNode: 6, minLinkLength: 40 },
+  tile: { thickness: 4 },
   zoom: { min: 0.2, max: 4, maxFit: 1.5 },
   labels: { maxLength: 24, hideLinkNamesBelow: 0.6, nodes: true, links: false },
   insets: { top: 0, right: 0, bottom: 0, left: 0 },
@@ -89,7 +90,7 @@ function frozenCopy(value: unknown): unknown {
 export function resolveSettings(
   given: GraphSettings | undefined,
 ): ResolvedSettings {
-  const { layout, sliders, spacing, zoom, labels, insets } = given ?? {};
+  const { layout, sliders, spacing, tile, zoom, labels, insets } = given ?? {};
   const standard = DEFAULT_SETTINGS;
 
   const repulsion = range(sliders?.repulsion, standard.sliders.repulsion);
@@ -137,6 +138,9 @@ export function resolveSettings(
         standard.spacing.minLinkLength,
         notNegative,
       ),
+    },
+    tile: {
+      thickness: number(tile?.thickness, standard.tile.thickness, positive),
     },
     zoom: {
       min: scales.min,

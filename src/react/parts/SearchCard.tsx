@@ -4,6 +4,7 @@ import { cutLabel } from '../../core/cut-label.js';
 import type { GraphTexts } from '../../core/texts.js';
 import type {
   ForceGraphHandle,
+  GraphNode,
   GraphState,
   NodeState,
 } from '../../core/types.js';
@@ -220,6 +221,7 @@ export function SearchCard({
                     <Swatch
                       color={about?.color ?? null}
                       pattern={about?.pattern ?? 'none'}
+                      empty={hasPicture(node)}
                     />
                     <div className="sfg-result-text">
                       <div className="sfg-result-line">
@@ -291,6 +293,11 @@ export function SearchCard({
       </Card>
     </section>
   );
+}
+
+/** Its colours are its own, so the swatch would show one that it lacks. */
+function hasPicture({ shape }: GraphNode): boolean {
+  return typeof shape === 'object' && (shape?.drawing ?? null) !== null;
 }
 
 interface NotShownProps {

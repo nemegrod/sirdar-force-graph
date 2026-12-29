@@ -9,8 +9,10 @@ export interface GraphDiff {
   readonly structure: boolean;
   /** A node is in another group. */
   readonly groups: boolean;
-  /** A node has another size or shape. */
+  /** A node has another size or form in 2D. */
   readonly size: boolean;
+  /** A node has another size or form in 3D. */
+  readonly size3D: boolean;
   /** What is in both and is drawn or spoken otherwise. */
   readonly look: {
     readonly nodes: ReadonlySet<NodeId>;
@@ -25,6 +27,7 @@ export function compareGraphs(before: Graph, after: Graph): GraphDiff | null {
     before.links.length !== after.links.length;
   let groups = false;
   let size = false;
+  let size3D = false;
   let unseen = false;
   const nodes = new Set<NodeId>();
   const links = new Set<LinkId>();
@@ -36,9 +39,15 @@ export function compareGraphs(before: Graph, after: Graph): GraphDiff | null {
       continue;
     }
     if (old.group !== node.group) groups = true;
-    const resized = old.radius !== node.radius || old.square !== node.square;
+    // Equal drawings and meshes are one object since the intake.
+    const resized =
+      old.radius !== node.radius ||
+      old.square !== node.square ||
+      old.picture !== node.picture;
+    const resized3D = old.size !== node.size || old.form3D !== node.form3D;
     if (resized) size = true;
-    if (resized || !looksSame(old, node)) nodes.add(id);
+    if (resized3D) size3D = true;
+    if (resized || resized3D || !looksSame(old, node)) nodes.add(id);
     if (!sameTexts(old.terms, node.terms)) unseen = true;
   }
 
@@ -51,8 +60,9 @@ export function compareGraphs(before: Graph, after: Graph): GraphDiff | null {
     if (old.weak !== link.weak) unseen = true;
   }
 
-  return structure || groups || size || unseen || nodes.size + links.size > 0
-    ? { structure, groups, size, look: { nodes, links } }
+  // A node with another size or form is among the nodes.
+  return structure || groups || unseen || nodes.size + links.size > 0
+    ? { structure, groups, size, size3D, look: { nodes, links } }
     : null;
 }
 
@@ -102,38 +112,52 @@ export function keepEqual<K, T>(
 ): ReadonlyMap<K, T> {
   let same = before.size === after.size;
   const kept = new Map<K, T>();
+  // One memory for all items: what many of them share is compared once.
+  let met: Met = new Map();
   for (const [id, item] of after) {
     const old = before.get(id);
-    if (old !== undefined && sameContent(old, item)) {
+    if (old !== undefined && sameContent(old, item, met)) {
       kept.set(id, old);
     } else {
       kept.set(id, item);
       same = false;
+      // After a failure it may hold pairs that were never finished.
+      if (old !== undefined) met = new Map();
     }
   }
   return same ? before : kept;
 }
 
+/** Pairs of objects under comparison, or found equal. */
+type Met = Map<object, Set<object>>;
+
 /**
  * True for the same value, and for arrays and plain objects whose members have
- * equal content at every depth. A function, a date or an instance of a class is
- * equal only to itself.
+ * equal content at every depth. A function, a date, an instance of a class or an
+ * array with a gap is equal only to itself.
  */
-export function sameContent(a: unknown, b: unknown): boolean {
+export function sameContent(
+  a: unknown,
+  b: unknown,
+  met: Met = new Map(),
+): boolean {
   const waiting: [unknown, unknown][] = [[a, b]];
-  // A pair that was met before is not compared again, so circular data ends.
-  const met = new Map<object, Set<object>>();
   for (let pair = waiting.pop(); pair; pair = waiting.pop()) {
     const [x, y] = pair;
     if (Object.is(x, y)) continue;
     if (!isObject(x) || !isObject(y)) return false;
     const partners = met.get(x) ?? new Set();
+    // Not compared again, so that circular data ends.
     if (partners.has(y)) continue;
     met.set(x, partners.add(y));
 
     if (Array.isArray(x) && Array.isArray(y)) {
       if (x.length !== y.length) return false;
-      for (let i = 0; i < x.length; i += 1) waiting.push([x[i], y[i]]);
+      for (let i = 0; i < x.length; i += 1) {
+        // The length may be claimed, and far more than there is memory for.
+        if (!(i in x)) return false;
+        waiting.push([x[i], y[i]]);
+      }
     } else if (isPlain(x) && isPlain(y)) {
       const keys = Object.keys(x);
       if (keys.length !== Object.keys(y).length) return false;

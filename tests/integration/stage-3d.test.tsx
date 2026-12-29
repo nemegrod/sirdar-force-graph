@@ -27,7 +27,7 @@ import {
   pointOnBody,
   recordedGraph3D,
 } from '../helpers/fake-stage-3d.js';
-import { bakery } from '../helpers/graphs.js';
+import { bakery, handMesh, handShape } from '../helpers/graphs.js';
 import type { GraphData } from '../helpers/graphs.js';
 import { announced, node as node2D } from '../helpers/page.js';
 import { nodes as nodes2D, nameOf as label, tooltip } from '../helpers/page.js';
@@ -2126,4 +2126,124 @@ describe('the search card in 3D', () => {
     expect(input().state.highlight).toBeNull();
     expect(host().classList.contains('is-shown')).toBe(true);
   });
+});
+
+describe('new data with another size or form in 3D', () => {
+  it('moves nothing for a form, and makes room for a size', async () => {
+    const data = bakery();
+    const stage = await enter(data);
+    const places = () =>
+      [...stage.input().view.shownNodes].map((id) => {
+        const { x, y, z } = stage.controller().engine.node(id);
+        return [id, x, y, z];
+      });
+    const altered = (change: Partial<GraphNode>) =>
+      data.nodes.map((node) =>
+        node.id === 'mixer' ? { ...node, ...change } : node,
+      );
+    const before = places();
+
+    await stage.page.set({ nodes: altered({ shape3D: 'cube' }) });
+    await frame();
+    expect(places()).toEqual(before);
+
+    await stage.page.set({ nodes: altered({ size: 90 }) });
+    await frame();
+    await waitFor(() => expect(places()).not.toEqual(before));
+  });
+});
+
+describe('tiles', () => {
+  it('are handed over with their colours and follow new data', async () => {
+    const data = bakery();
+    const tiled = (fill: string, ...ids: string[]) =>
+      data.nodes.map((node) =>
+        ids.includes(node.id)
+          ? { ...node, shape: handShape(fill), pattern: 'dot' as const }
+          : node,
+      );
+    const stage = await enter({
+      ...data,
+      nodes: tiled('#0000ff', 'mixer', 'oven'),
+    });
+    const given = () => [...stage.picture().solids.at(-1)!];
+    const uses = () => given().map(([, use]) => use);
+    const drawn = () => stage.last().bodies.filter(({ solid }) => solid);
+
+    expect(uses()).toEqual([{ nodes: 2, colours: [[0, 0, 1]] }]);
+    expect(drawn().map(({ solid }) => solid)).toEqual([
+      given()[0]![0],
+      given()[0]![0],
+    ]);
+    // The pattern is not on a tile.
+    expect(drawn().map(({ mark }) => mark)).toEqual([null, null]);
+    expect(stage.last().thickness).toBe(4);
+
+    // What a colour lets through is dropped, and not mixed with the background.
+    const thin = 'rgba(255, 0, 0, 0.5)';
+    await stage.page.set({ nodes: tiled(thin, 'mixer', 'oven', 'spare') });
+    await frame();
+    expect(uses()).toEqual([{ nodes: 3, colours: [[1, 0, 0]] }]);
+
+    const places = () => stage.last().bodies.map(({ at }) => at.toArray());
+    await waitFor(async () => {
+      const before = places();
+      await frame();
+      expect(places()).toEqual(before);
+    });
+    const before = places();
+    await stage.page.set({ settings: { tile: { thickness: 9 } } });
+    await frame();
+    expect(stage.last().thickness).toBe(9);
+    expect(places()).toEqual(before);
+
+    await stage.page.set({ nodes: data.nodes });
+    await frame();
+    expect(uses()).toEqual([]);
+    expect(drawn()).toEqual([]);
+  });
+});
+
+it('draws meshes in their own colour and tells once of those it cannot use', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const { nodes, links } = bakery();
+  const faulty = { ...handMesh(), triangles: [0, 1, 9] };
+  const forms: Record<string, Partial<GraphNode>> = {
+    mixer: { shape3D: { ...handMesh(), color: 'rgba(255, 0, 0, 0.5)' } },
+    oven: { shape3D: { ...handMesh(), color: 'rgba(255, 0, 0, 0.5)' } },
+    cooler: { shape3D: faulty, shape: 'square' },
+    slicer: { shape3D: { ...handMesh(), corners: [] } },
+  };
+  const stage = await enter({
+    nodes: nodes.map((node) => ({
+      ...node,
+      color: '#0000ff',
+      pattern: 'dot' as const,
+      ...forms[node.id],
+    })),
+    links,
+  });
+  const [use, ...more] = [...stage.picture().solids.at(-1)!];
+  expect(more).toEqual([]);
+  expect(use![1].nodes).toBe(2);
+  // Mixed with the ground, which is black here, as on a sphere.
+  use![1].colours[0]!.forEach((part, i) =>
+    expect(part).toBeCloseTo([0.5, 0, 0][i]!),
+  );
+  const bodyOf = (id: string) => {
+    const index = [...stage.input().view.shownNodes].indexOf(id);
+    const { solid, square, mark } = stage.last().bodies[index]!;
+    return [solid === null ? null : solid.kind, square, mark];
+  };
+  expect(bodyOf('mixer')).toEqual(['mesh', false, null]);
+  expect(bodyOf('cooler')).toEqual([null, true, 'dot']);
+  expect(bodyOf('slicer')).toEqual([null, false, 'dot']);
+
+  const told = () => warn.mock.calls.flat();
+  const message =
+    'sirdar-force-graph: 2 nodes have a shape3D that cannot be used';
+  expect(told()).toEqual([message]);
+  fireEvent.click(viewButton('3D view'));
+  await stage.to3D();
+  expect(told()).toEqual([message]);
 });

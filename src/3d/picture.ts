@@ -16,6 +16,7 @@ import {
   Matrix4,
   Mesh,
   PerspectiveCamera,
+  Float32BufferAttribute,
   Quaternion,
   Scene as ThreeScene,
   ShaderMaterial,
@@ -26,6 +27,7 @@ import {
 } from 'three';
 import { CONE_LENGTH, dimColour, stripTriangles } from './lines.js';
 import type { Rgb, Strip } from './lines.js';
+import type { Solid } from './solids.js';
 import { eye, FIELD_ANGLE, nearLimit, project } from './viewpoint.js';
 import type { Frame, Viewpoint } from './viewpoint.js';
 
@@ -36,6 +38,13 @@ const FAR_MARGIN = 100;
 /** How far the rim reaches beyond a body, in CSS px; a pinned one's farther. */
 const RIM_WIDTH = 1;
 const PINNED_RIM_WIDTH = 2;
+/** From a plate or mesh back to its rim, and from there to the line of a pin. */
+const RIM_GAP = 0.5;
+/** Round the end of a strip, half an octagon, seen along its edge. */
+const ROUND_END = [90, 135, 180, 225, 270].map((degrees) => {
+  const angle = (degrees * Math.PI) / 180;
+  return [Math.cos(angle), Math.sin(angle)] as const;
+});
 /** The radius of the dot of 2D, a length in space like the node's. */
 const DOT_RADIUS = 1;
 /** The width of the cone at its base, in space, and the sides it has. */
@@ -60,6 +69,11 @@ export interface Body {
   /** Half the width: the radius of a sphere, half the side of a cube. */
   readonly radius: number;
   readonly square: boolean;
+  /**
+   * The plate or mesh that is drawn in place of a sphere or cube. It has colours
+   * of its own, and those of the body do not count.
+   */
+  readonly solid: Solid | null;
   readonly colour: Rgb;
   readonly mark: 'dot' | 'hatch' | null;
   /** Its colour is faded already; its shade is faded with it. */
@@ -79,6 +93,8 @@ export interface Scene {
   readonly view: Viewpoint;
   readonly frame: Frame;
   readonly bodies: readonly Body[];
+  /** That of the plates, in space. */
+  readonly thickness: number;
   readonly cones: readonly Cone[];
   readonly strips: readonly Strip[];
 }
@@ -89,8 +105,19 @@ export interface Room {
   readonly cones: number;
 }
 
+/** The nodes that have a plate or mesh, and its colours. */
+export interface SolidUse {
+  readonly nodes: number;
+  readonly colours: readonly Rgb[];
+}
+
 export interface Picture {
   setTokens(tokens: PictureTokens): void;
+  /**
+   * All plates and meshes of the graph; one that is no longer among them is
+   * disposed.
+   */
+  setSolids(solids: ReadonlyMap<Solid, SolidUse>): void;
   /** Makes room for more; it never takes any away. */
   reserve(room: Room): void;
   resize(width: number, height: number): void;
@@ -140,6 +167,13 @@ void main() {
 }
 `;
 
+/** `normal` is an expression of the shader. */
+const light = (normal: string) => `
+  vec3 light = normalize(vec3(-0.4, 0.6, 0.7));
+  float lit = clamp(dot(normalize(${normal}), light) / 0.7, 0.0, 1.0);
+  float shade = 0.25 * (vLook.y > 0.5 ? dimStrength : 1.0);
+  vec3 colour = vColour * (1.0 - shade + shade * lit);`;
+
 const BODY_FRAGMENT = `
 uniform vec3 backgroundColour;
 uniform float dimStrength;
@@ -149,11 +183,7 @@ varying vec3 vNormal;
 varying vec2 vLook;
 varying vec2 vMiddle;
 varying float vDotRadius;
-void main() {
-  vec3 light = normalize(vec3(-0.4, 0.6, 0.7));
-  float lit = clamp(dot(normalize(vNormal), light) / 0.7, 0.0, 1.0);
-  float shade = 0.25 * (vLook.y > 0.5 ? dimStrength : 1.0);
-  vec3 colour = vColour * (1.0 - shade + shade * lit);
+void main() {${light('vNormal')}
   // How much of this pixel is mark, from 0 to 1, which smooths its edge.
   float mark = 0.0;
   if (vLook.x > 1.5) {
@@ -165,6 +195,43 @@ void main() {
     mark = clamp(vDotRadius - distance(gl_FragCoord.xy, vMiddle) + 0.5, 0.0, 1.0);
   }
   gl_FragColor = vec4(mix(colour, backgroundColour, mark), 1.0);
+}
+`;
+
+/*
+ * A plate or mesh, with one colour on all corners of a triangle. Triangles are
+ * drawn from both sides, since a mesh can be open: the light on the back of one
+ * is that of a surface which faces the viewer there.
+ */
+const TILE_VERTEX = `
+uniform vec3 backgroundColour;
+uniform float dimStrength;
+attribute vec3 formColour;
+attribute vec2 bodyLook;
+varying vec3 vColour;
+varying vec3 vNormal;
+varying vec2 vLook;
+void main() {
+  // Faces and edges fade alike, as the colour of a sphere does before it comes.
+  vColour = bodyLook.y > 0.5
+    ? mix(backgroundColour, formColour, dimStrength)
+    : formColour;
+  vLook = bodyLook;
+  // The thickness of a plate has a scale of its own. It turns no normal, as each
+  // lies either along it or across it.
+  vNormal = mat3(modelViewMatrix) * mat3(instanceMatrix) * normal;
+  gl_Position =
+    projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+}
+`;
+
+const TILE_FRAGMENT = `
+uniform float dimStrength;
+varying vec3 vColour;
+varying vec3 vNormal;
+varying vec2 vLook;
+void main() {${light('gl_FrontFacing ? vNormal : -vNormal')}
+  gl_FragColor = vec4(colour, 1.0);
 }
 `;
 
@@ -195,6 +262,49 @@ void main() {
   vColour = colour;
   float z = (far + near - 2.0 * far * near / position.z) / (far - near);
   gl_Position = vec4(position.xy, z, 1.0);
+}
+`;
+
+/*
+ * The rim of a plate or mesh: along each of its edges a strip that faces the
+ * viewer and reaches equally many px to every side, with rounded ends. All lie at
+ * one depth behind the body, which covers them but for what is outside its
+ * outline.
+ */
+const EDGE_VERTEX = `
+uniform vec2 halfSize;
+uniform float near;
+uniform float far;
+attribute vec3 other;
+attribute vec2 corner;
+attribute vec3 flatColour;
+attribute vec2 rimLook;
+varying vec3 vColour;
+// The end a, or where the edge comes to the near limit when a is before it.
+vec4 cut(vec4 a, vec4 b) {
+  return a.w < near && b.w > near ? mix(a, b, (near - a.w) / (b.w - a.w)) : a;
+}
+void main() {
+  vColour = flatColour;
+  mat4 toClip = projectionMatrix * modelViewMatrix * instanceMatrix;
+  vec4 a = toClip * vec4(position, 1.0);
+  vec4 b = toClip * vec4(other, 1.0);
+  if (a.w <= near && b.w <= near) {
+    // Out of the picture, with all corners of the strip.
+    gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+    return;
+  }
+  vec4 from = cut(a, b);
+  vec4 to = cut(b, a);
+  vec2 at = from.xy / from.w;
+  vec2 way = (to.xy / to.w - at) * halfSize;
+  float px = length(way);
+  // Seen end on, an edge has no direction, and any will do for a dot.
+  vec2 ahead = px > 0.0001 ? way / px : vec2(1.0, 0.0);
+  vec2 aside = vec2(-ahead.y, ahead.x);
+  vec2 off = (corner.x * ahead + corner.y * aside) * rimLook.x;
+  float z = (far + near - 2.0 * far * near / min(rimLook.y, far)) / (far - near);
+  gl_Position = vec4(at + off / halfSize, z, 1.0);
 }
 `;
 
@@ -237,6 +347,12 @@ export const createPicture: CreatePicture = (
       bufferSize: { value: bufferSize },
       pixelRatio: { value: 1 },
     },
+  });
+  const tileMaterial = new ShaderMaterial({
+    vertexShader: TILE_VERTEX,
+    fragmentShader: TILE_FRAGMENT,
+    uniforms: { backgroundColour, dimStrength },
+    side: DoubleSide,
   });
   const rimMaterial = new ShaderMaterial({
     vertexShader: FLAT_VERTEX,
@@ -309,12 +425,90 @@ export const createPicture: CreatePicture = (
     for (const { rim } of [spheres, cubes]) rim.removeFromParent().dispose();
   };
 
+  /** Strips along edges, twice for each node: a pinned plate has a second rim. */
+  const makeRim = (edges: Float32Array, nodes: number) => {
+    const ends: number[] = [];
+    const others: number[] = [];
+    const corners: number[] = [];
+    const index: number[] = [];
+    for (let i = 0; i < edges.length; i += 6) {
+      const first = ends.length / 3;
+      const [a, b] = [edges.subarray(i, i + 3), edges.subarray(i + 3, i + 6)];
+      // Seen from its other end the second half goes on where the first stops.
+      for (const [end, other] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        for (const corner of ROUND_END) {
+          ends.push(...end);
+          others.push(...other);
+          corners.push(...corner);
+        }
+      }
+      for (let k = 2; k < 2 * ROUND_END.length; k += 1) {
+        index.push(first, first + k - 1, first + k);
+      }
+    }
+    const instanced = (size: number) =>
+      new InstancedBufferAttribute(
+        new Float32Array(2 * nodes * size),
+        size,
+      ).setUsage(DynamicDrawUsage);
+    const colours = instanced(3);
+    const looks = instanced(2);
+    const geometry = new BufferGeometry()
+      .setIndex(index)
+      .setAttribute('position', new Float32BufferAttribute(ends, 3))
+      .setAttribute('other', new Float32BufferAttribute(others, 3))
+      .setAttribute('corner', new Float32BufferAttribute(corners, 2))
+      .setAttribute('flatColour', colours)
+      .setAttribute('rimLook', looks);
+    const mesh = instances(geometry, edgeMaterial, 2 * nodes);
+    return { mesh, geometry, colours, looks };
+  };
+
+  /** One plate or mesh for all nodes that have it. */
+  const makeTile = ({ positions, normals, edges }: Solid, places: number) => {
+    const geometry = new BufferGeometry()
+      .setAttribute('position', new BufferAttribute(positions, 3))
+      .setAttribute('normal', new BufferAttribute(normals, 3));
+    const formColours = new BufferAttribute(
+      new Float32Array(positions.length),
+      3,
+    );
+    const looks = new InstancedBufferAttribute(
+      new Float32Array(places * 2),
+      2,
+    ).setUsage(DynamicDrawUsage);
+    geometry
+      .setAttribute('formColour', formColours)
+      .setAttribute('bodyLook', looks);
+    const mesh = instances(geometry, tileMaterial, places);
+    const rim = makeRim(edges, places);
+    return { mesh, geometry, formColours, looks, rim, places };
+  };
+  type Tile = ReturnType<typeof makeTile>;
+  const tiles = new Map<Solid, Tile>();
+  const disposeTile = (tile: Tile) => {
+    for (const { mesh, geometry } of [tile, tile.rim]) {
+      mesh.removeFromParent().dispose();
+      geometry.dispose();
+    }
+  };
+
   const lineMaterial = new ShaderMaterial({
     vertexShader: LINE_VERTEX,
     fragmentShader: LINE_FRAGMENT,
     uniforms: { near: { value: 1 }, far: { value: 2 } },
     // A strip has no front.
     side: DoubleSide,
+  });
+  const halfSize = new Vector2(1, 1);
+  const edgeMaterial = new ShaderMaterial({
+    vertexShader: EDGE_VERTEX,
+    fragmentShader: LINE_FRAGMENT,
+    // The two limits are those of the lines.
+    uniforms: { ...lineMaterial.uniforms, halfSize: { value: halfSize } },
   });
   const lineGeometry = (corners: number) => {
     const geometry = new BufferGeometry();
@@ -345,6 +539,12 @@ export const createPicture: CreatePicture = (
     renderer.setSize(size.width, size.height, false);
   };
 
+  /** Of a pinned node. It fades with its body. */
+  const ringColour = (dimmed: boolean) =>
+    dimmed
+      ? dimColour(tokens.ring, tokens.background, tokens.dimmed)
+      : tokens.ring;
+
   const matrix = new Matrix4();
   const place = (
     target: ReturnType<typeof forms>,
@@ -364,12 +564,11 @@ export const createPicture: CreatePicture = (
       matrix.makeScale(rim, rim, rim).setPosition(at);
       target.rim.setMatrixAt(index, matrix);
       target.colours.setXYZ(index, ...colour);
-      // The mark of a pin fades with its body; the plain rim parts it from
-      // what lies behind.
-      const ring = dimmed
-        ? dimColour(tokens.ring, tokens.background, tokens.dimmed)
-        : tokens.ring;
-      target.rimColours.setXYZ(index, ...(pinned ? ring : tokens.background));
+      // The plain rim parts it from what lies behind.
+      target.rimColours.setXYZ(
+        index,
+        ...(pinned ? ringColour(dimmed) : tokens.background),
+      );
       target.looks.setXY(
         index,
         mark === null ? 0 : MARKS[mark],
@@ -383,6 +582,59 @@ export const createPicture: CreatePicture = (
     target.colours.needsUpdate = true;
     target.looks.needsUpdate = true;
     target.rimColours.needsUpdate = true;
+  };
+
+  /** A mesh has its size in every direction, which its radius says. */
+  const thicknessOf = (solid: Solid, { thickness }: Scene) =>
+    solid.kind === 'tile' ? thickness : 0;
+
+  const placeTiles = (drawn: Scene) => {
+    const { bodies, view, frame } = drawn;
+    for (const { mesh, rim } of tiles.values()) mesh.count = rim.mesh.count = 0;
+    // All plates have one axis. This is how much of it lies along the view.
+    const along = Math.abs(new Vector3(0, 0, 1).applyQuaternion(view.turn).z);
+    const across = Math.sqrt(Math.max(0, 1 - along * along));
+    for (const { solid, at, radius, dimmed, pinned } of bodies) {
+      const tile = solid === null ? undefined : tiles.get(solid);
+      if (solid === null || tile === undefined) continue;
+      const { mesh, looks } = tile;
+      const index = mesh.count;
+      mesh.count += 1;
+      const isMesh = solid.kind === 'mesh';
+      const thickness = thicknessOf(solid, drawn);
+      matrix
+        .makeScale(radius, radius, isMesh ? radius : thickness)
+        .setPosition(at);
+      mesh.setMatrixAt(index, matrix);
+      looks.setXY(index, 0, dimmed ? 1 : 0);
+
+      // Behind the farthest point of the plate, or of the sphere round a mesh.
+      const { depth } = project(at, view, frame);
+      const behind =
+        depth + (isMesh ? radius : radius * across + (thickness / 2) * along);
+      const { rim } = tile;
+      const addRim = (width: number, colour: Rgb, gap: number) => {
+        const place = rim.mesh.count;
+        rim.mesh.count += 1;
+        rim.mesh.setMatrixAt(place, matrix);
+        rim.colours.setXYZ(place, ...colour);
+        rim.looks.setXY(place, width, behind + gap);
+      };
+      // The mark of a pin is in place of the plain rim of a mesh, as of a sphere.
+      // On a plate it lies behind that, and only its outer px is seen.
+      if (!pinned || !isMesh) addRim(RIM_WIDTH, tokens.background, RIM_GAP);
+      if (pinned) {
+        const gap = isMesh ? RIM_GAP : 2 * RIM_GAP;
+        addRim(PINNED_RIM_WIDTH, ringColour(dimmed), gap);
+      }
+    }
+    for (const { mesh, looks, rim } of tiles.values()) {
+      mesh.instanceMatrix.needsUpdate = true;
+      looks.needsUpdate = true;
+      rim.mesh.instanceMatrix.needsUpdate = true;
+      rim.colours.needsUpdate = true;
+      rim.looks.needsUpdate = true;
+    }
   };
 
   const up = new Vector3(0, 1, 0);
@@ -426,6 +678,27 @@ export const createPicture: CreatePicture = (
       dimStrength.value = next.dimmed;
     },
 
+    setSolids(wanted) {
+      for (const [solid, tile] of tiles) {
+        if (wanted.has(solid)) continue;
+        disposeTile(tile);
+        tiles.delete(solid);
+      }
+      for (const [solid, { nodes, colours }] of wanted) {
+        let tile = tiles.get(solid);
+        if (tile === undefined || tile.places < nodes) {
+          if (tile !== undefined) disposeTile(tile);
+          tile = makeTile(solid, nodes);
+          tiles.set(solid, tile);
+        }
+        const { formColours } = tile;
+        solid.fills.forEach((form, corner) => {
+          formColours.setXYZ(corner, ...colours[form]!);
+        });
+        formColours.needsUpdate = true;
+      }
+    },
+
     reserve({ bodies, cones }) {
       if (bodies <= room.bodies && cones <= room.cones) return;
       room = {
@@ -452,11 +725,15 @@ export const createPicture: CreatePicture = (
       }
 
       camera.near = nearLimit(frame);
-      camera.far = drawn.bodies.reduce(
-        (far, { at }) =>
-          Math.max(far, project(at, view, frame).depth + FAR_MARGIN),
-        camera.near * 2,
-      );
+      camera.far = drawn.bodies.reduce((far, { at, solid, radius }) => {
+        // A plate can be thicker than its node is wide; its rim lies behind.
+        const reach =
+          solid === null
+            ? 0
+            : Math.hypot(radius, thicknessOf(solid, drawn) / 2) + 2 * RIM_GAP;
+        const { depth } = project(at, view, frame);
+        return Math.max(far, depth + Math.max(FAR_MARGIN, reach));
+      }, camera.near * 2);
       camera.position.copy(eye(view, frame));
       camera.quaternion.copy(view.turn);
       // Moves the point of sight to the middle of the free region without
@@ -472,11 +749,13 @@ export const createPicture: CreatePicture = (
       lineMaterial.uniforms.near!.value = camera.near; // Declared above.
       lineMaterial.uniforms.far!.value = camera.far; // Declared above.
 
+      halfSize.set(width / 2, height / 2);
+
       renderer.getDrawingBufferSize(bufferSize);
       bodyMaterial.uniforms.pixelRatio!.value = renderer.getPixelRatio(); // Declared above.
       place(
         solids.spheres,
-        drawn.bodies.filter(({ square }) => !square),
+        drawn.bodies.filter(({ square, solid }) => !square && solid === null),
         1,
         drawn,
       );
@@ -486,6 +765,7 @@ export const createPicture: CreatePicture = (
         2,
         drawn,
       );
+      placeTiles(drawn);
       placeCones(drawn.cones);
       placeLines(drawn);
       renderer.render(scene, camera);
@@ -496,11 +776,14 @@ export const createPicture: CreatePicture = (
       // First, so that the loss that ends the context is not reported.
       canvas.removeEventListener('webglcontextlost', onLost);
       disposeSolids();
+      for (const tile of tiles.values()) disposeTile(tile);
       coneMaterial.dispose();
       lines.geometry.dispose();
       bodyMaterial.dispose();
+      tileMaterial.dispose();
       rimMaterial.dispose();
       lineMaterial.dispose();
+      edgeMaterial.dispose();
       renderer.dispose();
       // Browsers allow few contexts at a time.
       renderer.forceContextLoss();

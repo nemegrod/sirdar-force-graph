@@ -4,11 +4,12 @@
  */
 import type { Rgb } from './lines.js';
 
-const BLACK: Rgb = [0, 0, 0];
 const WHITE: Rgb = [1, 1, 1];
 
 /** A colour with what covers its ground, all from 0 to 1. */
 type Rgba = readonly [...rgb: Rgb, alpha: number];
+
+const BLACK: Rgba = [0, 0, 0, 1];
 
 export class Colours {
   private readonly host: HTMLElement;
@@ -32,23 +33,28 @@ export class Colours {
   rgbOf(text: string): Rgb {
     let colour = this.kept.get(text);
     if (colour === undefined) {
-      colour = this.read(text.trim());
+      const [r, g, b, alpha] = this.read(text);
+      const mix = (value: number, at: 0 | 1 | 2) =>
+        this.background[at] + (value - this.background[at]) * alpha;
+      colour = alpha === 1 ? [r, g, b] : [mix(r, 0), mix(g, 1), mix(b, 2)];
       this.kept.set(text, colour);
     }
     return colour;
   }
 
-  private read(text: string): Rgb {
+  /** The same colour as if it covered its ground; not kept. */
+  opaqueOf(text: string): Rgb {
+    const [r, g, b] = this.read(text);
+    return [r, g, b];
+  }
+
+  private read(given: string): Rgba {
+    const text = given.trim();
     const hex = hexOf(text);
-    if (hex !== null) return hex;
+    if (hex !== null) return [...hex, 1];
     const computed = this.computed(text);
     if (computed === '') return BLACK;
-    const rgba = rgbaOf(computed) ?? pixelOf(computed);
-    if (rgba === null) return BLACK;
-    const alpha = rgba[3];
-    const mix = (at: 0 | 1 | 2) =>
-      this.background[at] + (rgba[at] - this.background[at]) * alpha;
-    return [mix(0), mix(1), mix(2)];
+    return rgbaOf(computed) ?? pixelOf(computed) ?? BLACK;
   }
 
   private computed(text: string): string {

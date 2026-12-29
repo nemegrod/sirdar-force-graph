@@ -10,14 +10,22 @@ export interface GraphNode {
   readonly group?: string | undefined;
   /**
    * The radius of a circle in px at 100 % zoom; 8 when omitted. A square has the
-   * area of that circle.
+   * area of that circle, and an SVG shape reaches as far as its radius.
    */
   readonly size?: number | undefined;
-  /** The fill, any CSS colour; `--sfg-node` when omitted. */
+  /**
+   * The fill of a circle, square, sphere or cube, any CSS colour; `--sfg-node`
+   * when omitted. An SVG shape and a mesh have colours of their own.
+   */
   readonly color?: string | undefined;
   /** `circle` when omitted. */
-  readonly shape?: 'circle' | 'square' | undefined;
-  /** On top of the colour; `none` when omitted. */
+  readonly shape?: 'circle' | 'square' | SvgShape | undefined;
+  /**
+   * The form in 3D. When omitted `shape` decides: a sphere for a circle, a cube
+   * for a square and a plate cut to the picture for an SVG shape.
+   */
+  readonly shape3D?: 'sphere' | 'cube' | GraphMesh | undefined;
+  /** On top of `color`, and where that is drawn; `none` when omitted. */
   readonly pattern?: 'none' | 'dot' | 'hatch' | undefined;
   /** Further texts that the search finds the node by; never displayed. */
   readonly searchTerms?: readonly string[] | undefined;
@@ -28,6 +36,31 @@ export interface GraphNode {
    * adds nothing.
    */
   readonly description?: string | undefined;
+}
+
+/**
+ * A picture as the shape of a node, made by `svgShape`. What is inside is not
+ * part of the interface.
+ */
+export interface SvgShape {
+  /** @internal */
+  readonly drawing: unknown;
+}
+
+/**
+ * A form in 3D. x runs to the right, y up and z toward the viewer, in any unit.
+ * It is not to be altered once it is given.
+ */
+export interface GraphMesh {
+  /** x, y and z of each corner, one after the other. */
+  readonly corners: readonly number[];
+  /**
+   * Three numbers of corners, from 0, for each triangle; counterclockwise seen
+   * from outside.
+   */
+  readonly triangles: readonly number[];
+  /** Of the whole form, any CSS colour; the grey `#8a8883` when omitted. */
+  readonly color?: string | undefined;
 }
 
 /** A link from one node to another and, optionally, its look. */
@@ -102,6 +135,10 @@ export interface ResolvedSettings {
     readonly aroundNode: number;
     /** The least length of line in px between two linked nodes; 40. */
     readonly minLinkLength: number;
+  };
+  readonly tile: {
+    /** The thickness in px of an SVG shape in 3D; 4. */
+    readonly thickness: number;
   };
   readonly zoom: {
     /** 0.2; 1 is 100 %. */

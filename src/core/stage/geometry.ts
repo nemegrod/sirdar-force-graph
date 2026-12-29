@@ -1,5 +1,7 @@
+import type { Drawing } from '../data/forms.js';
 import type { Point } from '../view/types.js';
 import { cutLabel } from '../cut-label.js';
+import { reach } from './contour.js';
 
 /** The radius of the disc that holds the whole shape and the room round it. */
 export function nodeReach(
@@ -13,10 +15,15 @@ export function nodeReach(
 /** Distance between the control points of neighbouring parallel links. */
 const BEND_STEP = 48;
 
-export interface NodeOutline extends Point {
+/** The form of a node, round its middle. */
+export interface NodeForm {
   readonly radius: number;
   readonly square: boolean;
+  /** In place of a circle with the radius. */
+  readonly picture: Drawing | null;
 }
+
+export interface NodeOutline extends Point, NodeForm {}
 
 export interface Bend {
   readonly index: number;
@@ -30,13 +37,33 @@ function borderPoint(node: NodeOutline, toward: Point): Point {
   const dy = toward.y - node.y;
   const length = Math.hypot(dx, dy);
   if (length === 0) return { x: node.x, y: node.y };
-  const reach = node.square
-    ? (node.radius * length) / Math.max(Math.abs(dx), Math.abs(dy))
-    : node.radius;
+  let distance = node.radius;
+  if (node.picture !== null) distance *= reach(node.picture, dx, dy);
+  else if (node.square)
+    distance *= length / Math.max(Math.abs(dx), Math.abs(dy));
   return {
-    x: node.x + (dx / length) * reach,
-    y: node.y + (dy / length) * reach,
+    x: node.x + (dx / length) * distance,
+    y: node.y + (dy / length) * distance,
   };
+}
+
+/**
+ * Where a link begins that arrives at `end`: in the middle of a circle or
+ * square, which covers it, and at the border of a picture, which has holes. When
+ * the two nodes lie over each other there is no line between the borders.
+ */
+function startPoint(
+  source: NodeOutline,
+  target: NodeOutline,
+  toward: Point,
+  end: Point,
+): Point {
+  if (source.picture === null) return source;
+  const start = borderPoint(source, toward);
+  const between = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+  return between(source, start) + between(target, end) < between(source, target)
+    ? start
+    : source;
 }
 
 /**
@@ -49,17 +76,18 @@ export function bendOffset({ index, count, flipped }: Bend): number {
 
 /**
  * The path of a link between two different nodes: straight when it is the only
- * one between them, else curved. It ends at the border of the target.
+ * one between them, else curved. It ends at the border of the target, and begins
+ * at that of a picture.
  */
 export function linkPath(
   source: NodeOutline,
   target: NodeOutline,
   bend: Bend,
 ): string {
-  const start = `M${source.x},${source.y}`;
   if (bend.count === 1) {
     const end = borderPoint(target, source);
-    return `${start}L${end.x},${end.y}`;
+    const start = startPoint(source, target, target, end);
+    return `M${start.x},${start.y}L${end.x},${end.y}`;
   }
   const dx = target.x - source.x;
   const dy = target.y - source.y;
@@ -70,7 +98,8 @@ export function linkPath(
     y: (source.y + target.y) / 2 + (dx / length) * offset,
   };
   const end = borderPoint(target, control);
-  return `${start}Q${control.x},${control.y} ${end.x},${end.y}`;
+  const start = startPoint(source, target, control, end);
+  return `M${start.x},${start.y}Q${control.x},${control.y} ${end.x},${end.y}`;
 }
 
 /** Where the label of a link stands, and by how many degrees it is turned. */
@@ -84,8 +113,8 @@ export interface LabelPlace extends Point {
  * and runs parallel to the line between the nodes.
  */
 export function linkLabelPlace(
-  source: NodeOutline,
-  target: NodeOutline,
+  source: Point,
+  target: Point,
   bend: Bend,
 ): LabelPlace {
   const dx = target.x - source.x;
@@ -126,23 +155,32 @@ export interface Loop {
  */
 type Outline = (angle: number) => number;
 
-/** The outline of a circle or of an upright square. */
-function flatOutline(node: {
-  readonly radius: number;
-  readonly square: boolean;
-}): Outline {
-  return (angle) =>
-    node.square
-      ? node.radius /
-        Math.max(Math.abs(Math.sin(angle)), Math.abs(Math.cos(angle)))
-      : node.radius;
+/** A loop of a circle, an upright square or a picture. */
+function flatLoop(node: NodeForm, index: number, count: number): Loop {
+  const { radius, square, picture } = node;
+  if (picture !== null) {
+    const outline = (angle: number) =>
+      radius * reach(picture, Math.sin(angle), -Math.cos(angle));
+    return loopOf(outline, index, count, radius);
+  }
+  const outline = (angle: number) =>
+    square
+      ? radius / Math.max(Math.abs(Math.sin(angle)), Math.abs(Math.cos(angle)))
+      : radius;
+  return loopOf(outline, index, count);
 }
 
 /**
  * One of the `count` loops of a node, from the middle of the node, y down: a
- * cubic curve inside a wedge round its own axis, so loops never cross.
+ * cubic curve inside a wedge round its own axis, so loops never cross. Its far
+ * end lies 28 px past `beyond`, the outline there when that is omitted.
  */
-export function loopOf(outline: Outline, index: number, count: number): Loop {
+export function loopOf(
+  outline: Outline,
+  index: number,
+  count: number,
+  beyond?: number,
+): Loop {
   const radians = (degrees: number) => (degrees * Math.PI) / 180;
   const axis = radians(LOOP_START + (LOOP_ARC * (index + 0.5)) / count);
   const half = radians(Math.min(LOOP_HALF_ANGLE, LOOP_HALF_ARC / count));
@@ -158,7 +196,10 @@ export function loopOf(outline: Outline, index: number, count: number): Loop {
   const first = outline(axis - half);
   const last = outline(axis + half);
   const control =
-    ((8 * (outline(axis) + LOOP_REACH)) / Math.cos(half) - first - last) / 6;
+    ((8 * ((beyond ?? outline(axis)) + LOOP_REACH)) / Math.cos(half) -
+      first -
+      last) /
+    6;
   const start = at(axis - half, first);
   const controls = [
     at(axis - half, control),
@@ -182,7 +223,7 @@ export function loopLabelPlace(
   index: number,
   count: number,
 ): LabelPlace {
-  const { far } = loopOf(flatOutline(node), index, count);
+  const { far } = flatLoop(node, index, count);
   return { x: node.x + far.x, y: node.y + far.y, angle: 0 };
 }
 
@@ -192,7 +233,7 @@ export function loopPath(
   index: number,
   count: number,
 ): string {
-  const { start, controls, end } = loopOf(flatOutline(node), index, count);
+  const { start, controls, end } = flatLoop(node, index, count);
   const text = ({ x, y }: Point) => `${node.x + x},${node.y + y}`;
   return `M${text(start)}C${text(controls[0])} ${text(controls[1])} ${text(end)}`;
 }
@@ -235,7 +276,7 @@ export function labelWidth(
  * or null.
  */
 export function nodeExtent(
-  node: { readonly radius: number; readonly square: boolean },
+  node: NodeForm,
   label: string,
   loops: readonly (string | null)[],
   text: TextSize,
@@ -246,7 +287,7 @@ export function nodeExtent(
   let top = around;
   let bottom = around;
   loops.forEach((name, index) => {
-    const { far } = loopOf(flatOutline(node), index, loops.length);
+    const { far } = flatLoop(node, index, loops.length);
     const side = Math.max(
       LOOP_MARGIN,
       name === null ? 0 : labelWidth(name, text) / 2,

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { ForceGraph } from '../../src/react/index.js';
-import { bakery } from '../helpers/graphs.js';
+import { bakery, handShape } from '../helpers/graphs.js';
 import { STAGE_SIZE } from '../helpers/setup.js';
 import { at, camera, marked, names, node } from '../helpers/page.js';
 import { button, flush, show, watchErrors } from '../helpers/react.js';
@@ -68,7 +68,9 @@ describe('the card', () => {
       nodes: data.nodes.map((each) =>
         each.id === 'mixer'
           ? { ...each, caption: 'Machine', color: '#3e6fa3', pattern: 'dot' }
-          : each,
+          : each.id === 'cooler'
+            ? { ...each, shape: handShape() }
+            : each,
       ),
     });
     const before = { view: camera(), names: names() };
@@ -81,6 +83,10 @@ describe('the card', () => {
     );
     const swatch = mixer.querySelector<HTMLElement>('.sfg-swatch-dot')!;
     expect(swatch.style.getPropertyValue('--sfgi-fill')).toBe('#3e6fa3');
+    expect(swatch.style.visibility).toBe('');
+    // A picture has colours of its own, which no swatch shows.
+    const cooler = option('Cooler').querySelector<HTMLElement>('.sfg-swatch')!;
+    expect(cooler.style.visibility).toBe('hidden');
     expect(field().getAttribute('aria-expanded')).toBe('true');
     expect(field().getAttribute('aria-activedescendant')).toBe(
       options()[0]!.id,

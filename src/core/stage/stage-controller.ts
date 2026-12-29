@@ -47,6 +47,7 @@ import {
   joinNodes,
   markLinkNames,
   markNodes,
+  Outsides,
   placeMarks,
   setKeyboardRing,
 } from './marks.js';
@@ -156,6 +157,7 @@ export class StageController {
   private readonly linkLayer: Group;
   private readonly nodeLayer: Group;
   private readonly heads: Arrowheads;
+  private readonly outsides: Outsides;
   private readonly hatchId: string;
   private readonly engine: LayoutEngine;
   private graph: Graph = NO_GRAPH;
@@ -229,6 +231,7 @@ export class StageController {
     const defs = this.svg.append('defs');
     appendHatch(defs, this.hatchId);
     this.heads = new Arrowheads(defs, prefix);
+    this.outsides = new Outsides(defs, prefix);
     this.viewLayer = this.svg.append('g').attr('class', 'sfg-view');
     // Must stay before `svg.call(this.zoom)` below: `d3-zoom` stops `wheel` and
     // `mousedown` for the listeners added after its own, so `wheel.page` and
@@ -888,7 +891,11 @@ export class StageController {
       this.nodeLayer,
       this.graph,
       [...view.shownNodes].map((id) => this.engine.node(id)),
-      { maxLength: settings.labels.maxLength, hatchId: this.hatchId },
+      {
+        maxLength: settings.labels.maxLength,
+        hatchId: this.hatchId,
+        outsides: this.outsides,
+      },
       redress.nodes,
     );
     // It went with the rest of the content.

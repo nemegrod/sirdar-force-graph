@@ -57,7 +57,13 @@ describe('the filter', () => {
 
 describe('the difference between two graphs', () => {
   const none = { nodes: new Set(), links: new Set() };
-  const nothing = { structure: false, groups: false, size: false, look: none };
+  const nothing = {
+    structure: false,
+    groups: false,
+    size: false,
+    size3D: false,
+    look: none,
+  };
   const differ = (otherNodes: GraphNode[], otherLinks: GraphLink[]) =>
     compareGraphs(graph, graphOf({ nodes: otherNodes, links: otherLinks }));
   const [a, b, c] = nodes as [GraphNode, GraphNode, GraphNode];
@@ -88,6 +94,7 @@ describe('the difference between two graphs', () => {
     expect(differ([{ ...a, size: 20 }, b, c], links)).toEqual({
       ...nothing,
       size: true,
+      size3D: true,
       look: { ...none, nodes: new Set(['a']) },
     });
     expect(

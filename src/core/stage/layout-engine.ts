@@ -11,6 +11,7 @@ import type { Simulation, SimulationNodeDatum } from 'd3-force';
 import type { ModelLink, Graph, NodeId } from '../data/graph.js';
 import type { LayoutKind, ResolvedSettings } from '../types.js';
 import type { Point } from '../view/types.js';
+import type { Drawing } from '../data/forms.js';
 import { nodeExtent, nodeReach } from './geometry.js';
 import type { Extent } from './geometry.js';
 import { layoutTargets } from './layout-targets.js';
@@ -20,6 +21,7 @@ export interface SimNode extends SimulationNodeDatum {
   readonly id: NodeId;
   /** Half the width. */
   radius: number;
+  picture: Drawing | null;
   /** The disc the node takes against collision. */
   reach: number;
   /** The box the fit takes, with rings, label and loops. */
@@ -128,11 +130,12 @@ export class LayoutEngine {
     this.measured = '';
     const before = this.nodes;
     this.nodes = new Map();
-    for (const { id, radius } of graph.nodes.values()) {
+    for (const { id, radius, picture } of graph.nodes.values()) {
       // D3 replaces the missing numbers by its spiral, in node order.
       const empty = { reach: 0, extent: NO_EXTENT, x: NaN, y: NaN };
-      const node = before.get(id) ?? { id, radius, ...empty };
+      const node = before.get(id) ?? { id, radius, picture, ...empty };
       node.radius = radius;
+      node.picture = picture;
       this.nodes.set(id, node);
     }
     if (
@@ -414,7 +417,8 @@ export class LayoutEngine {
         .sort((a, b) => a.bend.index - b.bend.index)
         .map(({ always, name }) => (always ? name : null));
       node.reach = nodeReach(node.radius, square, aroundNode);
-      node.extent = nodeExtent({ radius: node.radius, square }, label, loops, {
+      const { radius, picture } = node;
+      node.extent = nodeExtent({ radius, square, picture }, label, loops, {
         fontSize,
         maxLength,
       });

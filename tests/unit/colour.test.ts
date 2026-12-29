@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { isColour } from '../../src/core/data/colour.js';
+import { isColour, written } from '../../src/core/data/colour.js';
 
 describe('a colour', () => {
   it.each(['#abc', '#3e6fa3', 'teal', 'rgb(1, 2, 3)', 'hsl(10 20% 30%)'])(
@@ -29,4 +29,9 @@ describe('a colour', () => {
   ])('is not %s', (text) => {
     expect(isColour(text)).toBe(false);
   });
+});
+
+it('is written as the browser has it, and as nothing when it is none', () => {
+  expect(written('#f000')).toBe('rgba(255, 0, 0, 0)');
+  expect(written('url(https://example.org/x)')).toBe('');
 });

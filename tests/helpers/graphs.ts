@@ -2,6 +2,7 @@
 import { buildGraph } from '../../src/core/data/build-graph.js';
 import type { Graph } from '../../src/core/data/graph.js';
 import type { GraphLink, GraphNode } from '../../src/core/index.js';
+import type { GraphMesh, SvgShape } from '../../src/core/types.js';
 
 export interface GraphData {
   readonly nodes: readonly GraphNode[];
@@ -177,3 +178,25 @@ export function withSizes({ nodes, links }: GraphData): GraphData {
     links,
   };
 }
+
+/**
+ * A shape as `svgShape` would give it, made by hand: a triangle in canonical
+ * path text. New objects at every call.
+ */
+export function handShape(fill = 'black'): SvgShape {
+  const d = 'M-0.8 -0.6L0.8 -0.6L0 0.6Z';
+  return {
+    drawing: {
+      forms: [{ d, evenOdd: false, fill }],
+      outer: d,
+      bottom: 0.6,
+      holes: false,
+    },
+  };
+}
+
+/** A mesh of one triangle, the last corner as high as said. New at every call. */
+export const handMesh = (height = 1): GraphMesh => ({
+  corners: [0, 0, 0, 1, 0, 0, 0, height, 0],
+  triangles: [0, 1, 2],
+});

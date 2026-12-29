@@ -47,7 +47,10 @@ import type {
   Picture,
   PictureTokens,
   Room,
+  SolidUse,
 } from './picture.js';
+import { solidOf } from './solids.js';
+import type { Solid } from './solids.js';
 import {
   centreView,
   fitView,
@@ -311,11 +314,14 @@ export class Stage3DController implements Stage3D {
     const previous = this.input;
     // A node that goes is put back before anything else reads its place.
     this.cancelHiddenMove(input);
-    if (input.graph !== this.graph) this.setGraph(input.graph);
+    const renewed = input.graph !== this.graph;
+    if (renewed) this.setGraph(input.graph);
     this.input = input;
     const { settings } = input;
     this.host.setAttribute('aria-label', settings.texts.graphName3D);
+    if (previous === null || renewed) reportMeshes(this.graph);
     const relooked = this.takeLook();
+    if (previous === null || renewed || relooked) this.giveSolids();
     // Nothing that is drawn is another, as when an application renders again.
     if (previous !== null && !relooked && sameInput(previous, input)) return;
     if (
@@ -359,6 +365,31 @@ export class Stage3DController implements Stage3D {
     this.picture.reserve(roomFor(graph));
     // The tooltip under a resting pointer is asked for anew.
     if (this.hovered !== null) this.hovered = '';
+  }
+
+  /**
+   * Hands over the plates and meshes of the full graph, each with the nodes that
+   * have it. A form of a picture covers what is under it, as in 2D, whatever its
+   * colour says. The colour of a mesh is read as that of a sphere.
+   */
+  private giveSolids(): void {
+    const solids = new Map<Solid, SolidUse>();
+    for (const id of this.graph.nodes.keys()) {
+      const { solid } = this.engine.node(id);
+      if (solid === null) continue;
+      const use = solids.get(solid);
+      solids.set(solid, {
+        nodes: (use?.nodes ?? 0) + 1,
+        colours:
+          use?.colours ??
+          solid.colours.map((colour) =>
+            solid.kind === 'tile'
+              ? this.colours.opaqueOf(colour)
+              : this.colours.rgbOf(colour),
+          ),
+      });
+    }
+    this.picture.setSolids(solids);
   }
 
   /** Follows the variables of the style sheet; true when one is another. */
@@ -458,7 +489,7 @@ export class Stage3DController implements Stage3D {
     if (slid) this.following = false;
     // A released node goes where the layout has it; following goes on.
     const tight =
-      input.diff?.size === true &&
+      input.diff?.size3D === true &&
       this.engine.isTight(input.diff.look.nodes, input.view.shownLinks);
     if (slid || respaced || unpinned || tight) this.heat(SLIDER_HEAT);
   }
@@ -631,8 +662,10 @@ export class Stage3DController implements Stage3D {
   }
 
   private lineEnd(id: NodeId): LineEnd {
-    const { x, y, z, radius, square, body } = this.engine.node(id);
-    return { at: new Vector3(x, y, z), radius, square, body };
+    const { x, y, z, radius, square, solid, body } = this.engine.node(id);
+    const thickness = this.input?.settings.tile.thickness ?? 0;
+    const half = thickness / 2 / radius;
+    return { at: new Vector3(x, y, z), radius, square, solid, half, body };
   }
 
   /** The shown links as they are drawn, computed once for each picture. */
@@ -715,12 +748,15 @@ export class Stage3DController implements Stage3D {
       const colour =
         color === null ? this.tokens.node : this.colours.rgbOf(color);
       const dimmed = highlight !== null && id !== highlight;
+      const { solid } = this.engine.node(id);
       bodies.push({
         at,
         radius,
         square,
+        solid,
         colour: dimmed ? fade(colour) : colour,
-        mark: pattern === 'none' ? null : pattern,
+        // A plate shows its picture and a mesh its colour, without a pattern.
+        mark: pattern === 'none' || solid !== null ? null : pattern,
         dimmed,
         pinned: input.state.pins3D.has(id),
       });
@@ -739,7 +775,14 @@ export class Stage3DController implements Stage3D {
         strips.push({ points, width: OPEN_WIDTH, dash: null, colour });
       }
     }
-    this.picture.draw({ view: this.view, frame, bodies, cones, strips });
+    this.picture.draw({
+      view: this.view,
+      frame,
+      bodies,
+      thickness: input.settings.tile.thickness,
+      cones,
+      strips,
+    });
     // In the same task as the picture, so that both show in the same frame.
     this.label(input, frame, nodes);
     this.shown = true;
@@ -1453,6 +1496,21 @@ function sameInput(a: StageInput, b: StageInput): boolean {
     a.settings === b.settings &&
     a.menuOpen === b.menuOpen
   );
+}
+
+/** The graphs whose meshes were told of, so that 3D made again says nothing. */
+const reported = new WeakSet<Graph>();
+
+/** Tells once for each graph how many nodes have a mesh that cannot be used. */
+function reportMeshes(graph: Graph): void {
+  if (reported.has(graph)) return;
+  reported.add(graph);
+  const { length } = [...graph.nodes.values()].filter(
+    ({ form3D }) => typeof form3D !== 'string' && solidOf(form3D) === null,
+  );
+  if (length === 0) return;
+  const nodes = length === 1 ? '1 node has' : `${length} nodes have`;
+  console.warn(`sirdar-force-graph: ${nodes} a shape3D that cannot be used`);
 }
 
 /** Room for every node and every filled head of the full graph. */

@@ -1,5 +1,6 @@
 import { select } from 'd3-selection';
 import type { Selection } from 'd3-selection';
+import type { Drawing } from '../data/forms.js';
 import type {
   Graph,
   LinkId,
@@ -8,6 +9,7 @@ import type {
   NodeId,
 } from '../data/graph.js';
 import { cutLabel } from '../cut-label.js';
+import { ringPath } from './contour.js';
 import {
   linkLabelPlace,
   linkPath,
@@ -28,6 +30,8 @@ export const HIGHLIGHT_RING = 8;
 const KEYBOARD_RING = 12;
 /** The room between a node and its label. */
 export const LABEL_GAP = 3;
+/** A larger picture has round rings: an exact one would take too long. */
+const LARGEST_RINGED = 500;
 /** The rounding of the corners of a square node. */
 const CORNER = 2;
 /** The pointer acts on a node at least this far from its middle. */
@@ -47,6 +51,7 @@ export type HoverContent =
 interface NodeDress {
   readonly maxLength: number;
   readonly hatchId: string;
+  readonly outsides: Outsides;
 }
 
 /**
@@ -65,6 +70,7 @@ export function joinNodes(
     .selectChildren<SVGGElement, SimNode>('g.sfg-node')
     .data(nodes, ({ id }) => id);
   joined.exit().remove();
+  dress.outsides.use(nodes);
   joined
     .filter(({ id }) => redress.has(id))
     .each(function (datum) {
@@ -84,18 +90,137 @@ export function joinNodes(
     });
 }
 
-/** Puts the shape, the pattern and the label into the element of a node. */
+/** Puts the shape or picture and the label into the element of a node. */
 function dressNode(
   element: SVGGElement,
   node: ModelNode,
   radius: number,
-  { maxLength, hatchId }: NodeDress,
+  { maxLength, hatchId, outsides }: NodeDress,
 ): void {
+  const { picture } = node;
   const group = select(element).classed('is-square', node.square);
-  // Under the shape; it only widens what the pointer finds on a small node.
-  if (radius < HIT_RADIUS) {
+  // Under the shape; it widens what the pointer finds on a small node, and near
+  // the middle of a picture.
+  if (radius < HIT_RADIUS || picture !== null) {
     group.append('circle').attr('class', 'sfg-node-hit').attr('r', HIT_RADIUS);
   }
+  if (picture === null) appendOutline(group, node, radius, hatchId);
+  else appendPicture(group, picture, radius, outsides.reference(picture));
+  const lowest = picture === null ? radius : picture.bottom * radius;
+  group
+    .append('text')
+    .attr('class', 'sfg-node-label')
+    .attr('y', lowest + LABEL_GAP)
+    .attr('dominant-baseline', 'hanging')
+    .text(cutLabel(node.label, maxLength));
+}
+
+/** The forms of a picture in their order and in colours of their own. */
+function appendPicture(
+  group: Layer,
+  { forms, outer, holes }: Drawing,
+  radius: number,
+  outside: string | null,
+): void {
+  // One body, so that dimming takes all forms as one.
+  const body = group
+    .append('g')
+    .attr('class', 'sfg-node-body')
+    .attr('transform', `scale(${radius})`);
+  if (holes) body.append('path').attr('class', 'sfg-node-hit').attr('d', outer);
+  // Half of it lies under the forms.
+  body
+    .append('path')
+    .attr('class', 'sfg-node-band')
+    .attr('d', outer)
+    .attr('clip-path', outside)
+    .style('stroke-width', `${2 / radius}px`);
+  for (const { d, evenOdd, fill } of forms) {
+    const form = body
+      .append('path')
+      .attr('class', 'sfg-node-form')
+      .attr('d', d)
+      .attr('fill-rule', evenOdd ? 'evenodd' : 'nonzero')
+      .style('fill', fill);
+    // The colour without its transparency, through which the band would show. A
+    // browser that does not know this keeps the one above.
+    if (!/^#(.{3}|.{6})$/.test(fill)) {
+      form.style('fill', `rgb(from ${fill} r g b / 1)`);
+    }
+  }
+}
+
+/** The line of a pin round a picture, under the band, which stays. */
+function setPin(node: SVGGElement, radius: number, present: boolean): void {
+  const body = select(node).select('.sfg-node-body');
+  const pin = body.select('.sfg-node-pin');
+  if (!present) {
+    pin.remove();
+    return;
+  }
+  if (!pin.empty()) return;
+  const band = body.select('.sfg-node-band');
+  body
+    .insert('path', '.sfg-node-band')
+    .attr('class', 'sfg-node-pin')
+    .attr('d', band.attr('d'))
+    .attr('clip-path', band.attr('clip-path'))
+    .style('stroke-width', `${4 / radius}px`);
+}
+
+/**
+ * What lies outside the pictures with holes, one clip path for each drawing in
+ * use. Without it a line round a thin wall would show in the hole behind it.
+ */
+export class Outsides {
+  private readonly defs: Defs;
+  private readonly prefix: string;
+  private readonly ids = new Map<Drawing, string>();
+  private made = 0;
+
+  constructor(defs: Defs, prefix: string) {
+    this.defs = defs;
+    this.prefix = prefix;
+  }
+
+  /** Makes those that the nodes need and takes the others away. */
+  use(nodes: readonly SimNode[]): void {
+    const wanted = new Set(
+      nodes.flatMap(({ picture }) => (picture?.holes ? [picture] : [])),
+    );
+    for (const [drawing, id] of this.ids) {
+      if (wanted.has(drawing)) continue;
+      this.defs.select(`#${id}`).remove();
+      this.ids.delete(drawing);
+    }
+    for (const drawing of wanted) {
+      if (this.ids.has(drawing)) continue;
+      this.made += 1;
+      const id = `${this.prefix}-outside-${this.made}`;
+      this.ids.set(drawing, id);
+      this.defs
+        .append('clipPath')
+        .attr('id', id)
+        .append('path')
+        .attr('clip-rule', 'evenodd')
+        .attr('d', `M-99 -99H99V99H-99Z${drawing.outer}`);
+    }
+  }
+
+  /** Null for a drawing without holes. */
+  reference(drawing: Drawing): string | null {
+    const id = this.ids.get(drawing);
+    return id === undefined ? null : `url(#${id})`;
+  }
+}
+
+/** A circle or square with its pattern. */
+function appendOutline(
+  group: Layer,
+  node: ModelNode,
+  radius: number,
+  hatchId: string,
+): void {
   // One body, so that dimming takes the colour and its hatch as one.
   const body =
     node.pattern === 'hatch'
@@ -120,12 +245,6 @@ function dressNode(
   } else if (node.pattern === 'dot') {
     group.append('circle').attr('class', 'sfg-node-dot').attr('r', 1);
   }
-  group
-    .append('text')
-    .attr('class', 'sfg-node-label')
-    .attr('y', radius + LABEL_GAP)
-    .attr('dominant-baseline', 'hanging')
-    .text(cutLabel(node.label, maxLength));
 }
 
 /** The arrowheads of one graph: one for each head and colour in use. */
@@ -330,7 +449,8 @@ export function markNodes(
         .filter((part) => part !== '')
         .join(', ');
     })
-    .each(function ({ id }) {
+    .each(function ({ id, radius, picture }) {
+      if (picture !== null) setPin(this, radius, pins.has(id));
       setRing(this, 'sfg-ring-selected', SELECTED_RING, id === selection);
       setRing(this, 'sfg-ring-highlighted', HIGHLIGHT_RING, id === highlight);
     });
@@ -358,7 +478,15 @@ function setRing(
     return;
   }
   if (!ring.empty()) return;
-  const half = group.datum().radius + distance;
+  const { radius, picture } = group.datum();
+  if (picture !== null && radius <= LARGEST_RINGED) {
+    group
+      .append('path')
+      .attr('class', `sfg-ring ${name}`)
+      .attr('d', ringPath(picture, radius, distance));
+    return;
+  }
+  const half = radius + distance;
   const added = node.classList.contains('is-square')
     ? group
         .append('rect')
@@ -379,8 +507,8 @@ export function placeMarks(
   position: (id: NodeId) => SimNode,
 ): void {
   const outline = (id: NodeId): NodeOutline => {
-    const { x, y, radius } = position(id);
-    return { x, y, radius, square: nodeOf(graph, id).square };
+    const { x, y, radius, picture } = position(id);
+    return { x, y, radius, picture, square: nodeOf(graph, id).square };
   };
   nodeLayer
     .selectChildren<SVGGElement, SimNode>('g.sfg-node')

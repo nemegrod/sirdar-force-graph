@@ -23,6 +23,7 @@ Licence: [Apache License 2.0](LICENSE).
 - [Install](#install)
 - [Use it](#use-it)
 - [Giving data anew](#giving-data-anew)
+- [Pictures and 3D forms](#pictures-and-3d-forms)
 - [Reference](#reference): [nodes](#nodes), [links](#links), [settings](#settings), [options and props](#options-and-props), [commands](#commands), [state](#state), [texts](#texts), [CSS variables](#css-variables)
 - [Colours](#colours), [your own content](#your-own-content), [keyboard and pointer](#keyboard-and-pointer)
 - [Environments and limits](#environments-and-limits)
@@ -42,12 +43,12 @@ Import the style sheet once:
 import 'sirdar-force-graph/style.css';
 ```
 
-| Entry                          | Holds                             |
-| ------------------------------ | --------------------------------- |
-| `sirdar-force-graph`           | `createForceGraph`, and all types |
-| `sirdar-force-graph/react`     | `ForceGraph`, `useGraphState`     |
-| `sirdar-force-graph/3d`        | The 3D graph; only for `load3D`   |
-| `sirdar-force-graph/style.css` | The style sheet                   |
+| Entry                          | Holds                                         |
+| ------------------------------ | --------------------------------------------- |
+| `sirdar-force-graph`           | `createForceGraph`, `svgShape`, and all types |
+| `sirdar-force-graph/react`     | `ForceGraph`, `useGraphState`                 |
+| `sirdar-force-graph/3d`        | The 3D graph; only for `load3D`               |
+| `sirdar-force-graph/style.css` | The style sheet                               |
 
 With TypeScript, 3D needs no types of `three`.
 
@@ -202,7 +203,7 @@ Without React, `graph.state()` reads the state and `graph.subscribe(listener)` o
 
 In React you may make nodes, links, settings and functions anew at every render. They are compared by content, and what is equal changes nothing. When the data does change, nodes that stay keep their place, pins and state, and the view does not jump.
 
-> **The exception: functions and class instances inside a node or link.** You may put members of your own on a node. But a member that is a _new_ function or a _new_ instance of a class (a `Date`, a `Map`) each time always counts as different. It is told as a change each time. If your component also reads the state, one render then follows another without end.
+> **The exception: functions and class instances inside a node or link.** You may put members of your own on a node. But a member that is a _new_ function or a _new_ instance of a class (a `Date`, a `Map`) each time always counts as different. It is told as a change each time. If your component also reads the state, one render then follows another without end. The same holds for a new array with a gap, such as `[1, , 3]` or one filled by index with places left out.
 >
 > Make such a member once, outside the render or with `useMemo`. Or keep it outside the node and look it up by `id`.
 
@@ -237,22 +238,150 @@ Do not alter a node in place; give a new one.
 
 Items that cannot be used are left out: a node whose `id` is taken, a link with an end that is not a node. They are in `state().ignored`, and the console gets one warning.
 
+## Pictures and 3D forms
+
+A node is a circle or a square, or a picture that you give as an SVG. In 3D it is a sphere, a cube, a tile cut from the picture, or a mesh of your own.
+
+| `shape`                  | In 2D       | In 3D without `shape3D` | `size` is                                                                                     |
+| ------------------------ | ----------- | ----------------------- | --------------------------------------------------------------------------------------------- |
+| `'circle'`, or none      | A circle    | A sphere                | Its radius                                                                                    |
+| `'square'`               | A square    | A cube                  | The radius of a circle with the area of the square; the cube has the same side                |
+| What `svgShape` has made | The picture | A tile                  | The distance from its middle, that of the box round its filled forms, to their farthest point |
+
+`shape3D` replaces the form in 3D, whatever `shape` is, and changes nothing in 2D. It is `'sphere'`, `'cube'` or a [mesh](#a-mesh), whose farthest corner is at the distance `size` from the middle. It cannot be an SVG.
+
+**Colours.** `color` and `pattern` of a node are for circles, squares, spheres and cubes only. A picture and a mesh have colours of their own, which are the same on every node. The same form in another colour is another shape or another mesh.
+
+### A picture from an SVG
+
+`svgShape` takes the text of an SVG, not an address or an element:
+
+```tsx
+import { svgShape } from 'sirdar-force-graph';
+import type { GraphNode } from 'sirdar-force-graph';
+import { ForceGraph } from 'sirdar-force-graph/react';
+
+// Made once, outside the render, and shared by all nodes that have it.
+const parcel = svgShape(`
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <path fill="#a9743f" d="M2 8L6 3H18L22 8V21H2Z"/>
+    <path fill="#f0d9a8" d="M10 3H14V13H10Z"/>
+  </svg>`);
+
+const nodes: GraphNode[] = [
+  { id: 'a', label: 'Parcel A', size: 16, shape: parcel },
+  { id: 'b', label: 'Parcel B', size: 16, shape: parcel },
+  // The picture in 2D, and a green sphere in 3D.
+  { id: 'c', shape: parcel, shape3D: 'sphere', color: '#4e8a57' },
+];
+const links = [{ source: 'a', target: 'b' }];
+
+export function Parcels() {
+  return (
+    <div style={{ height: 400 }}>
+      <ForceGraph
+        nodes={nodes}
+        links={links}
+        settings={{ tile: { thickness: 6 } }}
+        load3D={() => import('sirdar-force-graph/3d')}
+      />
+    </div>
+  );
+}
+```
+
+The tile is `tile.thickness` thick and turns with the graph. Both sides show the picture, mirrored from behind, and its edges have the colour of the form they belong to.
+
+**What is read.** The filled forms `path`, `rect`, `circle`, `ellipse`, `polygon` and `polyline`, also in groups, with the attribute `transform` and both fill rules. The fill comes from the attribute `fill` or from the element's own `style`, and is inherited as in any SVG. `viewBox` and empty margins count for nothing. A form that is hidden, wholly transparent or has the fill `none` is left out.
+
+**Which colour a form gets.** A form without a fill is black, as in any SVG. So is one whose fill cannot be used: a gradient, or a value that is not a [colour](#colours). `currentColor` is the `color` given in the SVG, and black when it gives none.
+
+**What is dropped.** Strokes, markers, gradients, partial transparency, filters, masks and clip paths, text, images, `use` and what is only defined for it, an SVG inside the SVG, `foreignObject`, a `transform` inside `style`, style sheets, animation, scripts and links. A form with lengths in per cent or in units other than `px` is dropped too. A form that is partly transparent is drawn opaque. When something that would be seen is dropped, one warning in the console names the kinds, for example `strokes, gradients`. Markers and a `transform` inside `style` are not among them.
+
+`svgShape` never throws. If the text is not an SVG, is longer than 100,000 characters or has no filled form, the shape cannot be used, the console says why, and the node is drawn as if it had no `shape`. On a server it gives no error either, but colours cannot be read there, so make the shape in the browser.
+
+**Making an icon ready:**
+
+- Turn strokes into filled forms in your drawing program. An icon of strokes alone gives no shape.
+- Write colours as `fill` on the forms or on a group, not as classes of a style sheet.
+- An icon that uses `currentColor` or gives no fill comes out black, and the node's `color` does not change that. One `color` or one `fill` on the `svg` element is often enough: `color` for `currentColor`, `fill` for forms without a fill.
+- Give an icon of thin forms a plate, for instance a circle in the SVG itself. It is then easier to read and to take hold of, and makes a better tile.
+
+All of this in an icon with two colourings, each a shape of its own:
+
+```ts
+import { svgShape } from 'sirdar-force-graph';
+
+const flag = (color: string) =>
+  svgShape(`
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" color="${color}">
+      <circle cx="12" cy="12" r="12" fill="#eceae4"/>
+      <path fill="currentColor" d="M7 5H9V19H7Z M10 5H18L16 8.5L18 12H10Z"/>
+    </svg>`);
+
+export const openFlag = flag('#4e8a57');
+export const closedFlag = flag('#b3402e');
+```
+
+### A mesh
+
+A mesh is an object with plain arrays of numbers:
+
+| Attribute   | Type       | Default   | Meaning                                                                                            |
+| ----------- | ---------- | --------- | -------------------------------------------------------------------------------------------------- |
+| `corners`   | `number[]` | Required  | x, y and z of each corner, one after the other, in any unit                                        |
+| `triangles` | `number[]` | Required  | Three numbers of corners for each triangle, counted from 0, counterclockwise seen from the outside |
+| `color`     | `string`   | `#8a8883` | The colour of the whole form; see [Colours](#colours)                                              |
+
+As 3D is first seen, x runs to the right, y up and z toward the viewer. The middle of the box round the corners, along the axes, stands at the node's place.
+
+```ts
+import type { GraphMesh, GraphNode } from 'sirdar-force-graph';
+
+const pyramid: GraphMesh = {
+  corners: [-1, 0, 1, 1, 0, 1, 1, 0, -1, -1, 0, -1, 0, 2, 0],
+  triangles: [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4, 0, 3, 2, 0, 2, 1],
+  color: '#b3402e',
+};
+
+export const nodes: GraphNode[] = [
+  // `color` is for the circle in 2D; the mesh has its own.
+  { id: 'a', color: '#b3402e', size: 12, shape3D: pyramid },
+  { id: 'b', color: '#b3402e', size: 12, shape3D: pyramid },
+];
+```
+
+Each triangle is lit as a flat surface. A mesh has one colour and no textures, and the package reads no model files. Typed arrays are not taken; `Array.from` makes a plain one.
+
+A mesh cannot be used if it has no triangle, a list whose length is not a multiple of three, a coordinate that is not a finite number, a triangle that names a corner that is not there, or all corners in one place. The node then gets the form that follows from `shape`, and the console says how many nodes it concerns. That is examined when 3D is shown. A `color` that cannot be used counts as omitted, and the mesh is still drawn.
+
+### Make each once
+
+Make a shape or a mesh once, outside the render, and give the same object to all nodes that have it. Do not alter it afterwards. Equal ones made anew change nothing in the graph, but they have to be compared each time, and that takes longer the more there are. See also [the size of the graph](#environments-and-limits).
+
+### Colours and contrast are yours
+
+The package draws pictures and meshes in the colours they have, in 3D under its light. No CSS variable replaces them, and nothing checks their contrast. A black icon can disappear on a dark `--sfg-background`, and a pale one on a white. See to it that they read on the backgrounds you use, at the size they are drawn, or give a picture a plate.
+
 ## Reference
 
 ### Nodes
 
-| Attribute     | Type                         | Default       | Meaning                                                                          |
-| ------------- | ---------------------------- | ------------- | -------------------------------------------------------------------------------- |
-| `id`          | `string`                     | Required      | Unique among the nodes                                                           |
-| `label`       | `string`                     | The `id`      | The text under the node                                                          |
-| `size`        | `number`                     | `8`           | The radius of a circle in px at 100 % zoom. A square has the area of that circle |
-| `color`       | `string`                     | `--sfg-node`  | The fill; see [Colours](#colours)                                                |
-| `shape`       | `'circle'`, `'square'`       | `'circle'`    | In 3D a sphere or a cube                                                         |
-| `pattern`     | `'none'`, `'dot'`, `'hatch'` | `'none'`      | On top of the colour, for those who do not tell colours apart                    |
-| `group`       | `string`                     | None          | The cluster of the node in the layout "Grouped", and nothing else                |
-| `searchTerms` | `string[]`                   | None          | More texts that the search finds the node by; never displayed                    |
-| `caption`     | `string`                     | None          | A word or two on what the node is, in the search result                          |
-| `description` | `string`                     | The `caption` | Spoken after the label; `''` adds nothing                                        |
+| Attribute     | Type                               | Default       | Meaning                                                                                                                          |
+| ------------- | ---------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | `string`                           | Required      | Unique among the nodes                                                                                                           |
+| `label`       | `string`                           | The `id`      | The text under the node                                                                                                          |
+| `size`        | `number`                           | `8`           | The radius of a circle in px at 100 % zoom. A square has the area of that circle; a picture or mesh reaches as far as its radius |
+| `color`       | `string`                           | `--sfg-node`  | The fill of a circle, square, sphere or cube; see [Colours](#colours). Pictures and meshes have their own                        |
+| `shape`       | `'circle'`, `'square'`, `SvgShape` | `'circle'`    | An `SvgShape` is a picture made with `svgShape`; see [Pictures and 3D forms](#pictures-and-3d-forms)                             |
+| `shape3D`     | `'sphere'`, `'cube'`, `GraphMesh`  | From `shape`  | The form in 3D. Without it a circle becomes a sphere, a square a cube and a picture a tile                                       |
+| `pattern`     | `'none'`, `'dot'`, `'hatch'`       | `'none'`      | On top of `color`, and only where that is drawn; for those who do not tell colours apart                                         |
+| `group`       | `string`                           | None          | The cluster of the node in the layout "Grouped", and nothing else                                                                |
+| `searchTerms` | `string[]`                         | None          | More texts that the search finds the node by; never displayed                                                                    |
+| `caption`     | `string`                           | None          | A word or two on what the node is, in the search result                                                                          |
+| `description` | `string`                           | The `caption` | Spoken after the label; `''` adds nothing                                                                                        |
+
+`svgShape(text)` gives an `SvgShape`. What is inside one is not part of the interface and can change. The attributes of a `GraphMesh` are under [A mesh](#a-mesh).
 
 ### Links
 
@@ -287,6 +416,7 @@ Every setting is optional by itself, except that a slider range is given whole. 
 | `sliders.linkDistance`                                       | `{ min: 30, max: 200, step: 10 }` | The range of the slider "Link distance"                                             |
 | `spacing.aroundNode`                                         | `6`                               | The room in px that a node keeps free around itself                                 |
 | `spacing.minLinkLength`                                      | `40`                              | The least length of line in px between two linked nodes                             |
+| `tile.thickness`                                             | `4`                               | The thickness in px, at 100 % zoom, of the tile that a picture is in 3D             |
 | `zoom.min`, `zoom.max`                                       | `0.2`, `4`                        | The range of the zoom; 1 is 100 %                                                   |
 | `zoom.maxFit`                                                | `1.5`                             | The most that fitting enlarges                                                      |
 | `labels.maxLength`                                           | `24`                              | The characters after which a text on the graph is cut                               |
@@ -557,7 +687,7 @@ Set them on the graph, or on anything around it:
 | `--sfg-background`       | `#ffffff`                                                             | Behind the graph; rims and outlines                     |
 | `--sfg-text`             | `#2f3437`                                                             | Node labels; text and icons of the cards                |
 | `--sfg-font-size`        | `0.75rem`                                                             | Node labels and link names                              |
-| `--sfg-node`             | `#8a8883`                                                             | A node without `color`                                  |
+| `--sfg-node`             | `#8a8883`                                                             | A circle, square, sphere or cube without `color`        |
 | `--sfg-link`             | `#8a8883`                                                             | A link without `color`                                  |
 | `--sfg-ring`             | `#111111`                                                             | The rings of selection and highlight; the mark of a pin |
 | `--sfg-dimmed`           | `35%`                                                                 | How much is left of what a highlight dims               |
@@ -582,7 +712,7 @@ There is no dark theme of its own; set the variables. Class names inside the gra
 
 ## Colours
 
-A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal`, `rgb(62 111 163)`, `oklch(0.6 0.1 250)`. These count as omitted, since a browser could fetch something for them or read a value from elsewhere: a text with `var(`, `url(`, `env(`, `attr(`, `if(` or a backslash. To colour nodes by a CSS variable of yours, read its value first. The `--sfg-` variables themselves may refer to other variables.
+A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal`, `rgb(62 111 163)`, `oklch(0.6 0.1 250)`. These count as omitted, since a browser could fetch something for them or read a value from elsewhere: a text with `var(`, `url(`, `env(`, `attr(`, `if(` or a backslash. To colour nodes by a CSS variable of yours, read its value first. The `--sfg-` variables themselves may refer to other variables. The same holds for the `color` of a mesh and for the colours in an SVG: there a `fill` that does not count is black, and a `color` that does not count leaves the inherited one.
 
 ## Your own content
 
@@ -624,7 +754,8 @@ The graph is one tab stop. In 2D every node is a button for a screen reader; in 
 - **React** 19 only. **`three`** 0.188 only, since any of its releases may break; other versions are not admitted until they are tried.
 - **Modules.** ECMAScript modules with types for strict TypeScript. There is no CommonJS version. The main and the React entry can be imported and rendered on a server; the graph is drawn in the browser.
 - **Size of graph.** Made for up to about 1,000 nodes and 5,000 links. An automatic test draws and filters 3,000 nodes and 10,000 links, but no speed has been measured. Beyond that nothing is promised and nothing is blocked. The reason is that 2D uses at least one SVG element for each node and link, which is also what makes nodes reachable for a screen reader.
-- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 60 kB; the 3D entry with `three`, loaded only when asked for, 164 kB; the style sheet 6 kB. `npm run check:package` measures the first two.
+- **Pictures and meshes.** Made for up to 20 different SVG shapes in a graph, each of at most 5 filled forms and 2,000 characters, and up to 20 different meshes, each of at most 1,000 triangles. Any number of nodes may share one. Each object counts, equal ones and other colourings too. More and richer ones work, but nothing is promised about speed, and none has been measured.
+- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 63 kB, or 70 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 170 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
 - **Content security policy.** Works where only scripts and styles from the page's own origin are allowed. It needs no exception.
 - **Privacy.** It makes no request, sets no cookie, stores nothing and has no telemetry. Your data stays in memory.
 

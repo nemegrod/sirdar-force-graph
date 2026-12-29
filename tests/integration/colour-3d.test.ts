@@ -26,6 +26,8 @@ it('mixes a colour that is not solid over the background', () => {
   near(colours.rgbOf('rgba(0, 0, 0, 0.5)'), 127.5, 127.5, 127.5);
   expect(colours.setBackground('#000')).toEqual([0, 0, 0]);
   near(colours.rgbOf('rgba(255, 0, 0, 0.5)'), 127.5, 0, 0);
+  near(colours.opaqueOf('rgba(255, 0, 0, 0.5)'), 255, 0, 0);
+  near(colours.opaqueOf('transparent'), 0, 0, 0);
 });
 
 it('paints a pixel where the browser answers in another notation', () => {
