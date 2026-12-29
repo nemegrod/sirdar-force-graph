@@ -149,6 +149,20 @@
   fill: var(--sfgi-background);
 }
 
+/* Inside the edge; its width and dashes are set in code. */
+.sfg-node-border {
+  fill: none;
+  stroke: var(--sfgi-text);
+  pointer-events: none;
+}
+
+/* With something along the edge the pin has a line of its own, outside, and the
+   outline parts the two. */
+.sfg-node.is-framed.is-pinned .sfg-node-shape,
+.sfg-node.is-framed.is-pinned .sfg-node-hatch {
+  stroke: var(--sfgi-background);
+}
+
 .sfg-hatch-line {
   stroke: var(--sfgi-background);
   stroke-width: 1px;

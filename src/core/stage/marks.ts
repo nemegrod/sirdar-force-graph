@@ -4,6 +4,7 @@ import type { Drawing } from '../data/forms.js';
 import type {
   Graph,
   LinkId,
+  ModelBorder,
   ModelLink,
   ModelNode,
   NodeId,
@@ -100,7 +101,9 @@ function dressNode(
   { maxLength, hatchId, outsides }: NodeDress,
 ): void {
   const { picture } = node;
-  const group = select(element).classed('is-square', node.square);
+  const group = select(element)
+    .classed('is-square', node.square)
+    .classed('is-framed', node.border !== null);
   // Under the shape; it widens what the pointer finds on a small node, and near
   // the middle of a picture.
   if (radius < HIT_RADIUS || picture !== null) {
@@ -181,7 +184,7 @@ function appendPicture(
 }
 
 /** The line of a pin round a picture, under the bands, which stay. */
-function setPin(
+function setPicturePin(
   node: SVGGElement,
   picture: Drawing,
   radius: number,
@@ -258,29 +261,93 @@ function appendOutline(
   radius: number,
   hatchId: string,
 ): void {
-  // One body, so that dimming takes the colour and its hatch as one.
+  // One body, so that dimming takes the colour and what lies on it as one.
   const body =
-    node.pattern === 'hatch'
+    node.pattern === 'hatch' || node.border !== null
       ? group.append('g').attr('class', 'sfg-node-body')
       : group;
-  const appendShape = (name: string) => {
-    const shape = body
-      .append<SVGElement>(node.square ? 'rect' : 'circle')
-      .attr('class', name);
-    if (!node.square) return shape.attr('r', radius);
-    return shape
-      .attr('x', -radius)
-      .attr('y', -radius)
-      .attr('width', 2 * radius)
-      .attr('height', 2 * radius)
-      .attr('rx', CORNER);
-  };
+  const appendShape = (name: string) =>
+    addShape(body, name, node.square, radius, CORNER);
   appendShape('sfg-node-shape').style('fill', () => node.color);
   if (node.pattern === 'hatch') {
     // Set here: a reference in the style sheet would be resolved against it.
     appendShape('sfg-node-hatch').style('fill', `url(#${hatchId})`);
   } else if (node.pattern === 'dot') {
-    group.append('circle').attr('class', 'sfg-node-dot').attr('r', 1);
+    body.append('circle').attr('class', 'sfg-node-dot').attr('r', 1);
+  }
+  if (node.border !== null) {
+    appendBorder(body, node.border, node.square, radius);
+  }
+}
+
+/** A circle or square round the middle, the last child or the one before. */
+function addShape(
+  parent: Layer,
+  name: string,
+  square: boolean,
+  half: number,
+  corner: number,
+  before?: string,
+): Selection<SVGElement, unknown, null, undefined> {
+  const shape = parent
+    .insert<SVGElement>(square ? 'rect' : 'circle', before)
+    .attr('class', name);
+  if (!square) return shape.attr('r', half);
+  return shape
+    .attr('x', -half)
+    .attr('y', -half)
+    .attr('width', 2 * half)
+    .attr('height', 2 * half)
+    .attr('rx', corner);
+}
+
+/** A line whose outer side is the edge of the node. */
+function appendBorder(
+  body: Layer,
+  { color, width: given, dashed }: ModelBorder,
+  square: boolean,
+  radius: number,
+): void {
+  // Half the side of a square is less than the size, which bounds the width.
+  const width = Math.min(given, radius);
+  const half = radius - width / 2;
+  const corner = Math.min(half, Math.max(0, CORNER - width / 2));
+  const border = addShape(body, 'sfg-node-border', square, half, corner)
+    .style('stroke', () => color)
+    .style('stroke-width', `${width}px`);
+  if (!dashed) return;
+  const length = square
+    ? 8 * half - (8 - 2 * Math.PI) * corner
+    : 2 * Math.PI * half;
+  // Stretched alike, so that a whole number of them goes round without a seam.
+  const [dash, gap] = [Math.max(4, 3 * width), Math.max(3, 2 * width)];
+  const count = Math.max(4, Math.round(length / (dash + gap)));
+  const stretch = length / (count * (dash + gap));
+  border.style('stroke-dasharray', `${dash * stretch} ${gap * stretch}`);
+}
+
+/**
+ * The line of a pin round a circle or square with a border, under the shape,
+ * whose outline would be read as one more border.
+ */
+function setFramePin(
+  node: SVGGElement,
+  square: boolean,
+  radius: number,
+  present: boolean,
+): void {
+  const body: Layer = select(node).select<SVGGElement>('.sfg-node-body');
+  const pin = body.select('.sfg-node-pin');
+  if (!present) pin.remove();
+  else if (pin.empty()) {
+    addShape(
+      body,
+      'sfg-node-pin',
+      square,
+      radius,
+      CORNER,
+      '.sfg-node-shape',
+    ).style('stroke-width', '4px');
   }
 }
 
@@ -487,7 +554,9 @@ export function markNodes(
         .join(', ');
     })
     .each(function ({ id, radius, picture }) {
-      if (picture !== null) setPin(this, picture, radius, pins.has(id));
+      const { border, square } = nodeOf(graph, id);
+      if (picture !== null) setPicturePin(this, picture, radius, pins.has(id));
+      else if (border !== null) setFramePin(this, square, radius, pins.has(id));
       setRing(this, 'sfg-ring-selected', SELECTED_RING, id === selection);
       setRing(this, 'sfg-ring-highlighted', HIGHLIGHT_RING, id === highlight);
     });

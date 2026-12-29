@@ -34,6 +34,7 @@ describe('a node', () => {
       radius: 8,
       color: null,
       pattern: 'none',
+      border: null,
       terms: ['n'],
       linkCount: 0,
     });
@@ -85,6 +86,34 @@ describe('a node', () => {
     [{ searchTerms: 'text' }],
   ])('counts %o as omitted', (changes) => {
     expect(node(changes)).toEqual(node());
+  });
+
+  it.each([
+    [{}, {}],
+    [{ color: 'teal', width: 2.5, line: 'dashed' }, null],
+    [{ color: 'var(--x)', width: 3 }, { width: 3 }],
+    [{ color: 7 }, {}],
+    [{ width: -1, color: 'teal' }, { color: 'teal' }],
+    [{ width: NaN }, {}],
+    [{ width: '2' }, {}],
+    [{ line: 'dotted', width: 2 }, { width: 2 }],
+    // At most the size.
+    [{ width: 99 }, { width: 8 }],
+  ])('reads the border %o member by member', (border, expected) => {
+    const plain = { color: null, width: 1, dashed: false };
+    expect(node({ border }).border).toEqual(
+      expected === null
+        ? { color: 'teal', width: 2.5, dashed: true }
+        : { ...plain, ...expected },
+    );
+  });
+
+  it('has no border with width 0, on a picture and for what is none', () => {
+    for (const border of [{ width: 0 }, null, 'solid', 7]) {
+      expect(node({ border })).toEqual(node());
+    }
+    expect(node({ border: {}, shape: handShape() }).border).toBeNull();
+    expect(node({ border: {}, shape: 'square' }).border).not.toBeNull();
   });
 
   it('takes no size or colour from its links or its group', () => {
@@ -420,6 +449,17 @@ describe('a difference in size or form', () => {
     ],
   ])('is told apart for %s', (_, before, after, expected) => {
     expect(differ(before, after)).toEqual(expected);
+  });
+
+  it.each([
+    [undefined, {}],
+    [{ width: 2 }, {}],
+    [{ color: 'red' }, {}],
+    [{ line: 'dashed' }, {}],
+  ])('has another look with the border %o in place of %o', (before, after) => {
+    expect(differ({ border: before }, { border: after })).toEqual({
+      ...{ size: false, size3D: false },
+    });
   });
 });
 

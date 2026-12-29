@@ -28,6 +28,11 @@ export interface GraphNode {
   readonly shape3D?: 'sphere' | 'cube' | GraphMesh | undefined;
   /** On top of `color`, and where that is drawn; `none` when omitted. */
   readonly pattern?: 'none' | 'dot' | 'hatch' | undefined;
+  /**
+   * A line inside the edge of a circle or square in 2D; none when omitted. An
+   * SVG shape and the forms in 3D have none.
+   */
+  readonly border?: NodeBorder | undefined;
   /** Further texts that the search finds the node by; never displayed. */
   readonly searchTerms?: readonly string[] | undefined;
   /** A word or two on what the node is, displayed in the search result. */
@@ -37,6 +42,19 @@ export interface GraphNode {
    * adds nothing.
    */
   readonly description?: string | undefined;
+}
+
+/** A line along the inside of the edge of a node, which is no bigger for it. */
+export interface NodeBorder {
+  /** Any CSS colour; `--sfg-text` when omitted. */
+  readonly color?: string | undefined;
+  /**
+   * In px at 100 % zoom, at most the `size` of the node; 1 when omitted, and 0
+   * for no border.
+   */
+  readonly width?: number | undefined;
+  /** `solid` when omitted. */
+  readonly line?: 'solid' | 'dashed' | undefined;
 }
 
 /**

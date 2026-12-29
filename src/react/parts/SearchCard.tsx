@@ -222,7 +222,12 @@ export function SearchCard({
                     onClick={() => choose(node.id)}
                   >
                     <Swatch
-                      color={color}
+                      color={
+                        // As the picture has it, without its transparency.
+                        picture && color !== null
+                          ? `rgb(from ${color} r g b / 1)`
+                          : color
+                      }
                       // It is not drawn on a picture.
                       pattern={picture ? 'none' : (about?.pattern ?? 'none')}
                       empty={

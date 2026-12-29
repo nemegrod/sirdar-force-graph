@@ -72,7 +72,10 @@ function looksSame(a: ModelNode, b: ModelNode): boolean {
     a.spoken === b.spoken &&
     a.caption === b.caption &&
     a.color === b.color &&
-    a.pattern === b.pattern
+    a.pattern === b.pattern &&
+    a.border?.color === b.border?.color &&
+    a.border?.width === b.border?.width &&
+    a.border?.dashed === b.border?.dashed
   );
 }
 

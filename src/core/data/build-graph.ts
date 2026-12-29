@@ -3,7 +3,14 @@ import { isColour } from './colour.js';
 import { compareCodePoints } from './compare-code-points.js';
 import { formReader, halfWidth } from './forms.js';
 import type { NodeForms } from './forms.js';
-import type { Graph, LinkId, ModelLink, ModelNode, NodeId } from './graph.js';
+import type {
+  Graph,
+  LinkId,
+  ModelBorder,
+  ModelLink,
+  ModelNode,
+  NodeId,
+} from './graph.js';
 
 /** The radius of a circle that is given no size. */
 const DEFAULT_SIZE = 8;
@@ -127,10 +134,23 @@ function toModelNode(
     radius: halfWidth(size, forms.square),
     color: colourOf(node.color),
     pattern: pattern === 'dot' || pattern === 'hatch' ? pattern : 'none',
+    border: forms.picture === null ? borderOf(node.border, size) : null,
     terms: [label, ...(Array.isArray(searchTerms) ? searchTerms : [])].flatMap(
       (term: unknown) => textOf(term)?.trim().toLowerCase() || [],
     ),
     linkCount,
+  };
+}
+
+/** Each member that cannot be used counts as omitted by itself. */
+function borderOf(value: unknown, size: number): ModelBorder | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { color, width, line } = value as Record<string, unknown>;
+  if (width === 0) return null;
+  return {
+    color: colourOf(color),
+    width: Math.min(positive(width) ?? 1, size),
+    dashed: line === 'dashed',
   };
 }
 

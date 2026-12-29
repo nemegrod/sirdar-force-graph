@@ -250,7 +250,7 @@ A node is a circle or a square, or a picture that you give as an SVG. In 3D it i
 
 `shape3D` replaces the form in 3D, whatever `shape` is, and changes nothing in 2D. It is `'sphere'`, `'cube'` or a [mesh](#a-mesh), whose farthest corner is at the distance `size` from the middle. It cannot be an SVG.
 
-**Colours.** A picture and a mesh have the colours you write in them. The `color` of a node goes into a picture where the SVG says `currentColor`, and on a mesh that has no colour of its own. One shape or mesh can so serve nodes of any colour. `pattern` is for circles, squares, spheres and cubes only.
+**Colours.** A picture and a mesh have the colours you write in them. The `color` of a node goes into a picture where the SVG says `currentColor`, and on a mesh that has no colour of its own. One shape or mesh can so serve nodes of any colour. `pattern` is for circles, squares, spheres and cubes only, and `border` for circles and squares in 2D.
 
 ### A picture from an SVG
 
@@ -380,10 +380,19 @@ The package draws pictures and meshes in the colours that they and their nodes h
 | `shape`       | `'circle'`, `'square'`, `SvgShape` | `'circle'`    | An `SvgShape` is a picture made with `svgShape`; see [Pictures and 3D forms](#pictures-and-3d-forms)                             |
 | `shape3D`     | `'sphere'`, `'cube'`, `GraphMesh`  | From `shape`  | The form in 3D. Without it a circle becomes a sphere, a square a cube and a picture a tile                                       |
 | `pattern`     | `'none'`, `'dot'`, `'hatch'`       | `'none'`      | On top of `color`, and only where that is drawn; for those who do not tell colours apart                                         |
+| `border`      | `NodeBorder`                       | None          | A line inside the edge of a circle or square in 2D; see below                                                                    |
 | `group`       | `string`                           | None          | The cluster of the node in the layout "Grouped", and nothing else                                                                |
 | `searchTerms` | `string[]`                         | None          | More texts that the search finds the node by; never displayed                                                                    |
 | `caption`     | `string`                           | None          | A word or two on what the node is, in the search result                                                                          |
 | `description` | `string`                           | The `caption` | Spoken after the label; `''` adds nothing                                                                                        |
+
+A `border` has the members of the next table. It lies wholly inside the edge, so the node is no bigger for it and nothing else moves, and it is drawn over the fill and the pattern. A picture has the lines of its SVG instead, and spheres, cubes, tiles and meshes have no border: there `border` does nothing. `border: {}` is a line of 1 px.
+
+| Member  | Type                  | Default      | Meaning                                                                       |
+| ------- | --------------------- | ------------ | ----------------------------------------------------------------------------- |
+| `color` | `string`              | `--sfg-text` | Any CSS colour; see [Colours](#colours)                                       |
+| `width` | `number`              | `1`          | In px at 100 % zoom, at most `size`; `0` is no border                         |
+| `line`  | `'solid'`, `'dashed'` | `'solid'`    | Dashes grow with `width` and are fitted, so that they go round without a seam |
 
 `svgShape(text)` gives an `SvgShape`. What is inside one is not part of the interface and can change. The attributes of a `GraphMesh` are under [A mesh](#a-mesh).
 
@@ -759,7 +768,7 @@ The graph is one tab stop. In 2D every node is a button for a screen reader; in 
 - **Modules.** ECMAScript modules with types for strict TypeScript. There is no CommonJS version. The main and the React entry can be imported and rendered on a server; the graph is drawn in the browser.
 - **Size of graph.** Made for up to about 1,000 nodes and 5,000 links. An automatic test draws and filters 3,000 nodes and 10,000 links, but no speed has been measured. Beyond that nothing is promised and nothing is blocked. The reason is that 2D uses at least one SVG element for each node and link, which is also what makes nodes reachable for a screen reader.
 - **Pictures and meshes.** Made for up to 20 different SVG shapes in a graph, each of at most 5 forms and 2,000 characters, and up to 20 different meshes, each of at most 1,000 triangles. Any number of nodes may share one. Each object counts, also one that is equal to another or differs only in a colour written in it. More and richer ones work, but nothing is promised about speed, and none has been measured.
-- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 65 kB, or 72 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 170 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
+- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 65 kB, or 73 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 170 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
 - **Content security policy.** Works where only scripts and styles from the page's own origin are allowed. It needs no exception.
 - **Privacy.** It makes no request, sets no cookie, stores nothing and has no telemetry. Your data stays in memory.
 

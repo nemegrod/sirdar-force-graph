@@ -79,7 +79,7 @@ describe('the card', () => {
                   ...each,
                   shape: asking,
                   pattern: 'dot',
-                  color: each.id === 'packer' ? 'teal' : undefined,
+                  color: each.id === 'packer' ? '#00808040' : undefined,
                 }
               : each,
       ),
@@ -103,7 +103,10 @@ describe('the card', () => {
     expect(swatchOf('Bakery').style.visibility).toBe('hidden');
     const { style, className } = swatchOf('Packer');
     expect(style.visibility).toBe('');
-    expect(style.getPropertyValue('--sfgi-fill')).toBe('teal');
+    // As opaque as the picture.
+    expect(style.getPropertyValue('--sfgi-fill')).toBe(
+      'rgb(from #00808040 r g b / 1)',
+    );
     expect(className).toBe('sfg-swatch');
     expect(field().getAttribute('aria-expanded')).toBe('true');
     expect(field().getAttribute('aria-activedescendant')).toBe(

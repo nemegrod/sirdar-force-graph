@@ -20,10 +20,19 @@ export interface ModelNode extends NodeForms {
   readonly radius: number;
   readonly color: string | null;
   readonly pattern: 'none' | 'dot' | 'hatch';
+  /** Null for none, and on a picture. */
+  readonly border: ModelBorder | null;
   /** Label and search terms, trimmed and lower-cased, without blank ones. */
   readonly terms: readonly string[];
   /** Links of the full graph that touch the node, a loop once. */
   readonly linkCount: number;
+}
+
+export interface ModelBorder {
+  readonly color: string | null;
+  /** Above 0 and at most the size of the node. */
+  readonly width: number;
+  readonly dashed: boolean;
 }
 
 /** A link with clean values only. */

@@ -18,6 +18,7 @@ export type {
   LayoutKind,
   LinkTooltip,
   Load3D,
+  NodeBorder,
   NodeState,
   NodeTooltip,
   OpenPart,
