@@ -113,12 +113,12 @@ const SECTIONS: readonly Section[] = [
   {
     name: 'Borders and pins',
     lines: [
-      'Each node has a line inside its edge: solid or dashed, thin or wide.',
+      'Four nodes have a line inside their edge: solid or dashed, thin or wide. "No border" is there to compare with.',
       '"Hollow" has no fill, only its border.',
       '"Wide border" is a square with a line of 6 px. Its outer corners are slightly rounded, like those of a square without a border.',
-      'Drag any node and let go. It is pinned: a thin ring appears outside the edge, and nothing of it is seen inside "Hollow".',
-      'Click a node, then press "Pin the selected node" below. It gets the same ring and stays where it is.',
-      'Press "Unpin all" at the bottom right: the rings go away.',
+      'Drag a node with a border and let go. It is pinned: a thin ring appears outside the edge, and nothing of it is seen inside "Hollow". On "No border" the edge itself is the mark.',
+      'Click a node, then press "Pin the selected node" below. It is marked in the same way and stays where it is.',
+      'Press "Unpin all" at the bottom right: the marks go away.',
     ],
     nodes: [
       { id: 'Solid', size: 22, color: '#dfe9f3', border: { width: 2 } },
@@ -213,7 +213,7 @@ const SECTIONS: readonly Section[] = [
     lines: [
       'At most 5 nodes are shown, and all five gates have two links.',
       'Right-click "Red gate" and choose "Expand". "Make room" cannot be pressed, since no gate can make way.',
-      'Press "Focus on the node instead": "Red gate" is shown with its two neighbours, and "Bench" and "Fountain" come in.',
+      'Press "Focus on the node instead": you see five nodes, "Red gate" with "Yellow gate", "White gate", "Bench" and "Fountain".',
       'Press "Show full graph" at the top: the five gates are back.',
     ],
     nodes: [
