@@ -33,6 +33,20 @@ const flag = svgShape(`
     <path fill="currentColor" d="M7 5H9V19H7Z M10 5H18L16 8.5L18 12H10Z"/>
   </svg>`);
 
+/** A box whose lines take the colour of its link, empty or with a tick. */
+const box = (tick: string) =>
+  svgShape(`
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+    <rect x="2" y="2" width="12" height="12" rx="2" vector-effect="non-scaling-stroke"/>${tick}
+  </svg>`);
+const emptyBox = box('');
+const tickedBox = box(
+  '<path d="M5 8L7 10.5L11 5.5" vector-effect="non-scaling-stroke"/>',
+);
+
+/** Drawn for this page, which lies beside it. */
+const LANDSCAPE = './additions-image.svg';
+
 /** Walls and a roof, each in a colour of its own. */
 const house: GraphMesh = {
   // prettier-ignore
@@ -152,6 +166,93 @@ const SECTIONS: readonly Section[] = [
     ],
   },
   {
+    name: 'Images',
+    lines: [
+      'Four nodes show the same landscape, cut to a circle, a square or the outline of the sheet. It keeps its proportions, and what is too wide is cut off on both sides.',
+      '"Square" has its border over the image, and "Sheet" its outline and its dashed line.',
+      '"Faint" lets the red of its node through, since its image has the opacity 0.4.',
+      '"Missing" asks for an image that does not exist. It is a plain green node, without a sign of a broken picture.',
+      'Drag "Circle" and let go: a thin ring outside the image shows the pin.',
+      'Search for a node and choose it: the others are dimmed, images too.',
+      'Press "3D view": the same nodes without images.',
+    ],
+    nodes: [
+      { id: 'Circle', size: 28, image: { src: LANDSCAPE } },
+      {
+        id: 'Square',
+        size: 28,
+        shape: 'square',
+        border: { color: INK, width: 3 },
+        image: { src: LANDSCAPE },
+      },
+      { id: 'Sheet', size: 32, shape: steadySheet, image: { src: LANDSCAPE } },
+      {
+        id: 'Faint',
+        size: 28,
+        color: RED,
+        image: { src: LANDSCAPE, opacity: 0.4 },
+      },
+      {
+        id: 'Missing',
+        size: 28,
+        color: GREEN,
+        image: { src: './there-is-no-such-image.svg' },
+      },
+    ],
+    links: [
+      link('Circle', 'Square'),
+      link('Square', 'Sheet'),
+      link('Sheet', 'Faint'),
+      link('Faint', 'Missing'),
+      link('Missing', 'Circle'),
+    ],
+  },
+  {
+    name: 'Marks on links',
+    lines: [
+      'From "Plan" to "Build" the line is straight, with an empty box and the text "to do". From "Build" to "Test" it is green, and so is its ticked box.',
+      'Between "Test" and "Ship" there are two curves, each with its own mark. "Ship" has a loop with a ticked box at its far end.',
+      'Every box stands upright, and no line crosses it. Drag a node: the marks follow.',
+      'Point at a box: the tooltip is that of its link.',
+      'Zoom far out: the text "to do" goes and the boxes stay. Point at "Plan", and it is back.',
+      'Open the settings at the bottom right and switch on "Link labels": each name stands level under the mark of its own link, and the two do not cover each other. One of the two curves has no name.',
+    ],
+    nodes: [
+      { id: 'Plan', size: 14, color: '#8a5fa0' },
+      { id: 'Build', size: 14, color: '#3e6fa3' },
+      { id: 'Test', size: 14, color: GREEN },
+      { id: 'Ship', size: 14, color: RED },
+    ],
+    links: [
+      {
+        ...link('Plan', 'Build'),
+        label: 'leads to',
+        mark: { shape: emptyBox, text: 'to do' },
+      },
+      {
+        ...link('Build', 'Test'),
+        label: 'is checked by',
+        color: GREEN,
+        mark: { shape: tickedBox },
+      },
+      {
+        ...link('Test', 'Ship'),
+        label: 'allows',
+        mark: { shape: tickedBox },
+      },
+      {
+        ...link('Ship', 'Test'),
+        mark: { shape: emptyBox },
+      },
+      {
+        ...link('Ship', 'Ship'),
+        label: 'repeats',
+        mark: { shape: tickedBox },
+      },
+    ],
+    settings: { layout: { linkDistance: 160 } },
+  },
+  {
     name: 'Levels',
     lines: [
       'All links point from the many to the few. Still "Food" is alone at the top, with the two kinds of food in the row below.',
@@ -237,6 +338,33 @@ const SECTIONS: readonly Section[] = [
     settings: { limit: { nodes: 5 }, sliders: { limit: LIMIT_RANGE } },
   },
   {
+    name: 'Several selected nodes',
+    lines: [
+      'Click a node, then hold Shift and click two more. All three have a ring, and the line below names them in the order you chose them.',
+      'Click one of them with Shift again: it leaves the selection.',
+      'Up to 5 can be selected. Click a sixth with Shift: nothing changes, and the row at the top says why for 3 seconds.',
+      'Drag one of the selected nodes: all move by the same distance, the one you hold stays under the pointer, and each is pinned where you let go. Try it zoomed in and zoomed out as well. A node that is not selected moves alone.',
+      'Press "Unpin all" at the bottom right, then "Pin all selected" below: the selected nodes are pinned where they stand.',
+      'Press "3D view" and drag the background to turn the graph. Select three nodes and drag one: they move together in the plane that faces you, and the rings follow. A drag with Shift still pans.',
+      'Click the background without Shift: nothing is selected.',
+    ],
+    nodes: ['Ash', 'Beech', 'Cedar', 'Elm', 'Fir', 'Larch', 'Oak', 'Pine'].map(
+      (id, i) => ({ id, size: 14, color: i % 2 === 0 ? GREEN : '#c9702e' }),
+    ),
+    links: [
+      link('Ash', 'Beech'),
+      link('Beech', 'Cedar'),
+      link('Cedar', 'Elm'),
+      link('Elm', 'Fir'),
+      link('Fir', 'Larch'),
+      link('Larch', 'Oak'),
+      link('Oak', 'Pine'),
+      link('Pine', 'Ash'),
+      link('Beech', 'Larch'),
+    ],
+    settings: { selection: { max: 5 } },
+  },
+  {
     name: '3D',
     lines: [
       'Press "3D view" at the bottom right, and drag the background to turn the graph.',
@@ -263,7 +391,8 @@ const SECTIONS: readonly Section[] = [
 
 function Shown({ name, lines, nodes, links, settings }: Section) {
   const graph = useRef<ForceGraphHandle>(null);
-  const [selected, setSelected] = useState<GraphNode | null>(null);
+  const [selected, setSelected] = useState<readonly GraphNode[]>([]);
+  const several = (settings?.selection?.max ?? 1) > 1;
   return (
     <div className="section">
       <aside>
@@ -275,17 +404,17 @@ function Shown({ name, lines, nodes, links, settings }: Section) {
         </ul>
         <button
           type="button"
-          disabled={selected === null}
+          disabled={selected.length === 0}
           onClick={() => {
-            if (selected !== null) graph.current?.pin(selected.id);
+            for (const { id } of selected) graph.current?.pin(id);
           }}
         >
-          Pin the selected node
+          {several ? 'Pin all selected' : 'Pin the selected node'}
         </button>
         <output>
-          {selected === null
+          {selected.length === 0
             ? 'No node is selected'
-            : `Selected: ${selected.id}`}
+            : `Selected: ${selected.map(({ id }) => id).join(', ')}`}
         </output>
       </aside>
       <main>
@@ -298,7 +427,7 @@ function Shown({ name, lines, nodes, links, settings }: Section) {
             texts: { ...settings?.texts, graphName: name },
           }}
           load3D={() => import('sirdar-force-graph/3d')}
-          onSelect={setSelected}
+          onSelect={(_, all) => setSelected(all)}
         />
       </main>
     </div>

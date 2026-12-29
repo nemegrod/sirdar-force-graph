@@ -3,6 +3,7 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import { render } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../../examples/sirdarstore/App.js';
+import { fakeImages } from '../helpers/fake-image.js';
 import { offerWebGL2 } from '../helpers/fake-stage-3d.js';
 import { at, marked, names, node, settled } from '../helpers/page.js';
 import { button, flush, watchErrors } from '../helpers/react.js';
@@ -101,6 +102,7 @@ it('has a second page that shows what else a node can have', async () => {
   app.id = 'app';
   document.body.append(app);
   const warn = vi.spyOn(console, 'warn');
+  const images = fakeImages();
   const choose = async (section: string, count: number) => {
     fireEvent.click(button(section));
     await act(() => vi.waitFor(() => expect(names()).toHaveLength(count)));
@@ -117,6 +119,24 @@ it('has a second page that shows what else a node can have', async () => {
   fireEvent.click(button('Pin the selected node'));
   await flush();
   expect(marked('is-pinned')).toEqual(['Hollow']);
+
+  await choose('Images', 5);
+  const [landscape, missing, ...more] = images.asked();
+  expect(more).toEqual([]);
+  expect(landscape).toBe(new URL('additions-image.svg', document.baseURI).href);
+  images.load(landscape!);
+  images.fail(missing!);
+  await act(() =>
+    vi.waitFor(() =>
+      expect(document.querySelectorAll('.sfg-node-image')).toHaveLength(4),
+    ),
+  );
+  expect(node('Missing').querySelector('image')).toBeNull();
+
+  await choose('Marks on links', 4);
+  const marks = document.querySelectorAll('.sfg-link-mark');
+  expect(marks).toHaveLength(5);
+  expect([...marks].map((each) => each.textContent).join('')).toBe('to do');
 
   await choose('Levels', 9);
   await settled();
@@ -146,6 +166,19 @@ it('has a second page that shows what else a node can have', async () => {
     ['Bench', 'Fountain', 'Red gate', 'White gate', 'Yellow gate'].sort(),
   );
 
+  await choose('Several selected nodes', 8);
+  const trees = ['Oak', 'Ash', 'Elm', 'Fir', 'Pine'];
+  for (const tree of [...trees, 'Larch']) {
+    fireEvent.click(node(tree), { detail: 1, shiftKey: true });
+    await flush();
+  }
+  const told = document.querySelector('aside output')!.textContent;
+  expect(told).toBe(`Selected: ${trees.join(', ')}`);
+  expect(screen.getByText('At most 5 nodes can be selected')).toBeTruthy();
+  fireEvent.click(button('Pin all selected'));
+  await flush();
+  expect(marked('is-pinned')).toEqual([...trees].sort());
+
   offerWebGL2();
   await choose('3D', 5);
   fireEvent.click(viewButton('3D view'));
@@ -160,4 +193,5 @@ it('has a second page that shows what else a node can have', async () => {
   expect(kinds.filter((kind) => kind === 'mesh').length).toBeGreaterThan(1);
   expect(warn).not.toHaveBeenCalled();
   app.remove();
+  vi.unstubAllGlobals();
 });

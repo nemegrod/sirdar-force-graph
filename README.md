@@ -1002,7 +1002,7 @@ A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal
 | Shift + drag, or middle button | -                    | Pans                 |
 | Wheel                          | Zooms at the pointer | Zooms at the pointer |
 
-Shift + click adds to the selection only where [several nodes can be selected](#several-selected-nodes); otherwise it is a plain click. A drag of one of several selected nodes moves and pins them all.
+Shift + click adds to the selection only where [several nodes can be selected](#several-selected-nodes); otherwise it is a plain click.
 
 | Key                   | 2D                                                                                  | 3D, for the selected node |
 | --------------------- | ----------------------------------------------------------------------------------- | ------------------------- |
@@ -1028,7 +1028,7 @@ The graph is one tab stop. In 2D every node is a button for a screen reader; in 
 - **Modules.** ECMAScript modules with types for strict TypeScript. There is no CommonJS version. The main and the React entry can be imported and rendered on a server; the graph is drawn in the browser.
 - **Size of graph.** Made for up to about 1,000 nodes and 5,000 links. An automatic test draws and filters 3,000 nodes and 10,000 links, but no speed has been measured. Beyond that nothing is promised and nothing is blocked. The reason is that 2D uses at least one SVG element for each node and link, which is also what makes nodes reachable for a screen reader.
 - **Pictures and meshes.** Made for up to 20 different SVG shapes in a graph, each of at most 5 forms and 2,000 characters, and up to 20 different meshes, each of at most 1,000 triangles, those of all its parts together. Any number of nodes may share one. Each object counts, also one that is equal to another or differs only in a colour written in it. More and richer ones work, but nothing is promised about speed, and none has been measured.
-- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 69 kB, or 77 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 173 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
+- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 70 kB, or 77 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 173 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
 - **Content security policy.** Works where only scripts and styles from the page's own origin are allowed. It needs no exception, unless you give nodes [images](#images): `img-src` then has to allow those.
 - **Privacy.** It makes no request of its own; the browser fetches the [images](#images) that you give nodes, only for nodes that are shown, in 2D or while 3D is in view, and nothing else. It sets no cookie, stores nothing and has no telemetry. Your data stays in memory.
 
@@ -1042,7 +1042,7 @@ npm run build
 npm run check:package    # what would be packed: files, imports, types, weight
 ```
 
-The example, [`examples/sirdarstore`](examples/sirdarstore), is a small application with its own colours, filter and line of text. A second page, `/additions.html`, shows icons with lines, borders, pins by command, levels, the node limit and meshes, with what to try written beside each. The example is not in the published package.
+The example, [`examples/sirdarstore`](examples/sirdarstore), is a small application with its own colours, filter and line of text. A second page, `/additions.html`, shows icons with lines, borders, pins by command, images, marks on links, levels, the node limit, several selected nodes and meshes, with what to try written beside each. The example is not in the published package.
 
 Versions follow Semantic Versioning. Before 1.0.0 a breaking change raises the minor version and is marked in the [changelog](CHANGELOG.md).
 
