@@ -242,11 +242,11 @@ Items that cannot be used are left out: a node whose `id` is taken, a link with 
 
 A node is a circle or a square, or a picture that you give as an SVG. In 3D it is a sphere, a cube, a tile cut from the picture, or a mesh of your own.
 
-| `shape`                  | In 2D       | In 3D without `shape3D` | `size` is                                                                                     |
-| ------------------------ | ----------- | ----------------------- | --------------------------------------------------------------------------------------------- |
-| `'circle'`, or none      | A circle    | A sphere                | Its radius                                                                                    |
-| `'square'`               | A square    | A cube                  | The radius of a circle with the area of the square; the cube has the same side                |
-| What `svgShape` has made | The picture | A tile                  | The distance from its middle, that of the box round its filled forms, to their farthest point |
+| `shape`                  | In 2D       | In 3D without `shape3D` | `size` is                                                                                                          |
+| ------------------------ | ----------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `'circle'`, or none      | A circle    | A sphere                | Its radius                                                                                                         |
+| `'square'`               | A square    | A cube                  | The radius of a circle with the area of the square; the cube has the same side                                     |
+| What `svgShape` has made | The picture | A tile                  | The distance from its middle, that of the box round its forms, to their farthest point, without the width of lines |
 
 `shape3D` replaces the form in 3D, whatever `shape` is, and changes nothing in 2D. It is `'sphere'`, `'cube'` or a [mesh](#a-mesh), whose farthest corner is at the distance `size` from the middle. It cannot be an SVG.
 
@@ -290,20 +290,22 @@ export function Parcels() {
 }
 ```
 
-The tile is `tile.thickness` thick and turns with the graph. Both sides show the picture, mirrored from behind, and its edges have the colour of the form they belong to.
+The tile is `tile.thickness` thick and turns with the graph. Both sides show the picture, mirrored from behind, and its edges have the colour of the form they belong to. It is made of the fills only: lines are not part of a tile yet. A picture of lines alone can therefore not be seen in 3D, unless its node has a `shape3D`.
 
-**What is read.** The filled forms `path`, `rect`, `circle`, `ellipse`, `polygon` and `polyline`, also in groups, with the attribute `transform` and both fill rules. The fill comes from the attribute `fill` or from the element's own `style`, and is inherited as in any SVG. `viewBox` and empty margins count for nothing. A form that is hidden, wholly transparent or has the fill `none` is left out.
+**What is read.** The forms `path`, `rect`, `circle`, `ellipse`, `polygon`, `polyline` and `line`, also in groups, with the attribute `transform`, both fill rules and their lines. The fill comes from the attribute `fill` or from the element's own `style`, and is inherited as in any SVG. `viewBox` and empty margins count for nothing. A form that is hidden is left out, and so is one with neither a fill nor a line that is seen.
 
-**Which colour a form gets.** A form without a fill is black, as in any SVG. So is one whose fill cannot be used: a gradient, or a value that is not a [colour](#colours). `currentColor` is the `color` of the node. When the node has none, it is the `color` given in the SVG, and black when that gives none either.
+**Lines.** Of a stroke the attributes `stroke`, `stroke-width`, `stroke-dasharray`, `stroke-linejoin`, `stroke-linecap` and `stroke-opacity` are read, from the attribute or the element's own `style`, and inherited. A form without a `stroke` has no line. A line grows with `size`, as the rest of the picture does. With `vector-effect="non-scaling-stroke"` on the form itself, its width and dashes are px at 100 % zoom whatever `size` is; unlike in a browser, they still follow the zoom of the graph. The width of lines does not count for `size`: half of an outer line lies beyond it. Links, rings and the label keep clear of the lines. A pattern that would cut a form into more than 1,000 dashes and gaps is drawn closed.
 
-**What is dropped.** Strokes, markers, gradients, partial transparency, filters, masks and clip paths, text, images, `use` and what is only defined for it, an SVG inside the SVG, `foreignObject`, a `transform` inside `style`, style sheets, animation, scripts and links. A form with lengths in per cent or in units other than `px` is dropped too. A form that is partly transparent is drawn opaque. When something that would be seen is dropped, one warning in the console names the kinds, for example `strokes, gradients`. Markers and a `transform` inside `style` are not among them.
+**Which colour a form gets.** A form without a fill is black, as in any SVG. So is one whose fill cannot be used: a gradient, or a value that is not a [colour](#colours). The same holds for a `stroke`, except that a form without one has no line. `currentColor` is the `color` of the node. When the node has none, it is the `color` given in the SVG, and black when that gives none either.
 
-`svgShape` never throws. If the text is not an SVG, is longer than 100,000 characters or has no filled form, the shape cannot be used, the console says why, and the node is drawn as if it had no `shape`. On a server it gives no error either, but colours cannot be read there, so make the shape in the browser.
+**What is dropped.** Markers, `stroke-miterlimit`, `stroke-dashoffset`, `paint-order`, gradients, partial transparency, filters, masks and clip paths, text, images, `use` and what is only defined for it, an SVG inside the SVG, `foreignObject`, a `transform` inside `style`, style sheets, animation, scripts and links. A form with lengths in per cent or in units other than `px` is dropped too, and so is a line with such a width. A form that is partly transparent is drawn opaque. When something that would be seen is dropped, one warning in the console names the kinds, for example `gradients, text`. Markers, the three properties of strokes and a `transform` inside `style` are not among them.
+
+`svgShape` never throws. If the text is not an SVG, is longer than 100,000 characters or has no form to draw, the shape cannot be used, the console says why, and the node is drawn as if it had no `shape`. On a server it gives no error either, but colours cannot be read there, so make the shape in the browser.
 
 **Making an icon ready:**
 
-- Turn strokes into filled forms in your drawing program. An icon of strokes alone gives no shape.
-- Write colours as `fill` on the forms or on a group, not as classes of a style sheet.
+- Give an outline `vector-effect="non-scaling-stroke"` when it shall be as thick on a small node as on a large one.
+- Write colours as `fill` and `stroke` on the forms or on a group, not as classes of a style sheet.
 - Write `currentColor` where the `color` of the node shall go. One shape then serves every colouring.
 - An icon that gives no fill comes out black, whatever the `color` of the node. One `fill="currentColor"` on the `svg` element is often enough.
 - Give an icon of thin forms a plate, for instance a circle in the SVG itself. It is then easier to read and to take hold of, and makes a better tile.
@@ -714,7 +716,7 @@ There is no dark theme of its own; set the variables. Class names inside the gra
 
 ## Colours
 
-A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal`, `rgb(62 111 163)`, `oklch(0.6 0.1 250)`. These count as omitted, since a browser could fetch something for them or read a value from elsewhere: a text with `var(`, `url(`, `env(`, `attr(`, `if(` or a backslash. To colour nodes by a CSS variable of yours, read its value first. The `--sfg-` variables themselves may refer to other variables. The same holds for the `color` of a mesh and for the colours in an SVG: there a `fill` that does not count is black, and a `color` that does not count leaves the inherited one.
+A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal`, `rgb(62 111 163)`, `oklch(0.6 0.1 250)`. These count as omitted, since a browser could fetch something for them or read a value from elsewhere: a text with `var(`, `url(`, `env(`, `attr(`, `if(` or a backslash. To colour nodes by a CSS variable of yours, read its value first. The `--sfg-` variables themselves may refer to other variables. The same holds for the `color` of a mesh and for the colours in an SVG: there a `fill` or `stroke` that does not count is black, and a `color` that does not count leaves the inherited one.
 
 ## Your own content
 
@@ -756,8 +758,8 @@ The graph is one tab stop. In 2D every node is a button for a screen reader; in 
 - **React** 19 only. **`three`** 0.188 only, since any of its releases may break; other versions are not admitted until they are tried.
 - **Modules.** ECMAScript modules with types for strict TypeScript. There is no CommonJS version. The main and the React entry can be imported and rendered on a server; the graph is drawn in the browser.
 - **Size of graph.** Made for up to about 1,000 nodes and 5,000 links. An automatic test draws and filters 3,000 nodes and 10,000 links, but no speed has been measured. Beyond that nothing is promised and nothing is blocked. The reason is that 2D uses at least one SVG element for each node and link, which is also what makes nodes reachable for a screen reader.
-- **Pictures and meshes.** Made for up to 20 different SVG shapes in a graph, each of at most 5 filled forms and 2,000 characters, and up to 20 different meshes, each of at most 1,000 triangles. Any number of nodes may share one. Each object counts, also one that is equal to another or differs only in a colour written in it. More and richer ones work, but nothing is promised about speed, and none has been measured.
-- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 63 kB, or 70 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 170 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
+- **Pictures and meshes.** Made for up to 20 different SVG shapes in a graph, each of at most 5 forms and 2,000 characters, and up to 20 different meshes, each of at most 1,000 triangles. Any number of nodes may share one. Each object counts, also one that is equal to another or differs only in a colour written in it. More and richer ones work, but nothing is promised about speed, and none has been measured.
+- **Weight**, minified and with gzip, for 0.1.0: main and React entry with D3, without React, 65 kB, or 72 kB in an application that imports `svgShape`; the 3D entry with `three`, loaded only when asked for, 170 kB; the style sheet 5 kB. `npm run check:package` measures all but the style sheet.
 - **Content security policy.** Works where only scripts and styles from the page's own origin are allowed. It needs no exception.
 - **Privacy.** It makes no request, sets no cookie, stores nothing and has no telemetry. Your data stays in memory.
 

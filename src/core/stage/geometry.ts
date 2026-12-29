@@ -1,7 +1,7 @@
 import type { Drawing } from '../data/forms.js';
 import type { Point } from '../view/types.js';
 import { cutLabel } from '../cut-label.js';
-import { reach } from './contour.js';
+import { overhang, reach } from './contour.js';
 
 /** The radius of the disc that holds the whole shape and the room round it. */
 export function nodeReach(
@@ -38,7 +38,7 @@ function borderPoint(node: NodeOutline, toward: Point): Point {
   const length = Math.hypot(dx, dy);
   if (length === 0) return { x: node.x, y: node.y };
   let distance = node.radius;
-  if (node.picture !== null) distance *= reach(node.picture, dx, dy);
+  if (node.picture !== null) distance = reach(node.picture, distance, dx, dy);
   else if (node.square)
     distance *= length / Math.max(Math.abs(dx), Math.abs(dy));
   return {
@@ -155,13 +155,17 @@ export interface Loop {
  */
 type Outline = (angle: number) => number;
 
+/** How far the lines of a picture go beyond the circle with its radius. */
+const beyondRadius = ({ picture, radius }: NodeForm) =>
+  picture === null ? 0 : overhang(picture, radius);
+
 /** A loop of a circle, an upright square or a picture. */
 function flatLoop(node: NodeForm, index: number, count: number): Loop {
   const { radius, square, picture } = node;
   if (picture !== null) {
     const outline = (angle: number) =>
-      radius * reach(picture, Math.sin(angle), -Math.cos(angle));
-    return loopOf(outline, index, count, radius);
+      reach(picture, radius, Math.sin(angle), -Math.cos(angle));
+    return loopOf(outline, index, count, radius + beyondRadius(node));
   }
   const outline = (angle: number) =>
     square
@@ -281,7 +285,7 @@ export function nodeExtent(
   loops: readonly (string | null)[],
   text: TextSize,
 ): Extent {
-  const around = node.radius + EXTENT_MARGIN;
+  const around = node.radius + beyondRadius(node) + EXTENT_MARGIN;
   let left = Math.max(around, labelWidth(label, text) / 2);
   let right = left;
   let top = around;

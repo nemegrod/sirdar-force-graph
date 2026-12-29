@@ -295,6 +295,55 @@ describe('the colour of a node in its picture', () => {
   });
 });
 
+describe('the line of a form', () => {
+  const LINE = { color: 'red', width: 0.1, join: 'miter', cap: 'butt' };
+  const usable = (line: unknown, form: object = {}) => {
+    const { drawing } = handShape() as { drawing: Drawing };
+    const forms = [{ ...drawing.forms[0]!, line, ...form }];
+    const shape = { drawing: { ...drawing, forms } } as SvgShape;
+    return buildGraph([{ id: 'n', shape }], []).unusable.length === 0;
+  };
+  const gap: number[] = [];
+  gap.length = 2;
+
+  it('can stand beside a fill or alone, on a subpath that is open', () => {
+    const all = { current: true, fixed: true, dash: [0, 1.5] };
+    expect(usable({ ...LINE, ...all })).toBe(true);
+    const open = { d: 'M0 0L1 1M0 0L1 0Z', fill: undefined };
+    expect(usable(LINE, open)).toBe(true);
+    expect(usable(undefined, open)).toBe(false);
+    expect(usable(undefined, { d: 'M0 0L1 1' })).toBe(false);
+    expect(usable(LINE, { d: 'M0 0M0 0L1 1' })).toBe(false);
+    expect(usable(LINE, { fill: undefined, current: true })).toBe(false);
+  });
+
+  it.each<readonly [string, unknown]>([
+    ['nothing', null],
+    ['an address', { ...LINE, color: 'url(https://example.org/x)' }],
+    ['no colour', { ...LINE, color: undefined }],
+    ['a false mark', { ...LINE, current: false }],
+    ['a null for px', { ...LINE, fixed: null }],
+    ...[0, -1, NaN, Infinity, 10_000_001, '1'].map(
+      (width) => [`the width ${width}`, { ...LINE, width }] as const,
+    ),
+    ...[[], [0, 0], [1, -1], [NaN], [Infinity], ['1'], gap, 7, null].map(
+      (dash) => [`the dashes ${String(dash)}`, { ...LINE, dash }] as const,
+    ),
+    ['too many dashes', { ...LINE, dash: Array(1_001).fill(1) }],
+    ['another join', { ...LINE, join: 'arcs' }],
+    ['another cap', { ...LINE, cap: undefined }],
+  ])('makes a shape unusable with %s', (_, line) => {
+    expect(usable(line)).toBe(false);
+  });
+
+  it('asks for the colour of the node too', () => {
+    const asking = (line: unknown) =>
+      showsColour({ drawing: { forms: [{ fill: 'red', line }] } });
+    expect(asking({ ...LINE, current: true })).toBe(true);
+    for (const line of [LINE, null, 7]) expect(asking(line)).toBe(false);
+  });
+});
+
 describe('equal shapes and meshes', () => {
   const nodes = () => [
     { id: 'a', shape: handShape(), shape3D: handMesh() },

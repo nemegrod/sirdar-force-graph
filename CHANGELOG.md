@@ -16,3 +16,4 @@ The first version.
 - The same graph in 3D, loaded only when it is asked for.
 - An SVG as the shape of a node, and in 3D a tile cut from it, a sphere, a cube or a mesh of your own.
 - The `color` of a node goes into its picture where the SVG says `currentColor`, so that one shape serves every colouring. A mesh without a colour takes the `color` of the node too; before, it was grey.
+- The strokes of an SVG are drawn as part of its picture in 2D, with their width, dashes, joins and ends; before, they were dropped, so an SVG with strokes looks different now. With `vector-effect="non-scaling-stroke"` a line has the same width at every `size`. Tiles in 3D do not have the lines yet.

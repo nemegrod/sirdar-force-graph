@@ -176,8 +176,9 @@ function plateOf({ forms, outer }: Drawing): Solid {
   // The ends of the curves are enough to say how fine their pieces must be.
   const { half } = boxOf(forms.flatMap(({ d }) => flatten(d, Infinity)));
   const swept = sweep(
-    forms.map(({ d, evenOdd }) => ({
-      loops: flatten(d, half * TOLERANCE),
+    forms.map(({ d, evenOdd, fill }) => ({
+      // Lines are not drawn here, so without a fill it covers nothing.
+      loops: fill === undefined ? [] : flatten(d, half * TOLERANCE),
       evenOdd,
     })),
     STEPS,
@@ -295,7 +296,8 @@ function plateOf({ forms, outer }: Drawing): Solid {
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),
     fills: new Float32Array(fills),
-    colours: forms.map(({ fill }) => fill),
+    // Of one without a fill no corner has the colour.
+    colours: forms.map(({ fill }) => fill ?? '#000'),
     current: forms.map(({ current }) => current === true),
     edges: new Float32Array(edgesOf(outer)),
     border: new Float32Array(border),

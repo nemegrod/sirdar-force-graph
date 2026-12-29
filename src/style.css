@@ -154,11 +154,13 @@
   stroke-width: 1px;
 }
 
-/* Round a picture; their widths are set in code, since they are scaled with it. */
+/* Round a picture and its lines; their widths are set in code, since they are
+   scaled with it. */
 .sfg-node-band,
 .sfg-node-pin {
   fill: none;
   stroke: var(--sfgi-background);
+  stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;
 }

@@ -12,6 +12,7 @@ import type { ModelLink, Graph, NodeId } from '../data/graph.js';
 import type { LayoutKind, ResolvedSettings } from '../types.js';
 import type { Point } from '../view/types.js';
 import type { Drawing } from '../data/forms.js';
+import { overhang } from './contour.js';
 import { nodeExtent, nodeReach } from './geometry.js';
 import type { Extent } from './geometry.js';
 import { layoutTargets } from './layout-targets.js';
@@ -22,6 +23,8 @@ export interface SimNode extends SimulationNodeDatum {
   /** Half the width. */
   radius: number;
   picture: Drawing | null;
+  /** How far the lines of a picture go beyond the circle with the radius. */
+  overhang: number;
   /** The disc the node takes against collision. */
   reach: number;
   /** The box the fit takes, with rings, label and loops. */
@@ -132,10 +135,17 @@ export class LayoutEngine {
     this.nodes = new Map();
     for (const { id, radius, picture } of graph.nodes.values()) {
       // D3 replaces the missing numbers by its spiral, in node order.
-      const empty = { reach: 0, extent: NO_EXTENT, x: NaN, y: NaN };
+      const empty = {
+        overhang: 0,
+        reach: 0,
+        extent: NO_EXTENT,
+        x: NaN,
+        y: NaN,
+      };
       const node = before.get(id) ?? { id, radius, picture, ...empty };
       node.radius = radius;
       node.picture = picture;
+      node.overhang = picture === null ? 0 : overhang(picture, radius);
       this.nodes.set(id, node);
     }
     if (
@@ -175,7 +185,7 @@ export class LayoutEngine {
       links.some(({ source, target }) => {
         if (!changed.has(source) && !changed.has(target)) return false;
         const [a, b] = [this.node(source), this.node(target)];
-        return near(a, b, a.radius + b.radius + minLinkLength);
+        return near(a, b, roomOf(a) + roomOf(b) + minLinkLength);
       })
     );
   }
@@ -206,9 +216,9 @@ export class LayoutEngine {
     const targets = layoutTargets(
       layout,
       [...nodes].map((id) => {
-        const { radius, reach } = this.node(id);
+        const node = this.node(id);
         const group = this.graph.nodes.get(id)?.group ?? null;
-        return { id, group, radius, reach };
+        return { id, group, radius: roomOf(node), reach: node.reach };
       }),
       links,
       { focusRoot, linkDistance, minLinkLength },
@@ -219,7 +229,7 @@ export class LayoutEngine {
     const distances = links.map(({ source, target }) =>
       Math.max(
         linkDistance,
-        this.node(source).radius + this.node(target).radius + minLinkLength,
+        roomOf(this.node(source)) + roomOf(this.node(target)) + minLinkLength,
       ),
     );
 
@@ -416,7 +426,7 @@ export class LayoutEngine {
         .filter(({ source, target }) => source === target)
         .sort((a, b) => a.bend.index - b.bend.index)
         .map(({ always, name }) => (always ? name : null));
-      node.reach = nodeReach(node.radius, square, aroundNode);
+      node.reach = nodeReach(roomOf(node), square, aroundNode);
       const { radius, picture } = node;
       node.extent = nodeExtent({ radius, square, picture }, label, loops, {
         fontSize,
@@ -503,6 +513,9 @@ export class LayoutEngine {
     }
   }
 }
+
+/** The radius with what the lines of a picture add to it. */
+const roomOf = ({ radius, overhang: more }: SimNode) => radius + more;
 
 /** False when the user asks for reduced motion. */
 export function animates(): boolean {

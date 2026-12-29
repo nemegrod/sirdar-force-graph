@@ -15,7 +15,8 @@ export interface GraphNode {
   readonly size?: number | undefined;
   /**
    * The fill of a circle, square, sphere or cube, any CSS colour; `--sfg-node`
-   * when omitted. An SVG shape and a mesh have colours of their own.
+   * when omitted. An SVG shape takes it where the SVG says `currentColor`, and a
+   * mesh when it has no `color` of its own.
    */
   readonly color?: string | undefined;
   /** `circle` when omitted. */
@@ -59,7 +60,10 @@ export interface GraphMesh {
    * from outside.
    */
   readonly triangles: readonly number[];
-  /** Of the whole form, any CSS colour; the grey `#8a8883` when omitted. */
+  /**
+   * Of the whole form, any CSS colour; when omitted that of the node, and
+   * `#8a8883` when the node has none.
+   */
   readonly color?: string | undefined;
 }
 

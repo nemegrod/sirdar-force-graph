@@ -428,7 +428,8 @@ describe('any graph', () => {
       '../cut-label.js',
       './contour.js',
     ]);
-    expect(valueImports('stage/contour')).toEqual([]);
+    expect(valueImports('stage/contour')).toEqual(['../data/plane.js']);
+    expect(valueImports('data/plane')).toEqual([]);
     expect(valueImports('cut-label')).toEqual([]);
   });
 });

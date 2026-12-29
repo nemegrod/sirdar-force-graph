@@ -9,7 +9,7 @@ import type {
   NodeId,
 } from '../data/graph.js';
 import { cutLabel } from '../cut-label.js';
-import { ringPath } from './contour.js';
+import { bandsOf, dashCount, lowest, ringPath } from './contour.js';
 import {
   linkLabelPlace,
   linkPath,
@@ -32,6 +32,8 @@ const KEYBOARD_RING = 12;
 export const LABEL_GAP = 3;
 /** A larger picture has round rings: an exact one would take too long. */
 const LARGEST_RINGED = 500;
+/** A pattern of more dashes and gaps could stop the browser. */
+const MOST_DASHES = 1_000;
 /** The rounding of the corners of a square node. */
 const CORNER = 2;
 /** The pointer acts on a node at least this far from its middle. */
@@ -109,71 +111,98 @@ function dressNode(
     const outside = outsides.reference(picture);
     appendPicture(group, picture, node.color, radius, outside);
   }
-  const lowest = picture === null ? radius : picture.bottom * radius;
+  const bottom = picture === null ? radius : lowest(picture, radius);
   group
     .append('text')
     .attr('class', 'sfg-node-label')
-    .attr('y', lowest + LABEL_GAP)
+    .attr('y', bottom + LABEL_GAP)
     .attr('dominant-baseline', 'hanging')
     .text(cutLabel(node.label, maxLength));
 }
 
 /**
- * The forms of a picture in their order and in colours of their own, but for
- * those that ask for the colour of the node, which is null when it gives none.
+ * The forms of a picture in their order, each with its line, and in colours of
+ * their own, but for those that ask for the colour of the node, which is null
+ * when it gives none.
  */
 function appendPicture(
   group: Layer,
-  { forms, outer, holes }: Drawing,
+  picture: Drawing,
   color: string | null,
   radius: number,
   outside: string | null,
 ): void {
+  const { forms, outer, holes } = picture;
   // One body, so that dimming takes all forms as one.
   const body = group
     .append('g')
     .attr('class', 'sfg-node-body')
     .attr('transform', `scale(${radius})`);
   if (holes) body.append('path').attr('class', 'sfg-node-hit').attr('d', outer);
-  // Half of it lies under the forms.
-  body
-    .append('path')
-    .attr('class', 'sfg-node-band')
-    .attr('d', outer)
-    .attr('clip-path', outside)
-    .style('stroke-width', `${2 / radius}px`);
-  for (const { d, evenOdd, fill: own, current } of forms) {
-    const fill = current ? (color ?? own) : own;
-    const form = body
+  // Half of what they are wider than the lines lies under the forms.
+  for (const { d, width } of bandsOf(picture, radius)) {
+    body
+      .append('path')
+      .attr('class', 'sfg-node-band')
+      .attr('d', d)
+      .attr('clip-path', outside)
+      .style('stroke-width', `${(width + 2) / radius}px`);
+  }
+  for (const form of forms) {
+    const { d, evenOdd, fill, current, line } = form;
+    const path = body
       .append('path')
       .attr('class', 'sfg-node-form')
       .attr('d', d)
-      .attr('fill-rule', evenOdd ? 'evenodd' : 'nonzero')
-      .style('fill', fill);
-    // The colour without its transparency, through which the band would show. A
-    // browser that does not know this keeps the one above.
-    if (!/^#(.{3}|.{6})$/.test(fill)) {
-      form.style('fill', `rgb(from ${fill} r g b / 1)`);
+      .attr('fill-rule', evenOdd ? 'evenodd' : 'nonzero');
+    const paint = (name: 'fill' | 'stroke', own: string, asks?: true) => {
+      const colour = asks ? (color ?? own) : own;
+      path.style(name, colour);
+      // The colour without its transparency, through which the band would show.
+      // A browser that does not know this keeps the one above.
+      if (!/^#(.{3}|.{6})$/.test(colour)) {
+        path.style(name, `rgb(from ${colour} r g b / 1)`);
+      }
+    };
+    if (fill === undefined) path.style('fill', 'none');
+    else paint('fill', fill, current);
+    if (line === undefined) continue;
+    paint('stroke', line.color, line.current);
+    /** The body is scaled, which a fixed length is not to follow. */
+    const length = (value: number) => (line.fixed ? value / radius : value);
+    path
+      .style('stroke-width', `${length(line.width)}px`)
+      .style('stroke-linejoin', line.join)
+      .style('stroke-linecap', line.cap);
+    if (line.dash && dashCount(picture, form, radius) <= MOST_DASHES) {
+      path.style('stroke-dasharray', line.dash.map(length).join(' '));
     }
   }
 }
 
-/** The line of a pin round a picture, under the band, which stays. */
-function setPin(node: SVGGElement, radius: number, present: boolean): void {
+/** The line of a pin round a picture, under the bands, which stay. */
+function setPin(
+  node: SVGGElement,
+  picture: Drawing,
+  radius: number,
+  present: boolean,
+): void {
   const body = select(node).select('.sfg-node-body');
-  const pin = body.select('.sfg-node-pin');
+  const pins = body.selectAll('.sfg-node-pin');
   if (!present) {
-    pin.remove();
+    pins.remove();
     return;
   }
-  if (!pin.empty()) return;
-  const band = body.select('.sfg-node-band');
-  body
-    .insert('path', '.sfg-node-band')
-    .attr('class', 'sfg-node-pin')
-    .attr('d', band.attr('d'))
-    .attr('clip-path', band.attr('clip-path'))
-    .style('stroke-width', `${4 / radius}px`);
+  if (!pins.empty()) return;
+  const outside = body.select('.sfg-node-band').attr('clip-path');
+  for (const { d, width } of bandsOf(picture, radius)) {
+    body
+      .insert('path', '.sfg-node-band')
+      .attr('class', 'sfg-node-pin')
+      .attr('d', d)
+      .attr('clip-path', outside)
+      .style('stroke-width', `${(width + 4) / radius}px`);
+  }
 }
 
 /**
@@ -458,7 +487,7 @@ export function markNodes(
         .join(', ');
     })
     .each(function ({ id, radius, picture }) {
-      if (picture !== null) setPin(this, radius, pins.has(id));
+      if (picture !== null) setPin(this, picture, radius, pins.has(id));
       setRing(this, 'sfg-ring-selected', SELECTED_RING, id === selection);
       setRing(this, 'sfg-ring-highlighted', HIGHLIGHT_RING, id === highlight);
     });
@@ -486,15 +515,15 @@ function setRing(
     return;
   }
   if (!ring.empty()) return;
-  const { radius, picture } = group.datum();
-  if (picture !== null && radius <= LARGEST_RINGED) {
+  const { radius, picture, overhang } = group.datum();
+  if (picture !== null && radius + overhang <= LARGEST_RINGED) {
     group
       .append('path')
       .attr('class', `sfg-ring ${name}`)
       .attr('d', ringPath(picture, radius, distance));
     return;
   }
-  const half = radius + distance;
+  const half = radius + overhang + distance;
   const added = node.classList.contains('is-square')
     ? group
         .append('rect')

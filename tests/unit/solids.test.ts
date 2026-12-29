@@ -135,6 +135,25 @@ it('has no triangles where nothing is filled', () => {
   expect(solid.positions).toHaveLength(0);
 });
 
+it('has only the forms with a fill, in their places', () => {
+  const [plate, bar] = drawing.forms;
+  const line = {
+    ...{ color: 'red', width: 0.1 },
+    ...({ join: 'miter', cap: 'butt' } as const),
+  };
+  const alone = { d: bar!.d, evenOdd: false, line };
+  const both = solidOf({ ...drawing, forms: [alone, { ...plate!, line }] });
+  expect(both.colours).toEqual(['#000', '#0000ff']);
+  expect(both.current).toEqual([false, false]);
+  expect(new Set(both.fills)).toEqual(new Set([1]));
+
+  const none = solidOf({ ...drawing, forms: [alone] });
+  expect(none.positions).toHaveLength(0);
+  expect(none.border).toHaveLength(0);
+  // The rim is that of the contour.
+  expect(none.edges).toHaveLength(4 * 3 * 6);
+});
+
 it("has the node's place at its middle, and the size of the picture", () => {
   const shape = svgShape('<svg><path d="M100 50H140V60L130 80H100Z"/></svg>');
   const { positions } = solidOf(shape.drawing as Drawing);
