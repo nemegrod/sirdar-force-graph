@@ -1917,6 +1917,36 @@ describe('a node moved with the pointer', () => {
       expect(stage.selected()).toBeNull();
     });
 
+    it('turn from close beside a node, which a tap would mean', async () => {
+      const stage = await enter();
+      const lowest = labels()
+        .map((name) => ({ name, ...drawn(stage, name) }))
+        .sort((a, b) => b.y - a.y)[0]!;
+      const { radius } = stage
+        .controller()
+        .engine.node(idOf(stage, lowest.name));
+      const under = {
+        clientX: lowest.x,
+        clientY: lowest.y + radius * lowest.scale + 8,
+      };
+      const before = placeOf(stage, lowest.name);
+      const { turn } = stage.last().view;
+      put(1, under);
+      slideTo(1, by(under, 60, 0));
+      lift(1);
+      await frame();
+      expect(stage.last().view.turn.equals(turn)).toBe(false);
+      expect(placeOf(stage, lowest.name)).toEqual(before);
+      expect(pins(stage)).toEqual([]);
+    });
+
+    it('leave a pen to move and pin a node as the mouse does', async () => {
+      const stage = await enter();
+      drag(stage.at('Mixer'), 60, 20, { pointerType: 'pen' });
+      await frame();
+      expect(pins(stage)).toEqual(['Mixer']);
+    });
+
     it('pin nothing when the 3D graph goes meanwhile', async () => {
       const stage = await enter();
       const from = stage.at('Mixer');

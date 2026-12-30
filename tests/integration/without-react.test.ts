@@ -55,11 +55,16 @@ it('leaves the element as before when it ends before the first drawing', async (
 });
 
 it('takes its listeners off the window', async () => {
-  const listening = new Set<unknown>();
+  // Gone when removed, or when the signal it was added with has been aborted.
+  const listening = new Map<unknown, AbortSignal | undefined>();
   const { addEventListener, removeEventListener } = window;
   vi.spyOn(window, 'addEventListener').mockImplementation(
     (...given: Parameters<typeof addEventListener>) => {
-      listening.add(given[1]);
+      const options = given[2];
+      listening.set(
+        given[1],
+        typeof options === 'object' ? options.signal : undefined,
+      );
       addEventListener.apply(window, given);
     },
   );
@@ -74,7 +79,8 @@ it('takes its listeners off the window', async () => {
   await drawn(element);
   expect(listening.size).toBeGreaterThan(0);
   graph.destroy();
-  expect([...listening]).toEqual([]);
+  const left = [...listening].filter(([, signal]) => signal?.aborted !== true);
+  expect(left).toEqual([]);
 });
 
 it('shares no id between two graphs, and refers to its own', async () => {
