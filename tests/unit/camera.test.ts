@@ -3,6 +3,7 @@ import {
   centreCamera as centre,
   fitCamera as fit,
   freeRegion,
+  pinchCamera,
   zoomCamera as zoom,
   type Boxed,
   type Camera,
@@ -84,6 +85,21 @@ describe('camera', () => {
     // The graph point in the middle stays there.
     expect(next.x + next.k * (500 - start.x)).toBeCloseTo(500);
     expect(next.y + next.k * (350 - start.y)).toBeCloseTo(350);
+  });
+
+  it('keeps the point under the fingers, also at both limits', () => {
+    const from = { x: 200, y: 300 };
+    const to = { x: 260, y: 280 };
+    for (const [factor, k] of [
+      [1.5, 1.5],
+      [100, 4],
+      [0.001, 0.2],
+    ] as const) {
+      const next = pinchCamera(start, from, to, factor, range);
+      expect(next.k).toBe(k);
+      expect(next.x + k * (from.x - start.x)).toBeCloseTo(to.x);
+      expect(next.y + k * (from.y - start.y)).toBeCloseTo(to.y);
+    }
   });
 
   it('keeps the biggest node inside the free region, to its edge', () => {

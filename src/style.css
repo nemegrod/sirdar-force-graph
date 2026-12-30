@@ -58,6 +58,7 @@
   height: 100%;
   font-size: var(--sfgi-font-size);
   user-select: none;
+  touch-action: none;
 }
 
 /* While the 3D graph is in view. Also gone for assistive technology. */

@@ -203,6 +203,11 @@ export class NodeDrag {
     }
   }
 
+  /** Puts back what a pointer drags and ends the gesture, as Escape does. */
+  cancel(): void {
+    if (this.gesture !== null) this.cancelGesture(this.gesture);
+  }
+
   /** Removes the listeners; sends no action. */
   destroy(): void {
     this.stopListeningToDrag();

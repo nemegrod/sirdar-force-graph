@@ -24,6 +24,7 @@ import {
   revealCamera,
   FOCUS_MARGIN,
   ZOOM_STEP,
+  pinchCamera,
   zoomCamera,
 } from './camera.js';
 import type { Camera, Region, Size } from './camera.js';
@@ -37,6 +38,7 @@ import {
   STEPS,
 } from './keyboard.js';
 import type { Direction, PlacedNode } from './keyboard.js';
+import { Fingers, NEAR } from './fingers.js';
 import { animates, LayoutEngine } from './layout-engine.js';
 import type { LayoutSnapshot, SimNode } from './layout-engine.js';
 import {
@@ -212,6 +214,9 @@ export class StageController {
   private hovered: Element | null = null;
   private readonly zoom: ZoomBehavior<SVGSVGElement, unknown>;
   private readonly nodeDrag: NodeDrag;
+  private readonly fingers: Fingers;
+  /** A finger holds down the button of the mouse it stands for. */
+  private fingerDown = false;
   /** True while the 3D graph is in view and this one is not. */
   private away = false;
   /** The places as they were last seen, taken when the graph was hidden. */
@@ -290,6 +295,7 @@ export class StageController {
       texts: () => this.texts(),
       guard: (run) => this.guard(run),
     });
+    this.fingers = this.fingersOn(svg);
   }
 
   update(input: StageInput): void {
@@ -519,10 +525,13 @@ export class StageController {
   destroy(): void {
     window.removeEventListener('keydown', this.keyPressed, true);
     window.removeEventListener('pointerdown', this.pointerPressed, true);
+    this.fingers.destroy();
     this.nodeDrag.destroy();
     this.images.destroy();
     this.engine.stop();
     this.zoom.on('zoom', null);
+    // Of a pan by finger, `d3-zoom` would wait for the end for ever.
+    this.fingerUp();
     this.svg
       .on('.stage', null)
       .on('.menu', null)
@@ -1094,6 +1103,99 @@ export class StageController {
     this.callbacks.onNodeMenu(node, { x: event.clientX, y: event.clientY });
   }
 
+  /**
+   * A finger does what the mouse does because it is one: what it does is sent
+   * as events of the mouse, and only the pinch has a way of its own.
+   */
+  private fingersOn(svg: SVGSVGElement): Fingers {
+    const PRIMARY = { button: 0, buttons: 1 };
+    /** Null for a node that has gone meanwhile. */
+    const press = (at: Point, node: NodeId | null, more: MouseEventInit) => {
+      const target = node === null ? svg : this.elementOf(node);
+      if (target !== null) send('mousedown', target, at, more);
+      return target;
+    };
+    return new Fingers(
+      svg,
+      {
+        guard: (run) => this.guard(run),
+        nodeOn: ({ target }) => nodeElement(target)?.dataset.node ?? null,
+        nodeNear: (at) => this.nodeNear(at),
+        tap: ({ at }, node, shiftKey, detail) => {
+          const more = { shiftKey, detail };
+          const target = press(at, node, { ...PRIMARY, ...more });
+          if (target === null) return;
+          send('mouseup', window, at, more);
+          send('click', target, at, more);
+          if (detail === 2) send('dblclick', target, at, more);
+        },
+        menu: ({ at }, node) => {
+          if (press(at, node, { button: 2, buttons: 2 }) === null) return;
+          this.callbacks.onNodeMenu(node, at);
+        },
+        take: ({ at }, node) => {
+          this.fingerDown = press(at, node, PRIMARY) !== null;
+        },
+        // On the window, so that nothing is pointed at.
+        drag: ({ at }) => {
+          if (this.fingerDown) send('mousemove', window, at, PRIMARY);
+        },
+        drop: ({ at }) => this.fingerUp(at),
+        undo: ({ at }) => {
+          this.nodeDrag.cancel();
+          this.fingerUp(at);
+        },
+        pinch: (from, to, factor) => this.pinch(from, to, factor),
+      },
+      true,
+    );
+  }
+
+  private fingerUp(at: Point = { x: 0, y: 0 }): void {
+    if (this.fingerDown) send('mouseup', window, at);
+    this.fingerDown = false;
+  }
+
+  /** The nearest node whose edge a finger may miss by a little. */
+  private nodeNear(at: Point): NodeId | null {
+    const { x, y } = this.onStage(at);
+    const { camera } = this;
+    let nearest: NodeId | null = null;
+    let least = NEAR;
+    for (const node of this.placedNodes()) {
+      const dx = camera.x + camera.k * node.x - x;
+      const dy = camera.y + camera.k * node.y - y;
+      const away = Math.hypot(dx, dy) - camera.k * node.radius;
+      if (away > least) continue;
+      least = away;
+      nearest = node.id;
+    }
+    return nearest;
+  }
+
+  /** A point of the window in px of the stage. */
+  private onStage({ x, y }: Point): Point {
+    const box = this.svg.node()?.getBoundingClientRect();
+    return { x: x - (box?.left ?? 0), y: y - (box?.top ?? 0) };
+  }
+
+  private pinch(from: Point, to: Point, factor: number): void {
+    const { input } = this;
+    if (input === null) return;
+    if (input.menuOpen) this.callbacks.onCloseMenu();
+    this.following = false;
+    this.hover(null);
+    this.setCamera(
+      pinchCamera(
+        this.camera,
+        this.onStage(from),
+        this.onStage(to),
+        factor,
+        input.settings.zoom,
+      ),
+    );
+  }
+
   private press(event: MouseEvent): void {
     const { target, button } = event;
     // A right or middle press leaves keyboard focus where it is.
@@ -1284,7 +1386,7 @@ export class StageController {
   }
 
   /** The shown nodes where the layout has them, in model order. */
-  private placedNodes(): PlacedNode[] {
+  private placedNodes(): SimNode[] {
     return [...(this.input?.view.shownNodes ?? [])].map((id) =>
       this.engine.node(id),
     );
@@ -1561,6 +1663,25 @@ function differs(
   b: Pick<ViewState, 'linkDistance' | 'repulsion'>,
 ): boolean {
   return a.linkDistance !== b.linkDistance || a.repulsion !== b.repulsion;
+}
+
+/** Sends an event that the listeners cannot tell from one of the mouse. */
+function send(
+  type: string,
+  target: EventTarget,
+  { x, y }: Point,
+  more: MouseEventInit = {},
+): void {
+  target.dispatchEvent(
+    new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      view: document.defaultView,
+      clientX: x,
+      clientY: y,
+      ...more,
+    }),
+  );
 }
 
 /** The element of the node that an event is about, if it is about one. */
