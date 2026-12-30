@@ -28,6 +28,7 @@ import {
   pointOnBody,
   recordedGraph3D,
 } from '../helpers/fake-stage-3d.js';
+import { breakOff, land, lift, move as slide } from '../helpers/fingers.js';
 import { bakery, handMesh, handParts, handShape } from '../helpers/graphs.js';
 import type { GraphData } from '../helpers/graphs.js';
 import { announced, node as node2D } from '../helpers/page.js';
@@ -1747,6 +1748,214 @@ describe('a node moved with the pointer', () => {
 
       expect(nodes.map((name) => placeOf(stage, name))).toEqual(before);
       expect(stage.input().state.pins3D.size).toBe(0);
+    });
+  });
+
+  describe('fingers', () => {
+    const put = (id: number, { clientX, clientY }: Point) =>
+      land(id, host(), clientX, clientY);
+    const slideTo = (id: number, { clientX, clientY }: Point) =>
+      slide(id, clientX, clientY);
+    const tap = async (point: Point, second?: Point) => {
+      put(1, point);
+      if (second !== undefined) put(2, second);
+      lift(1);
+      if (second !== undefined) lift(2);
+      await frame();
+    };
+    const pins = (stage: Stage) =>
+      [...stage.input().state.pins3D.keys()].map(stage.nameOf).sort();
+    /** Nothing is left of the pointer. */
+    const expectCalm = () => {
+      expect(tooltip()).toBeNull();
+      expect(host().classList).not.toContain('is-over-node');
+      expect(host().classList).not.toContain('is-dragging');
+      expect(host().classList).not.toContain('is-turning');
+    };
+
+    it('select, clear and expand by a tap, on a node or near it', async () => {
+      const stage = await enter();
+      await tap(stage.at('Mixer'));
+      expect(stage.selected()).toBe('Mixer');
+      expectCalm();
+      await tap(EMPTY);
+      expect(stage.selected()).toBeNull();
+
+      // Below the lowest, where no other is nearer.
+      const lowest = labels()
+        .map((name) => ({ name, ...drawn(stage, name) }))
+        .sort((a, b) => b.y - a.y)[0]!;
+      const { radius } = stage
+        .controller()
+        .engine.node(idOf(stage, lowest.name));
+      const under = {
+        clientX: lowest.x,
+        clientY: lowest.y + radius * lowest.scale + 10,
+      };
+      click(under);
+      await frame();
+      expect(stage.selected()).toBeNull();
+      await tap(under);
+      expect(stage.selected()).toBe(lowest.name);
+
+      const trolley = idOf(stage, 'trolley');
+      act(() =>
+        stage
+          .controller()
+          .callbacks.dispatch({ type: 'hideNode', node: trolley }),
+      );
+      await frame();
+      const bakery = stage.at('Bakery');
+      await tap(bakery);
+      await tap(bakery);
+      expect(stage.input().view.shownNodes.has(trolley)).toBe(true);
+    });
+
+    it('open the menu by a long press, which a tap only closes', async () => {
+      const stage = await enter();
+      const from = stage.at('Oven');
+      put(1, from);
+      await act(() => pause(550));
+      expect(menuName()).toBe('Actions for Oven');
+      fireEvent.contextMenu(host(), from);
+      lift(1);
+      await frame();
+      expect(menuName()).toBe('Actions for Oven');
+      expect(stage.selected()).toBeNull();
+
+      await tap(stage.at('Mixer'));
+      expect(menu()).toBeNull();
+      expect(stage.selected()).toBeNull();
+    });
+
+    it('move and pin a node, and those that two fingers select', async () => {
+      const stage = await enter(bakery(), {
+        settings: { selection: { max: 3 } },
+      });
+      const from = stage.at('Machine');
+      const before = placeOf(stage, 'Machine');
+      put(1, from);
+      slideTo(1, by(from, 40, 20));
+      await frame();
+      expect(host().classList).toContain('is-dragging');
+      lift(1);
+      await frame();
+      expect(placeOf(stage, 'Machine')).not.toEqual(before);
+      expect(pins(stage)).toEqual(['Machine']);
+      expect(stage.selected()).toBeNull();
+      expectCalm();
+
+      await tap(stage.at('Mixer'), EMPTY);
+      await tap(stage.at('Oven'), EMPTY);
+      expect(rings()).toHaveLength(2);
+      const places = ['Mixer', 'Oven'].map((name) => placeOf(stage, name));
+      const mixer = stage.at('Mixer');
+      put(1, mixer);
+      slideTo(1, by(mixer, 30, 30));
+      lift(1);
+      await frame();
+      const [one, two] = ['Mixer', 'Oven'].map((name, i) =>
+        placeOf(stage, name).sub(places[i]!),
+      );
+      expect(one!.length()).toBeGreaterThan(5);
+      expect(two!.distanceTo(one!)).toBeCloseTo(0);
+      expect(pins(stage)).toEqual(['Machine', 'Mixer', 'Oven']);
+    });
+
+    it.each([
+      ['a second finger', () => put(2, EMPTY)],
+      ['the system', () => breakOff(1)],
+      ['the window left', () => fireEvent.blur(window)],
+    ])('put a node back unpinned at %s', async (_, end) => {
+      const stage = await enter();
+      const before = placeOf(stage, 'Mixer');
+      const from = stage.at('Mixer');
+      put(1, from);
+      slideTo(1, by(from, 60, 20));
+      await frame();
+      expect(placeOf(stage, 'Mixer')).not.toEqual(before);
+      end();
+      await frame();
+      expect(placeOf(stage, 'Mixer')).toEqual(before);
+      expect(pins(stage)).toEqual([]);
+      expectCalm();
+    });
+
+    it('turn with one, and pan and zoom with two', async () => {
+      const stage = await enter();
+      const { turn } = stage.last().view;
+      put(1, EMPTY);
+      slideTo(1, by(EMPTY, 60, 30));
+      lift(1);
+      await frame();
+      const start = stage.last().view;
+      expect(start.turn.equals(turn)).toBe(false);
+
+      // From a node, which stays.
+      const from = stage.at('Mixer');
+      const before = placeOf(stage, 'Mixer');
+      put(1, from);
+      put(2, by(from, 100, 0));
+      slideTo(2, by(from, 120, 0));
+      slideTo(1, by(from, 0, 30));
+      slideTo(2, by(from, 120, 30));
+      await frame();
+      const panned = stage.last().view;
+      expect(panned.turn).toBe(start.turn);
+      expect(panned.centre).not.toEqual(start.centre);
+      slideTo(2, by(from, 180, 30));
+      await frame();
+      expect(stage.last().view.k / panned.k).toBeCloseTo(1.5);
+      slideTo(2, by(from, 9000, 30));
+      await frame();
+      expect(stage.last().view.k).toBe(stage.input().settings.zoom.max);
+      lift(1);
+      lift(2);
+      await frame();
+      expect(placeOf(stage, 'Mixer')).toEqual(before);
+      expect(pins(stage)).toEqual([]);
+      expect(stage.selected()).toBeNull();
+    });
+
+    it('turn from close beside a node, which a tap would mean', async () => {
+      const stage = await enter();
+      const lowest = labels()
+        .map((name) => ({ name, ...drawn(stage, name) }))
+        .sort((a, b) => b.y - a.y)[0]!;
+      const { radius } = stage
+        .controller()
+        .engine.node(idOf(stage, lowest.name));
+      const under = {
+        clientX: lowest.x,
+        clientY: lowest.y + radius * lowest.scale + 8,
+      };
+      const before = placeOf(stage, lowest.name);
+      const { turn } = stage.last().view;
+      put(1, under);
+      slideTo(1, by(under, 60, 0));
+      lift(1);
+      await frame();
+      expect(stage.last().view.turn.equals(turn)).toBe(false);
+      expect(placeOf(stage, lowest.name)).toEqual(before);
+      expect(pins(stage)).toEqual([]);
+    });
+
+    it('leave a pen to move and pin a node as the mouse does', async () => {
+      const stage = await enter();
+      drag(stage.at('Mixer'), 60, 20, { pointerType: 'pen' });
+      await frame();
+      expect(pins(stage)).toEqual(['Mixer']);
+    });
+
+    it('pin nothing when the 3D graph goes meanwhile', async () => {
+      const stage = await enter();
+      const from = stage.at('Mixer');
+      put(1, from);
+      slideTo(1, by(from, 60, 20));
+      const dispatch = vi.spyOn(stage.controller().callbacks, 'dispatch');
+      stage.page.unmount();
+      lift(1);
+      expect(dispatch).not.toHaveBeenCalled();
     });
   });
 });

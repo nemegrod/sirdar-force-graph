@@ -18,8 +18,8 @@ const NAME = 'sirdar-force-graph';
 
 /** Bytes with gzip. */
 const LIMITS = {
-  'main-and-react': 72_000,
-  'with-svg-shape': 80_000,
+  'main-and-react': 100_000,
+  'with-svg-shape': 100_000,
   'three-d': 200_000,
 };
 

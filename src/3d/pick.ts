@@ -109,6 +109,27 @@ function pickNode(at: Point, { nodes, view, frame }: PickScene): NodeId | null {
   return best;
 }
 
+/**
+ * The node whose edge is nearest to a point that need not be on it, at most so
+ * many px away. The form counts as a circle, as wide as it is drawn.
+ */
+export function pickNear(
+  at: Point,
+  { nodes, view, frame }: Pick<PickScene, 'nodes' | 'view' | 'frame'>,
+  within: number,
+): NodeId | null {
+  let nearest: NodeId | null = null;
+  let least = within;
+  for (const { id, at: middle, radius } of nodes) {
+    const { x, y, scale } = project(middle, view, frame);
+    const away = Math.hypot(at.x - x, at.y - y) - radius * scale;
+    if (away > least) continue;
+    nearest = id;
+    least = away;
+  }
+  return nearest;
+}
+
 /** The distance from a point to a piece of a line, in px. */
 function distanceTo(at: Point, a: Point, b: Point): number {
   const dx = b.x - a.x;

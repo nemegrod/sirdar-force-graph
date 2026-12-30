@@ -13,6 +13,8 @@ import {
   ZOOM_STEP,
 } from '../core/stage/camera.js';
 import type { Region, Size } from '../core/stage/camera.js';
+import { Fingers, NEAR } from '../core/stage/fingers.js';
+import type { Finger } from '../core/stage/fingers.js';
 import { labelWidth } from '../core/stage/geometry.js';
 import {
   actsOnce,
@@ -42,7 +44,7 @@ import { createOverlay } from './overlay.js';
 import type { Overlay, OverlayName } from './overlay.js';
 import { dimColour, linkLine } from './lines.js';
 import type { LineEnd, LinkLine, Rgb, Strip } from './lines.js';
-import { pick } from './pick.js';
+import { pick, pickNear } from './pick.js';
 import type { Hit, PickLink, PickNode, PickScene } from './pick.js';
 import type {
   Body,
@@ -216,6 +218,7 @@ export class Stage3DController implements Stage3D {
   private contextual = false;
   /** What the last two clicks were on, for a double-click. */
   private clicks: readonly (NodeId | null)[] = [null, null];
+  private fingers: Fingers | null = null;
   private readonly listening = new AbortController();
 
   constructor(
@@ -253,6 +256,7 @@ export class Stage3DController implements Stage3D {
     host.setAttribute('role', 'application');
     host.setAttribute('aria-label', settings.texts.graphName3D);
     this.listen();
+    this.fingers = this.fingersOn(host);
   }
 
   readonly handle = {
@@ -946,20 +950,20 @@ export class Stage3DController implements Stage3D {
         (event) => this.guard(() => handle(event as E)),
         { ...options, signal },
       );
+    // What a finger does is told by the recogniser.
+    const onPointer = (type: string, handle: (event: PointerEvent) => void) =>
+      on<PointerEvent>(this.host, type, (event) => {
+        if (event.pointerType !== 'touch') handle(event);
+      });
 
-    on<PointerEvent>(this.host, 'pointerdown', (event) => this.pressed(event));
-    on<PointerEvent>(this.host, 'pointermove', (event) => this.moved(event));
-    on(this.host, 'pointerleave', () => {
-      this.pointer = null;
-      this.showHover(null);
-      this.setOver(null);
-      this.host.classList.remove(OVER_NODE);
-    });
+    onPointer('pointerdown', (event) => this.pressed(event));
+    onPointer('pointermove', (event) => this.moved(event));
+    onPointer('pointerleave', () => this.pointerGone());
     on<MouseEvent>(this.host, 'click', (event) => this.click(event));
     on<MouseEvent>(this.host, 'dblclick', (event) => this.doubleClick(event));
     on<KeyboardEvent>(this.host, 'keydown', (event) => this.key(event));
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-      on<PointerEvent>(this.host, type, (event) => this.released(event));
+      onPointer(type, (event) => this.released(event));
     }
     on(window, 'blur', () => {
       this.endPress();
@@ -1014,18 +1018,108 @@ export class Stage3DController implements Stage3D {
     });
   }
 
+  /**
+   * A finger does what the mouse does because it is one: each call goes to the
+   * methods of the mouse, and only the pinch has a way of its own.
+   */
+  private fingersOn(host: HTMLElement): Fingers {
+    const PRIMARY = { button: 0, buttons: 1 };
+    const mouse = (type: string, { id, at }: Finger, more?: PointerEventInit) =>
+      new PointerEvent(type, {
+        pointerId: id,
+        pointerType: 'mouse',
+        clientX: at.x,
+        clientY: at.y,
+        ...more,
+      });
+    /** False for a node that has gone meanwhile. */
+    const press = (
+      finger: Finger,
+      node: NodeId | null,
+      more: PointerEventInit,
+    ): boolean => {
+      if (node !== null && this.input?.view.shownNodes.has(node) !== true) {
+        return false;
+      }
+      this.pressed(mouse('pointerdown', finger, more), node);
+      return true;
+    };
+    /** Nothing is pointed at when a finger has done something. */
+    const acting =
+      <A extends unknown[]>(act: (...given: A) => void) =>
+      (...given: A) => {
+        act(...given);
+        this.pointerGone();
+      };
+    return new Fingers(
+      host,
+      {
+        guard: (run) => this.guard(run),
+        nodeOn: (event) => this.nodeAt(event),
+        nodeNear: (at) =>
+          this.size === null
+            ? null
+            : pickNear(this.stagePoint(at), this.scene(this.size), NEAR),
+        tap: acting((finger, node, shiftKey, detail) => {
+          const more = { shiftKey, detail };
+          if (!press(finger, node, { ...PRIMARY, ...more })) return;
+          this.released(mouse('pointerup', finger, more));
+          this.click(mouse('click', finger, more), node);
+          if (detail === 2) this.doubleClick(mouse('dblclick', finger, more));
+        }),
+        menu: acting((finger, node) => {
+          if (!press(finger, node, { button: 2, buttons: 2 })) return;
+          this.callbacks.onNodeMenu(node, finger.at);
+        }),
+        take: acting((finger, node) => press(finger, node, PRIMARY)),
+        drag: acting((finger) =>
+          this.moved(mouse('pointermove', finger, PRIMARY)),
+        ),
+        drop: acting((finger) => this.released(mouse('pointerup', finger))),
+        undo: acting((finger) => {
+          // The mouse may be the one that moves a node.
+          if (this.press?.pointer !== finger.id) return;
+          this.cancelMove();
+          this.released(mouse('pointerup', finger));
+        }),
+        pinch: acting((from, to, factor) => this.pinch(from, to, factor)),
+      },
+      false,
+    );
+  }
+
+  /** Moves the graph with what was between two fingers, and zooms there. */
+  private pinch(from: Point, to: Point, factor: number): void {
+    this.callbacks.onUsed();
+    if (this.input?.menuOpen === true) this.callbacks.onCloseMenu();
+    this.following = false;
+    this.view = panBy(this.view, to.x - from.x, to.y - from.y);
+    this.view = this.zoomed(this.view.k * factor, this.stagePoint(to));
+    this.reportLimits();
+    this.requestFrame();
+  }
+
+  /** Nothing is pointed at: no tooltip, cursor or label of its own. */
+  private pointerGone(): void {
+    this.pointer = null;
+    this.showHover(null);
+    this.setOver(null);
+    this.host.classList.remove(OVER_NODE);
+  }
+
   private takeFocus(): void {
     this.host.focus({ preventScroll: true });
     this.host.classList.toggle(QUIET_FOCUS, !this.keyWasLast);
   }
 
-  private pressed(event: PointerEvent): void {
+  /** `node`: what is meant, where that is not what is under the pointer. */
+  private pressed(event: PointerEvent, node?: NodeId | null): void {
     // Before the press does anything else.
     this.drop();
     // Any button, also one that only closes a menu.
     this.callbacks.onUsed();
     this.following = false;
-    const { button, buttons, pointerType, pointerId, clientX, clientY } = event;
+    const { button, buttons, pointerId, clientX, clientY } = event;
     const held = this.press;
     if (held?.moving === true) {
       // Another button or pointer during a gesture changes nothing. The same
@@ -1045,14 +1139,16 @@ export class Stage3DController implements Stage3D {
       this.swallowPress = button === 0;
       return;
     }
-    // Primary and middle only; touch is not supported.
-    if (button > 1 || pointerType === 'touch') return;
+    // Primary and middle only.
+    if (button > 1) return;
     this.press = {
       pointer: pointerId,
       button: button === 1 ? 4 : 1,
       // Shift or the middle button pans, on a node too.
       gesture:
-        button === 1 || event.shiftKey ? { kind: 'pan' } : this.gripAt(event),
+        button === 1 || event.shiftKey
+          ? { kind: 'pan' }
+          : this.gripAt(event, node),
       x: clientX,
       y: clientY,
       moving: false,
@@ -1060,8 +1156,7 @@ export class Stage3DController implements Stage3D {
   }
 
   /** A move of the node under the press, else a turn. */
-  private gripAt(event: PointerEvent): Gesture {
-    const node = this.nodeAt(event);
+  private gripAt(event: PointerEvent, node = this.nodeAt(event)): Gesture {
     if (node === null || this.size === null) return { kind: 'turn' };
     const at = this.stagePoint({ x: event.clientX, y: event.clientY });
     const { x, y, z } = this.engine.node(node);
@@ -1224,13 +1319,13 @@ export class Stage3DController implements Stage3D {
     return shiftKey && (this.input?.settings.selection.max ?? 1) > 1;
   }
 
-  private click(event: MouseEvent): void {
+  private click(event: MouseEvent, under = this.nodeAt(event)): void {
     // A double-click whose first press closed a menu does nothing either.
     this.swallowing =
       this.swallowPress || (this.swallowing && event.detail > 1);
     this.swallowPress = false;
     const ignored = this.swallowing || this.gestured || this.contextual;
-    const node = ignored ? null : this.nodeAt(event);
+    const node = ignored ? null : under;
     this.clicks = [this.clicks[1] ?? null, node];
     if (ignored) return;
     if (this.toggles(event)) {
@@ -1513,6 +1608,7 @@ export class Stage3DController implements Stage3D {
 
   private halt(): void {
     this.stopped = true;
+    this.fingers?.destroy();
     this.engine.stop();
     if (this.frameRequest !== null) cancelAnimationFrame(this.frameRequest);
     this.frameRequest = null;

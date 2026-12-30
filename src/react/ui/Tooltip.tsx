@@ -39,7 +39,8 @@ export interface TooltipHost {
 /**
  * When the tooltip of a control shows: after the pointer has come to rest, and
  * at once on keyboard focus. It goes when either leaves, on a press and on
- * Escape, and does not show while `blocked`.
+ * Escape, and does not show while `blocked`. A finger does not rest on a
+ * control, so it opens none.
  */
 export function useTooltip(blocked: boolean): TooltipHost {
   const [at, setAt] = useState<Named | null>(null);
@@ -51,8 +52,8 @@ export function useTooltip(blocked: boolean): TooltipHost {
     window.clearTimeout(timer.current);
     setAt(null);
   };
-  const rest = ({ currentTarget }: PointerEvent<Element>) => {
-    if (pressed.current || at !== null) return;
+  const rest = ({ currentTarget, pointerType }: PointerEvent<Element>) => {
+    if (pointerType === 'touch' || pressed.current || at !== null) return;
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setAt(named(currentTarget)), DELAY);
   };

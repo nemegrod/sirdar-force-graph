@@ -347,6 +347,8 @@ const SECTIONS: readonly Section[] = [
       'Press "Unpin all" at the bottom right, then "Pin all selected" below: the selected nodes are pinned where they stand.',
       'Press "3D view" and drag the background to turn the graph. Select three nodes and drag one: they move together in the plane that faces you, and the rings follow. A drag with Shift still pans.',
       'Click the background without Shift: nothing is selected.',
+      'By finger: one finger works as the mouse, two as the mouse with Shift. Tap a node, then tap two others, each with two fingers.',
+      'Drag one of the three with one finger. Two fingers moving pan and zoom; a long press on a node opens its menu.',
     ],
     nodes: ['Ash', 'Beech', 'Cedar', 'Elm', 'Fir', 'Larch', 'Oak', 'Pine'].map(
       (id, i) => ({ id, size: 14, color: i % 2 === 0 ? GREEN : '#c9702e' }),

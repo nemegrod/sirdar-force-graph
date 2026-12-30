@@ -1,7 +1,7 @@
 /** What a pointer position hits in the 3D graph. */
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { pick } from '../../src/3d/pick.js';
+import { pick, pickNear } from '../../src/3d/pick.js';
 import type { PickNode } from '../../src/3d/pick.js';
 import { frontView, project } from '../../src/3d/viewpoint.js';
 import type { Frame } from '../../src/3d/viewpoint.js';
@@ -66,4 +66,18 @@ describe('the reach of a node', () => {
     expect(hit(corner.x, corner.y, node('c', [0, 0, 0], 30, true))).toBe('c');
     expect(hit(corner.x, corner.y, node('s', [0, 0, 0], 30))).toBeNull();
   });
+});
+
+it('finds for a finger the node whose edge is nearest, within a reach', () => {
+  const near = (x: number, y: number, ...nodes: PickNode[]) =>
+    pickNear({ x, y }, { nodes, view, frame }, 12);
+  const large = node('large', [0, 0, 0], 30);
+  const small = node('small', [50, 0, 0], 5);
+  expect(near(500, 391, large, small)).toBe('large');
+  expect(near(500, 393, large, small)).toBeNull();
+  // Between the two, nearer to the edge of the small one.
+  expect(near(539, 350, large, small)).toBe('small');
+  expect(near(539, 350, small, large)).toBe('small');
+  expect(near(533, 350, small, large)).toBe('large');
+  expect(near(500, 350, small, large)).toBe('large');
 });

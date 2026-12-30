@@ -1,5 +1,5 @@
 /** Controls that show an icon without its word. */
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IconButton } from '../../src/react/ui/IconButton.js';
@@ -45,6 +45,19 @@ describe('an icon button', () => {
     expect(tooltip()).toEqual(['Zoom in']);
     await user.unhover(button('Zoom in'));
     expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('shows no name for a finger', async () => {
+    await show();
+    const zoomIn = button('Zoom in');
+    fireEvent.pointerOver(zoomIn, { pointerType: 'touch' });
+    fireEvent.pointerMove(zoomIn, { pointerType: 'touch' });
+    await act(() => new Promise((done) => setTimeout(done, 400)));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    // The same events of a mouse do show it.
+    fireEvent.pointerMove(zoomIn, { pointerType: 'mouse' });
+    await act(() => new Promise((done) => setTimeout(done, 400)));
+    expect(tooltip()).toEqual(['Zoom in']);
   });
 
   it('gives the reason on keyboard focus and keeps the focus', async () => {

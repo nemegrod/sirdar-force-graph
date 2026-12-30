@@ -142,14 +142,28 @@ export function zoomCamera(
   camera: Camera,
   factor: number,
   size: Size,
+  zoom: Zoom,
+): Camera {
+  const middle = { x: size.width / 2, y: size.height / 2 };
+  return pinchCamera(camera, middle, middle, factor, zoom);
+}
+
+/**
+ * The camera scaled by a factor, within the range, and moved so that the point
+ * of the graph at the first place on the stage comes to the second.
+ */
+export function pinchCamera(
+  camera: Camera,
+  from: Point,
+  to: Point,
+  factor: number,
   { min, max }: Zoom,
 ): Camera {
   const k = Math.min(max, Math.max(min, camera.k * factor));
   const ratio = k / camera.k;
-  const middle = { x: size.width / 2, y: size.height / 2 };
   return {
-    x: middle.x - (middle.x - camera.x) * ratio,
-    y: middle.y - (middle.y - camera.y) * ratio,
+    x: to.x - (from.x - camera.x) * ratio,
+    y: to.y - (from.y - camera.y) * ratio,
     k,
   };
 }
