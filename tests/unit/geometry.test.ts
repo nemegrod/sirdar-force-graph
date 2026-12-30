@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Drawing } from '../../src/core/data/forms.js';
-import { reach, ringPath } from '../../src/core/stage/contour.js';
+import {
+  bandsOf,
+  dashCount,
+  lowest,
+  overhang,
+  reach,
+  ringPath,
+} from '../../src/core/stage/contour.js';
 import {
   bendOffset,
   loopOf,
@@ -172,10 +179,10 @@ describe('a picture', () => {
   const straight = { index: 0, count: 1, flipped: false };
 
   it('is reached where a line first meets it, else at its size', () => {
-    expect(reach(notched, -5, 0)).toBeCloseTo(0.8);
-    expect(reach(notched, 0, 3)).toBeCloseTo(0.6);
+    expect(reach(notched, 10, -5, 0)).toBeCloseTo(8);
+    expect(reach(notched, 10, 0, 3)).toBeCloseTo(6);
     // Through the notch, whose bottom lies on the other side of the middle.
-    expect(reach(notched, 7, 0)).toBe(1);
+    expect(reach(notched, 10, 7, 0)).toBe(10);
   });
 
   it('has lines that end, and begin, on its border', () => {
@@ -249,5 +256,78 @@ describe('a picture', () => {
     // The parts are 40 px from each other, and then 4.
     expect(ringPath(parts, 100, 4).match(/M/g)).toHaveLength(2);
     expect(ringPath(parts, 10, 4).match(/M/g)).toHaveLength(1);
+  });
+});
+
+describe('a picture with lines', () => {
+  const frame = 'M-0.8 -0.6L0.8 -0.6L0.8 0.6L-0.8 0.6Z';
+  /** 0.2 wide at any size, or 2 px. */
+  const lined = (fixed: boolean): Drawing => ({
+    ...drawing(frame),
+    forms: [
+      {
+        d: frame,
+        evenOdd: false,
+        line: {
+          ...{ color: 'red', width: fixed ? 2 : 0.2, dash: [0.1, 0.1] },
+          ...{ join: 'miter', cap: 'butt' },
+          ...(fixed ? { fixed: true } : {}),
+        },
+      },
+    ],
+  });
+
+  it.each([
+    [false, 10, 1],
+    [false, 40, 4],
+    [true, 10, 1],
+    [true, 40, 1],
+  ])('adds half a width, fixed %s at size %i', (fixed, size, half) => {
+    const picture = lined(fixed);
+    expect(reach(picture, size, 1, 0)).toBeCloseTo(0.8 * size + half);
+    expect(reach(picture, size, 0, -1)).toBeCloseTo(0.6 * size + half);
+    // Round at the corner.
+    expect(reach(picture, size, 4, 3)).toBeCloseTo(size + half);
+    expect(overhang(picture, size)).toBeCloseTo(half);
+    expect(lowest(picture, size)).toBeCloseTo(0.6 * size + half);
+    expect(bandsOf(picture, size)).toEqual([
+      { d: frame, width: 0 },
+      { d: frame, width: 2 * half },
+    ]);
+    const across = numbers(ringPath(picture, size, 4)).filter(
+      (_, i) => !(i % 2),
+    );
+    expect(Math.max(...across)).toBeCloseTo(0.8 * size + half + 4, 1);
+    const node = { x: 0, y: 0, radius: size, square: false, picture };
+    expect(nodeExtent(node, 'a', [], text).left).toBeCloseTo(size + half + 16);
+    expect(loopLabelPlace(node, 0, 1).y).toBeCloseTo(-size - half - 28);
+  });
+
+  it('meets an open line that runs across the way', () => {
+    const line = { ...lined(false).forms[0]!, d: 'M0.5 -0.5L0.5 0.5' };
+    const picture = { ...drawing('M0 0L0 0.1L-0.1 0Z'), forms: [line] };
+    expect(reach(picture, 10, 1, 0)).toBeCloseTo(6);
+    expect(reach(picture, 10, -1, 9)).toBeCloseTo(1, 0);
+  });
+
+  it('counts the dashes at the size of the node', () => {
+    const count = (fixed: boolean, size: number) => {
+      const picture = lined(fixed);
+      return dashCount(picture, picture.forms[0]!, size);
+    };
+    // The frame is 5.6 round.
+    expect(count(false, 10)).toBeCloseTo(56);
+    expect(count(false, 40)).toBeCloseTo(56);
+    expect(count(true, 40)).toBeCloseTo(56 * 40);
+  });
+
+  it('gets a round ring when an exact one would take too long', () => {
+    const zigzag = Array.from(
+      { length: 20_000 },
+      (_, i) => `L${i % 2 ? 0.6 : -0.6} ${(i % 7) / 10}`,
+    );
+    const line = { ...lined(true).forms[0]!, d: `M0 0${zigzag.join('')}` };
+    const picture = { ...drawing(frame), forms: [line] };
+    expect(ringPath(picture, 60, 4)).toMatch(/^M\S+ 0A/);
   });
 });

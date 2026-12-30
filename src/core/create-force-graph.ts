@@ -29,6 +29,7 @@ export function createForceGraph(
   };
   const store = new GraphStore(options, {
     draw: (input, create3D) => frame.draw(input, create3D),
+    pin: (node) => frame.pin(node),
     fail,
   });
   const dispatch = (action: ViewAction) => store.dispatch(action);
@@ -61,6 +62,7 @@ export function createForceGraph(
           ? { type: 'clearSelection' }
           : { type: 'selectNode', node: id },
       ),
+    selectNodes: (nodes) => dispatch({ type: 'selectNodes', nodes }),
     highlight: (id) =>
       dispatch(
         id === null
@@ -71,10 +73,12 @@ export function createForceGraph(
     focus: (node) => dispatch({ type: 'focusNode', node }),
     showFullGraph: () => dispatch({ type: 'showFullGraph' }),
     expand: (node) => dispatch({ type: 'expandNode', node }),
+    answerExpansion: (answer) => dispatch({ type: 'answerExpansion', answer }),
     collapse: (node) => dispatch({ type: 'collapseNode', node }),
     hide: (node) => dispatch({ type: 'hideNode', node }),
     remove: (node) => dispatch({ type: 'removeNode', node }),
     bringAllBack: () => dispatch({ type: 'bringAllBack' }),
+    pin: (node) => store.pin(node),
     unpin: (node) => store.unpin(node),
     unpinAll: () => store.unpinAll(),
     show: (node, options) => store.show(node, options?.focus === true),
@@ -90,6 +94,7 @@ export function createForceGraph(
       dispatch({ type: 'setLinkDistance', value, final }),
     setRepulsion: (value, final = true) =>
       dispatch({ type: 'setRepulsion', value, final }),
+    setLimit: (value) => dispatch({ type: 'setLimit', value }),
     setNodeLabels: (on) => dispatch({ type: 'setNodeLabels', on }),
     setLinkLabels: (on) => dispatch({ type: 'setLinkLabels', on }),
 

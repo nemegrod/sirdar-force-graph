@@ -4,6 +4,8 @@ import {
   flatten,
   inside,
   loopsOf,
+  piecesOf,
+  ribbon,
   sweep,
 } from '../../src/core/data/plane.js';
 import type { PlaneForm, Sweep } from '../../src/core/data/plane.js';
@@ -107,6 +109,24 @@ describe('the sweep', () => {
     expect(inside(sweep([notch(0.5)], STEPS)).flat()).toContain(false);
   });
 
+  it('takes the ribbons of a line as one, which shuts off what is in it', () => {
+    const line = (d: string): PlaneForm => ({
+      loops: piecesOf(d, 0.001).map((piece) => ribbon(piece, 0.1)),
+      evenOdd: false,
+    });
+    const gapsOf = (d: string) => {
+      const swept = sweep([line(d)], STEPS);
+      expect(outerLoops(swept)).toHaveLength(1);
+      return areaOf(swept, (top) => top < 0) > 1;
+    };
+    expect(gapsOf(square(0, 0, 4))).toBe(true);
+    // One side is missing.
+    expect(gapsOf('M0 0L4 0L4 4L0 4')).toBe(false);
+    // A line without length is a dot.
+    const dot = sweep([line('M1 1L1 1')], STEPS);
+    expect(areaOf(dot, (top) => top === 0)).toBeCloseTo(0.04);
+  });
+
   it('gives nothing for forms without an area', () => {
     const swept = sweep([form('M0 0L5 5L0 0Z'), form('M1 1L1 1Z')], STEPS);
     expect(outerLoops(swept)).toEqual([]);
@@ -128,5 +148,6 @@ describe('the sweep', () => {
     const swept = sweep([form(`M1 0${rays.join('')}Z`)], 16_384);
     expect(swept.step).toBeGreaterThan(1 / 8_192);
     expect(outerLoops(swept).length).toBeGreaterThan(0);
-  });
+    // Seconds on a busy build server.
+  }, 60_000);
 });

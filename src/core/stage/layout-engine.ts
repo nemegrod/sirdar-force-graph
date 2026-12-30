@@ -12,6 +12,7 @@ import type { ModelLink, Graph, NodeId } from '../data/graph.js';
 import type { LayoutKind, ResolvedSettings } from '../types.js';
 import type { Point } from '../view/types.js';
 import type { Drawing } from '../data/forms.js';
+import { overhang } from './contour.js';
 import { nodeExtent, nodeReach } from './geometry.js';
 import type { Extent } from './geometry.js';
 import { layoutTargets } from './layout-targets.js';
@@ -22,6 +23,8 @@ export interface SimNode extends SimulationNodeDatum {
   /** Half the width. */
   radius: number;
   picture: Drawing | null;
+  /** How far the lines of a picture go beyond the circle with the radius. */
+  overhang: number;
   /** The disc the node takes against collision. */
   reach: number;
   /** The box the fit takes, with rings, label and loops. */
@@ -99,8 +102,8 @@ export class LayoutEngine {
   private frame: number | null = null;
   private held: readonly SimNode[] = [];
   private pins: ReadonlySet<NodeId> = new Set();
-  /** The node being dragged and where it was before. */
-  private drag: { readonly node: SimNode; readonly from: Point } | null = null;
+  /** The nodes being dragged and where they were before; first the one held. */
+  private readonly drag = new Map<SimNode, Point>();
   private linkDistance = 0;
   /** What the reaches and extents were last measured for. */
   private measured = '';
@@ -132,10 +135,17 @@ export class LayoutEngine {
     this.nodes = new Map();
     for (const { id, radius, picture } of graph.nodes.values()) {
       // D3 replaces the missing numbers by its spiral, in node order.
-      const empty = { reach: 0, extent: NO_EXTENT, x: NaN, y: NaN };
+      const empty = {
+        overhang: 0,
+        reach: 0,
+        extent: NO_EXTENT,
+        x: NaN,
+        y: NaN,
+      };
       const node = before.get(id) ?? { id, radius, picture, ...empty };
       node.radius = radius;
       node.picture = picture;
+      node.overhang = picture === null ? 0 : overhang(picture, radius);
       this.nodes.set(id, node);
     }
     if (
@@ -144,8 +154,9 @@ export class LayoutEngine {
     ) {
       return;
     }
-    if (this.drag !== null && !graph.nodes.has(this.drag.node.id)) {
-      this.endDrag();
+    // There is no half drag.
+    if ([...this.drag.keys()].some(({ id }) => !graph.nodes.has(id))) {
+      this.cancelDrag();
     }
     this.held = this.held.filter(({ id }) => graph.nodes.has(id));
     this.pins = new Set([...this.pins].filter((id) => graph.nodes.has(id)));
@@ -175,7 +186,7 @@ export class LayoutEngine {
       links.some(({ source, target }) => {
         if (!changed.has(source) && !changed.has(target)) return false;
         const [a, b] = [this.node(source), this.node(target)];
-        return near(a, b, a.radius + b.radius + minLinkLength);
+        return near(a, b, roomOf(a) + roomOf(b) + minLinkLength);
       })
     );
   }
@@ -206,9 +217,9 @@ export class LayoutEngine {
     const targets = layoutTargets(
       layout,
       [...nodes].map((id) => {
-        const { radius, reach } = this.node(id);
-        const group = this.graph.nodes.get(id)?.group ?? null;
-        return { id, group, radius, reach };
+        const node = this.node(id);
+        const { group = null, level = null } = this.graph.nodes.get(id) ?? {};
+        return { id, group, level, radius: roomOf(node), reach: node.reach };
       }),
       links,
       { focusRoot, linkDistance, minLinkLength },
@@ -219,7 +230,7 @@ export class LayoutEngine {
     const distances = links.map(({ source, target }) =>
       Math.max(
         linkDistance,
-        this.node(source).radius + this.node(target).radius + minLinkLength,
+        roomOf(this.node(source)) + roomOf(this.node(target)) + minLinkLength,
       ),
     );
 
@@ -288,13 +299,17 @@ export class LayoutEngine {
   }
 
   /**
-   * Takes hold of a node. With `animate` the other nodes adjust around it while
-   * it moves, warming up gradually; without, no run is started.
+   * Takes hold of nodes, the first of which follows the pointer. With `animate`
+   * the other nodes adjust around them while they move, warming up gradually;
+   * without, no run is started.
    */
-  beginDrag(id: NodeId, animate: boolean): void {
-    const node = this.node(id);
-    this.drag = { node, from: { x: node.x, y: node.y } };
-    fix(node);
+  beginDrag(ids: readonly NodeId[], animate: boolean): void {
+    this.drag.clear();
+    for (const id of ids) {
+      const node = this.node(id);
+      this.drag.set(node, { x: node.x, y: node.y });
+      fix(node);
+    }
     if (!animate) return;
     // A drag is a new reaction: nodes held for the one before are free.
     this.release();
@@ -304,24 +319,31 @@ export class LayoutEngine {
       .restart();
   }
 
-  dragTo({ x, y }: Point): void {
-    if (this.drag === null) return;
-    Object.assign(this.drag.node, { x, y, fx: x, fy: y, vx: 0, vy: 0 });
+  /** Moves the first node there, and the others by the same offset. */
+  dragTo(at: Point): void {
+    const [first] = this.drag.values();
+    if (first === undefined) return;
+    for (const [node, from] of this.drag) {
+      const x = at.x + (from.x - first.x);
+      const y = at.y + (from.y - first.y);
+      Object.assign(node, { x, y, fx: x, fy: y, vx: 0, vy: 0 });
+    }
   }
 
-  /** Leaves the node fixed where it is; the pin follows from the view state. */
+  /** Leaves the nodes fixed where they are; the pins follow from the state. */
   endDrag(): void {
-    this.drag = null;
+    this.drag.clear();
     this.simulation.alphaTarget(0);
   }
 
-  /** Puts the node back to its place, fixed only if it is pinned. */
+  /** Puts the nodes back to their places, fixed only if they are pinned. */
   cancelDrag(): void {
-    if (this.drag === null) return;
-    const { node, from } = this.drag;
-    Object.assign(node, { ...from, vx: 0, vy: 0 });
-    if (this.pins.has(node.id)) fix(node);
-    else free(node);
+    if (this.drag.size === 0) return;
+    for (const [node, from] of this.drag) {
+      Object.assign(node, { ...from, vx: 0, vy: 0 });
+      if (this.pins.has(node.id)) fix(node);
+      else free(node);
+    }
     this.endDrag();
   }
 
@@ -348,9 +370,7 @@ export class LayoutEngine {
     const positions = new Map<NodeId, Point>(
       [...this.nodes].map(([id, { x, y }]) => [id, { x, y }]),
     );
-    if (this.drag !== null) {
-      positions.set(this.drag.node.id, { ...this.drag.from });
-    }
+    for (const [{ id }, from] of this.drag) positions.set(id, { ...from });
     return { positions, alpha: this.simulation.alpha() };
   }
 
@@ -416,7 +436,7 @@ export class LayoutEngine {
         .filter(({ source, target }) => source === target)
         .sort((a, b) => a.bend.index - b.bend.index)
         .map(({ always, name }) => (always ? name : null));
-      node.reach = nodeReach(node.radius, square, aroundNode);
+      node.reach = nodeReach(roomOf(node), square, aroundNode);
       const { radius, picture } = node;
       node.extent = nodeExtent({ radius, square, picture }, label, loops, {
         fontSize,
@@ -482,7 +502,7 @@ export class LayoutEngine {
   }
 
   private isDragged(node: SimNode): boolean {
-    return this.drag?.node === node;
+    return this.drag.has(node);
   }
 
   private slice(): void {
@@ -503,6 +523,9 @@ export class LayoutEngine {
     }
   }
 }
+
+/** The radius with what the lines of a picture add to it. */
+const roomOf = ({ radius, overhang: more }: SimNode) => radius + more;
 
 /** False when the user asks for reduced motion. */
 export function animates(): boolean {

@@ -1,0 +1,87 @@
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  color: #1c1c1a;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+button {
+  padding: 6px 12px;
+  border: 1px solid #8a8883;
+  border-radius: 6px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  color: #6b6964;
+  cursor: default;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #eaeaea;
+}
+
+nav button[aria-pressed='true'] {
+  border-color: #1c1c1a;
+  background: #1c1c1a;
+  color: #fff;
+}
+
+/* The graph fills what the text leaves, and so has a height. */
+.section {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+aside {
+  box-sizing: border-box;
+  width: 340px;
+  padding: 16px;
+  overflow-y: auto;
+  border-right: 1px solid #eaeaea;
+}
+
+aside h1 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+aside ul {
+  margin: 0 0 16px;
+  padding-left: 18px;
+}
+
+aside li {
+  margin-bottom: 10px;
+}
+
+aside output {
+  display: block;
+  margin-top: 8px;
+}
+
+main {
+  flex: 1;
+  min-width: 0;
+}

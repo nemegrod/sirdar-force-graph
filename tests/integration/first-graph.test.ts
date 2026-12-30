@@ -13,6 +13,7 @@ import {
   reportStageSize,
   setReducedMotion,
   STAGE_SIZE,
+  LOADED,
 } from '../helpers/setup.js';
 
 let ends: (() => void)[] = [];
@@ -34,9 +35,7 @@ const all = <T extends Element = SVGElement>(selector: string) => [
 
 /** Waits until the graph is drawn. */
 const drawn = () =>
-  vi.waitFor(() => expect(all('g.sfg-node').length).toBeGreaterThan(0), {
-    timeout: 15000,
-  });
+  vi.waitFor(() => expect(all('g.sfg-node').length).toBeGreaterThan(0), LOADED);
 
 /** Where the layout has put the nodes and links. */
 const places = () => [

@@ -7,6 +7,8 @@ export interface LayoutNode {
   readonly id: NodeId;
   /** Null when the node has none. */
   readonly group: string | null;
+  /** As the application gives it; null when it gives none. */
+  readonly level: number | null;
   /** Half the width of the node. */
   readonly radius: number;
   /** The radius of the disc it takes, clearance included. */
@@ -47,14 +49,30 @@ interface Linked {
 }
 
 /**
- * The level of every node: how many links away the nearest root is. A link to a
- * node that is not among the nodes, or from a node to itself, does not count.
+ * The level of every node, without a gap from 0. When a node gives one, it is
+ * the place of what it gives among all that is given, and that after the last
+ * for a node that gives none. Else it is how many links away the nearest root
+ * is; a link to a node that is not among the nodes, or from a node to itself,
+ * does not count.
  */
 export function layoutLevels(
   nodes: readonly LayoutNode[],
   links: readonly LayoutLink[],
   focusRoot: NodeId | null,
 ): ReadonlyMap<NodeId, number> {
+  const given = [...new Set(nodes.flatMap(({ level }) => level ?? []))].sort(
+    (a, b) => a - b,
+  );
+  if (given.length > 0) {
+    const places = new Map(given.map((level, place) => [level, place]));
+    return new Map(
+      nodes.map(({ id, level }) => [
+        id,
+        (level === null ? undefined : places.get(level)) ?? given.length,
+      ]),
+    );
+  }
+
   const linked = linkNodes(nodes, links);
   const reached = new Map<Linked, number>();
   for (const part of connectedParts(linked)) {

@@ -17,6 +17,8 @@ export const CLICK_DISTANCE = 3.99;
 export interface NodeDragHost {
   /** A node is taken: end following, hide the tooltip. */
   begun(this: void): void;
+  /** What a drag of the node moves, the node itself first. */
+  group(this: void, node: NodeId): readonly NodeId[];
   /** Places the elements. */
   moved(this: void): void;
   /** Pans until the point of a keyboard move is well inside the stage. */
@@ -35,6 +37,8 @@ type NodeDragEvent = D3DragEvent<SVGGElement, SimNode, SimNode>;
 /** A press on a node with the primary button, up to its release. */
 interface Gesture {
   readonly id: NodeId;
+  /** The nodes that move: the pressed one alone until the drag begins. */
+  group: readonly NodeId[];
   readonly clientX: number;
   readonly clientY: number;
   /** The window that `d3-drag` listens on. */
@@ -113,6 +117,14 @@ export class NodeDrag {
     return this.carry !== null;
   }
 
+  /** The node is being moved, by either. */
+  moves(id: NodeId): boolean {
+    return (
+      this.carry?.id === id ||
+      (this.dragging && this.gesture?.group.includes(id) === true)
+    );
+  }
+
   /** The primary press before this one was a drag. */
   get afterDrag(): boolean {
     return this.previousDragged;
@@ -148,7 +160,7 @@ export class NodeDrag {
     const { x, y } = this.engine.node(id);
     this.carry = { id, at: { x, y }, moved: false };
     this.host.begun();
-    this.engine.beginDrag(id, animates());
+    this.engine.beginDrag([id], animates());
     this.host.announce(this.host.texts().pickedUp(this.labelOf(id)));
   }
 
@@ -178,9 +190,12 @@ export class NodeDrag {
     this.host.pin(carry.id);
   }
 
-  /** A node that an action hides can be neither dragged nor carried. */
+  /**
+   * A node that an action hides can be neither dragged nor carried. The nodes
+   * that are dragged with it go back as well.
+   */
   cancelIfHidden(shown: ReadonlySet<NodeId>): void {
-    if (this.gesture !== null && !shown.has(this.gesture.id)) {
+    if (this.gesture?.group.some((id) => !shown.has(id)) === true) {
       this.cancelGesture(this.gesture);
     }
     if (this.carry !== null && !shown.has(this.carry.id)) {
@@ -200,6 +215,7 @@ export class NodeDrag {
     if (view === null) return;
     this.gesture = {
       id,
+      group: [id],
       clientX,
       clientY,
       view,
@@ -233,7 +249,7 @@ export class NodeDrag {
   private dragEnd(event: NodeDragEvent): void {
     if (this.gesture?.phase === 'dragging') {
       this.moveDragged(event);
-      this.finishDrag(this.gesture.id);
+      this.finishDrag(this.gesture.group);
     }
     // `d3-drag` ends at the release of any button. Another one than the primary,
     // whose press the graph did not see, as over a panel: the primary one is
@@ -244,9 +260,10 @@ export class NodeDrag {
 
   private beginDrag(gesture: Gesture): void {
     gesture.phase = 'dragging';
+    gesture.group = this.host.group(gesture.id);
     this.dragged = true;
     this.host.begun();
-    this.engine.beginDrag(gesture.id, animates());
+    this.engine.beginDrag(gesture.group, animates());
     this.svg.classList.add('is-dragging');
     window.addEventListener('keydown', this.onDragKey, true);
   }
@@ -257,13 +274,13 @@ export class NodeDrag {
     this.host.moved();
   }
 
-  private finishDrag(node: NodeId): void {
+  private finishDrag(group: readonly NodeId[]): void {
     this.engine.endDrag();
     this.endDragging();
-    this.host.pin(node);
+    for (const node of group) this.host.pin(node);
   }
 
-  /** The node returns; the rest of the gesture is ignored. */
+  /** The nodes return; the rest of the gesture is ignored. */
   private cancelGesture(gesture: Gesture): void {
     if (gesture.phase === 'dragging') {
       this.engine.cancelDrag();
@@ -287,14 +304,14 @@ export class NodeDrag {
 
   /**
    * Ends a gesture whose release will not be seen, such as when the window is
-   * left: a dragged node is dropped where it is.
+   * left: what is dragged is dropped where it is.
    */
   private abandon(): void {
     const { gesture } = this;
     if (gesture === null) return;
     this.stopListeningToDrag();
     if (gesture.phase !== 'pressed') this.ignoreClick = true;
-    if (gesture.phase === 'dragging') this.finishDrag(gesture.id);
+    if (gesture.phase === 'dragging') this.finishDrag(gesture.group);
     this.releaseGesture();
   }
 

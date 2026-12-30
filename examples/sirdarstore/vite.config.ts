@@ -6,7 +6,7 @@ import { defineConfig } from 'vite';
 const POLICY =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'";
 
-/** Adds the policy to the built page; the development server needs inline scripts. */
+/** Adds the policy to each built page; the development server needs inline scripts. */
 function csp(): Plugin {
   return {
     name: 'csp',
@@ -18,7 +18,7 @@ function csp(): Plugin {
         // that loads. Vite's own "head-prepend" would put it before the charset.
         const charset = /<meta charset="utf-8"\s*\/?>/;
         if (!charset.test(html)) {
-          throw new Error('index.html has no <meta charset="utf-8" />');
+          throw new Error('a page has no <meta charset="utf-8" />');
         }
         return html.replace(
           charset,
@@ -61,6 +61,11 @@ export default defineConfig(({ mode }) => {
       assetsInlineLimit: 0,
       modulePreload: { polyfill: false },
       sourcemap: true,
+      rollupOptions: {
+        input: ['index.html', 'additions.html'].map((page) =>
+          file(`examples/sirdarstore/${page}`),
+        ),
+      },
     },
   };
 });

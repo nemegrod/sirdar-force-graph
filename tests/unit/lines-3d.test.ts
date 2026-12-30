@@ -113,7 +113,7 @@ describe('a straight link', () => {
 });
 
 it('ends and starts on the sphere round a mesh', () => {
-  const solid = solidOf(handMesh())!;
+  const solid = solidOf(handMesh(), 10)!;
   const mesh = (x: number): LineEnd => ({
     ...end(x, 0, 0, { radius: 20 }),
     solid,
@@ -126,12 +126,15 @@ it('ends and starts on the sphere round a mesh', () => {
 describe('a link of a tile', () => {
   const box = (h: number) => `M-${h} -${h}L${h} -${h}L${h} ${h}L-${h} ${h}Z`;
   /** A frame from 0.4 to 0.6 of the size on each side. */
-  const solid = solidOf({
-    forms: [{ d: box(0.6) + box(0.4), evenOdd: true, fill: 'red' }],
-    outer: box(0.6),
-    bottom: 0.6,
-    holes: true,
-  });
+  const solid = solidOf(
+    {
+      forms: [{ d: box(0.6) + box(0.4), evenOdd: true, fill: 'red' }],
+      outer: box(0.6),
+      bottom: 0.6,
+      holes: true,
+    },
+    10,
+  );
   const tile = (x: number, y: number, z: number): LineEnd => ({
     ...end(x, y, z, { radius: 20 }),
     solid,

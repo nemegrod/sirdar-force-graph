@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphState } from '../../src/core/index.js';
+import { bakery } from '../helpers/graphs.js';
 import {
   at,
   camera,
@@ -30,7 +31,8 @@ describe('the state', () => {
     expect(onChange).not.toHaveBeenCalled();
     await settle();
     expect(onChange.mock.calls).toEqual([[graph.state()]]);
-    expect(onSelect.mock.calls).toEqual([[graph.state().selection]]);
+    const { selection } = graph.state();
+    expect(onSelect.mock.calls).toEqual([[selection, [selection]]]);
     expect(listener).toHaveBeenCalledTimes(1);
 
     // Nothing that is told alters: unknown ids, the same again, the camera.
@@ -47,8 +49,72 @@ describe('the state', () => {
     end();
     await press(svg());
     expect(onChange).toHaveBeenCalledTimes(2);
-    expect(onSelect).toHaveBeenLastCalledWith(null);
+    expect(onSelect).toHaveBeenLastCalledWith(null, []);
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells of several selected nodes when their list is another', async () => {
+    const onChange = vi.fn();
+    const told: string[] = [];
+    const { graph } = await open({
+      onChange,
+      onSelect: (last, selected) =>
+        told.push(`${last?.id}: ${selected.map(({ id }) => id).join(' ')}`),
+      settings: { selection: { max: 3 } },
+    });
+    const change = async (run: () => void) => {
+      run();
+      await settle();
+    };
+    await change(() => graph.selectNodes(['oven', 'nothing', 'mixer', 'oven']));
+    // The last node stays the same, and then the content does.
+    await change(() => graph.selectNodes(['cooler', 'mixer']));
+    await change(() => graph.selectNodes(['mixer', 'cooler']));
+    await change(() => graph.hide('mixer'));
+    await change(() => graph.bringAllBack());
+    expect(told).toEqual([
+      'mixer: oven mixer',
+      'mixer: cooler mixer',
+      'cooler: mixer cooler',
+      'cooler: cooler',
+    ]);
+    const { selected } = graph.state();
+    expect(Object.isFrozen(selected)).toBe(true);
+    expect(selected).toEqual([graph.state().selection]);
+
+    // Altered and altered back within one task is no change.
+    onChange.mockClear();
+    await change(() => {
+      graph.select('oven');
+      graph.select('cooler');
+    });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(told).toHaveLength(4);
+
+    // More than the maximum: only the notice is told.
+    await change(() => graph.selectNodes(['oven', 'mixer', 'cooler', 'spare']));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(graph.state().notice).toMatchObject({ kind: 'selectionFull' });
+    expect(told).toHaveLength(4);
+  });
+
+  it('keeps a selected node that one update hides only halfway', async () => {
+    const { graph } = await open({
+      settings: { selection: { max: 3 }, limit: { nodes: 3 } },
+    });
+    graph.selectNodes(['mixer', 'cooler']);
+    const { nodes } = bakery();
+    graph.update({
+      nodes: [{ id: 'new' }, ...nodes],
+      isVisible: ({ id }) => id !== 'new',
+    });
+    expect(graph.state().selected.map(({ id }) => id)).toEqual([
+      'mixer',
+      'cooler',
+    ]);
+    graph.update({ isVisible: ({ id }) => id !== 'mixer' });
+    expect(graph.state().selection?.id).toBe('cooler');
+    expect(graph.state().selected).toHaveLength(1);
   });
 
   it('gives the application its own objects, and nothing it can alter', async () => {
@@ -227,7 +293,8 @@ describe('while it is not ready', () => {
     expect(graph.state()).toMatchObject({ status: 'waiting', drawn: false });
     expect(node('Oven')).toBeUndefined();
     graph.update({ status: 'ready' });
-    await vi.waitFor(() => expect(node('Oven')).toBeDefined());
+    await settled();
+    expect(node('Oven')).toBeDefined();
     // Once drawn, it stays while the application loads again.
     graph.update({ status: 'waiting' });
     await settle();

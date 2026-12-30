@@ -118,6 +118,31 @@ describe('(c) the layout and the camera', () => {
     },
   );
 
+  it('arranges again for another level, in rows and not in force', async () => {
+    const { graph } = await open({ settings: { layout: { kind: 'layered' } } });
+    const y = (name: string) => at(name)[1];
+    // By its links it is far down; no other node gives a level.
+    const moved = async (act: () => void) => {
+      const old = places().get('Machine');
+      act();
+      await vi.waitFor(() => expect(places().get('Machine')).not.toBe(old), {
+        timeout: 4000,
+      });
+      await settled();
+    };
+    await moved(() =>
+      graph.update({ nodes: altered('Machine', { level: 0 }) }),
+    );
+    const others = names().filter((name) => name !== 'Machine');
+    for (const name of others) expect(y('Machine')).toBeLessThan(y(name));
+
+    await moved(() => graph.setLayout('force'));
+    const before = places();
+    graph.update({ nodes: altered('Machine', { level: 4 }) });
+    await settled();
+    expect(places()).toEqual(before);
+  });
+
   it('fits the graph when no node was shown before', async () => {
     const { graph } = await open({ nodes: [], links: [] });
     expect(graph.state().message).toBe('noNodes');
@@ -305,7 +330,7 @@ describe('shapes and meshes', () => {
       ...altered('oven', { shape: handShape(address) }),
       ...extra,
     ];
-    const one = '1 node has a shape or shape3D that cannot be used';
+    const one = '1 node has a shape, shape3D or image that cannot be used';
     const { graph } = await open({ nodes: faulty() });
     expect(warned.mock.calls).toEqual([[`sirdar-force-graph: ${one}`]]);
     expect(document.body.innerHTML).not.toContain('example.org');
@@ -334,7 +359,7 @@ describe('shapes and meshes', () => {
     expect(warned.mock.calls).toEqual([
       [
         'sirdar-force-graph: 1 node and 1 link were ignored; see state().ignored. ' +
-          '2 nodes have a shape or shape3D that cannot be used',
+          '2 nodes have a shape, shape3D or image that cannot be used',
       ],
     ]);
 

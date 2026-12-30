@@ -5,9 +5,11 @@ import {
   compareGraphs,
   sameContent,
 } from '../../src/core/data/compare-graphs.js';
+import { showsColour } from '../../src/core/data/forms.js';
+import type { Drawing } from '../../src/core/data/forms.js';
 import type { GraphLink, GraphNode } from '../../src/core/index.js';
 import type { SvgShape } from '../../src/core/types.js';
-import { handMesh, handShape, linksOf } from '../helpers/graphs.js';
+import { handMesh, handParts, handShape, linksOf } from '../helpers/graphs.js';
 
 const node = (changes: object = {}) =>
   buildGraph([{ id: 'n', ...changes }], []).graph.nodes.get('n')!;
@@ -32,6 +34,9 @@ describe('a node', () => {
       radius: 8,
       color: null,
       pattern: 'none',
+      border: null,
+      level: null,
+      image: null,
       terms: ['n'],
       linkCount: 0,
     });
@@ -83,6 +88,66 @@ describe('a node', () => {
     [{ searchTerms: 'text' }],
   ])('counts %o as omitted', (changes) => {
     expect(node(changes)).toEqual(node());
+  });
+
+  it.each([
+    [{}, {}],
+    [{ color: 'teal', width: 2.5, line: 'dashed' }, null],
+    [{ color: 'var(--x)', width: 3 }, { width: 3 }],
+    [{ color: 7 }, {}],
+    [{ width: -1, color: 'teal' }, { color: 'teal' }],
+    [{ width: NaN }, {}],
+    [{ width: '2' }, {}],
+    [{ line: 'dotted', width: 2 }, { width: 2 }],
+    // At most the size.
+    [{ width: 99 }, { width: 8 }],
+  ])('reads the border %o member by member', (border, expected) => {
+    const plain = { color: null, width: 1, dashed: false };
+    expect(node({ border }).border).toEqual(
+      expected === null
+        ? { color: 'teal', width: 2.5, dashed: true }
+        : { ...plain, ...expected },
+    );
+  });
+
+  it('has a level that is a whole number from 0, or none', () => {
+    for (const level of [0, 3]) expect(node({ level }).level).toBe(level);
+    for (const level of [-1, 1.5, NaN, Infinity, '2', null]) {
+      expect(node({ level })).toEqual(node());
+    }
+  });
+
+  it('has an image with an address and an opacity that can be used', () => {
+    const src = 'data:image/gif;base64,R0lGODlh';
+    expect(node({ image: { src } }).image).toEqual({ src, opacity: 1 });
+    for (const opacity of [0, 0.4, 1]) {
+      expect(node({ image: { src, opacity } }).image).toEqual({ src, opacity });
+    }
+    for (const opacity of [-0.1, 1.1, NaN, Infinity, '0.5', null]) {
+      expect(node({ image: { src, opacity } }).image?.opacity).toBe(1);
+    }
+  });
+
+  it('counts once among the unusable for an image without an address', () => {
+    for (const image of [
+      { src: 'javascript:alert(1)' },
+      ...[{ src: ' blob:https://a.example/x' }, { src: 1 }, {}, null, 'x.png'],
+    ]) {
+      const both = { id: 'n', image, shape: 'star' } as unknown as GraphNode;
+      const { graph, unusable } = buildGraph([both, { id: 'm' }], []);
+      expect(graph.nodes.get('n')!.image).toBeNull();
+      expect(unusable).toEqual(['n']);
+      // Nor when it is given again.
+      expect(buildGraph([both], [], graph).unusable).toEqual(['n']);
+    }
+  });
+
+  it('has no border with width 0, on a picture and for what is none', () => {
+    for (const border of [{ width: 0 }, null, 'solid', 7]) {
+      expect(node({ border })).toEqual(node());
+    }
+    expect(node({ border: {}, shape: handShape() }).border).toBeNull();
+    expect(node({ border: {}, shape: 'square' }).border).not.toBeNull();
   });
 
   it('takes no size or colour from its links or its group', () => {
@@ -263,12 +328,95 @@ describe('the forms of a node', () => {
   });
 });
 
+describe('the colour of a node in its picture', () => {
+  const asking = (current: unknown) => {
+    const { drawing } = handShape() as { drawing: Drawing };
+    const forms = drawing.forms.map((form) => ({ ...form, current }));
+    return { drawing: { ...drawing, forms } };
+  };
+
+  it('is asked for by a form, and by nothing but true', () => {
+    const read = (shape: SvgShape) =>
+      buildGraph([{ id: 'n', shape }], []).unusable.length;
+    expect(read(asking(true))).toBe(0);
+    for (const wrong of [false, null, 1]) {
+      expect(read(asking(wrong))).toBe(1);
+      expect(showsColour(asking(wrong))).toBe(false);
+    }
+    expect(showsColour(asking(true))).toBe(true);
+    expect(showsColour(handShape())).toBe(false);
+  });
+
+  it('is not seen in what is no shape', () => {
+    for (const broken of [
+      ...[undefined, null, 'circle', {}, { drawing: null }, { drawing: {} }],
+      ...[{ drawing: { forms: 7 } }, { drawing: { forms: [null] } }],
+      { drawing: { forms: new Array(2 ** 32 - 1) } },
+    ]) {
+      expect(showsColour(broken)).toBe(false);
+    }
+  });
+});
+
+describe('the line of a form', () => {
+  const LINE = { color: 'red', width: 0.1, join: 'miter', cap: 'butt' };
+  const usable = (line: unknown, form: object = {}) => {
+    const { drawing } = handShape() as { drawing: Drawing };
+    const forms = [{ ...drawing.forms[0]!, line, ...form }];
+    const shape = { drawing: { ...drawing, forms } } as SvgShape;
+    return buildGraph([{ id: 'n', shape }], []).unusable.length === 0;
+  };
+  const gap: number[] = [];
+  gap.length = 2;
+
+  it('can stand beside a fill or alone, on a subpath that is open', () => {
+    const all = { current: true, fixed: true, dash: [0, 1.5] };
+    expect(usable({ ...LINE, ...all })).toBe(true);
+    const open = { d: 'M0 0L1 1M0 0L1 0Z', fill: undefined };
+    expect(usable(LINE, open)).toBe(true);
+    expect(usable(undefined, open)).toBe(false);
+    expect(usable(undefined, { d: 'M0 0L1 1' })).toBe(false);
+    expect(usable(LINE, { d: 'M0 0M0 0L1 1' })).toBe(false);
+    expect(usable(LINE, { fill: undefined, current: true })).toBe(false);
+  });
+
+  it.each<readonly [string, unknown]>([
+    ['nothing', null],
+    ['an address', { ...LINE, color: 'url(https://example.org/x)' }],
+    ['no colour', { ...LINE, color: undefined }],
+    ['a false mark', { ...LINE, current: false }],
+    ['a null for px', { ...LINE, fixed: null }],
+    ...[0, -1, NaN, Infinity, 10_000_001, '1'].map(
+      (width) => [`the width ${width}`, { ...LINE, width }] as const,
+    ),
+    ...[[], [0, 0], [1, -1], [NaN], [Infinity], ['1'], gap, 7, null].map(
+      (dash) => [`the dashes ${String(dash)}`, { ...LINE, dash }] as const,
+    ),
+    ['too many dashes', { ...LINE, dash: Array(1_001).fill(1) }],
+    ['another join', { ...LINE, join: 'arcs' }],
+    ['another cap', { ...LINE, cap: undefined }],
+  ])('makes a shape unusable with %s', (_, line) => {
+    expect(usable(line)).toBe(false);
+  });
+
+  it('asks for the colour of the node too', () => {
+    const asking = (line: unknown) =>
+      showsColour({ drawing: { forms: [{ fill: 'red', line }] } });
+    expect(asking({ ...LINE, current: true })).toBe(true);
+    for (const line of [LINE, null, 7]) expect(asking(line)).toBe(false);
+  });
+});
+
 describe('equal shapes and meshes', () => {
   const nodes = () => [
     { id: 'a', shape: handShape(), shape3D: handMesh() },
     { id: 'b', shape: handShape(), shape3D: handMesh() },
     // The same triangle with one corner elsewhere, and another colour.
     { id: 'c', shape: handShape('red'), shape3D: handMesh(2) },
+    { id: 'd', shape3D: handParts() },
+    { id: 'e', shape3D: handParts() },
+    // Another colour of a part.
+    { id: 'f', shape3D: handParts('teal') },
   ];
   const formsOf = ({ graph }: ReturnType<typeof buildGraph>) =>
     [...graph.nodes.values()].map(({ picture, form3D }) => ({
@@ -277,11 +425,14 @@ describe('equal shapes and meshes', () => {
     }));
 
   it('become one object in a delivery, and unequal ones stay apart', () => {
-    const [a, b, c] = formsOf(buildGraph(nodes(), []));
+    const [a, b, c, d, e, f] = formsOf(buildGraph(nodes(), []));
     expect(b!.picture).toBe(a!.picture);
     expect(b!.form3D).toBe(a!.form3D);
     expect(c!.picture).not.toBe(a!.picture);
     expect(c!.form3D).not.toBe(a!.form3D);
+    expect(d!.form3D).toEqual(handParts());
+    expect(e!.form3D).toBe(d!.form3D);
+    expect(f!.form3D).not.toBe(d!.form3D);
   });
 
   it('are told apart at once when a length is only claimed', () => {
@@ -326,6 +477,12 @@ describe('a difference in size or form', () => {
     ['only shape3D', {}, { shape3D: 'cube' }, only3D],
     ['another mesh', { shape3D: handMesh() }, { shape3D: handMesh(2) }, only3D],
     [
+      'parts in another order',
+      { shape3D: handParts() },
+      { shape3D: { ...handParts(), parts: handParts().parts.toReversed() } },
+      only3D,
+    ],
+    [
       'a shape under a shape3D',
       { shape3D: 'sphere' },
       { shape: handShape(), shape3D: 'sphere' },
@@ -340,6 +497,17 @@ describe('a difference in size or form', () => {
   ])('is told apart for %s', (_, before, after, expected) => {
     expect(differ(before, after)).toEqual(expected);
   });
+
+  it.each([
+    [undefined, {}],
+    [{ width: 2 }, {}],
+    [{ color: 'red' }, {}],
+    [{ line: 'dashed' }, {}],
+  ])('has another look with the border %o in place of %o', (before, after) => {
+    expect(differ({ border: before }, { border: after })).toEqual({
+      ...{ size: false, size3D: false },
+    });
+  });
 });
 
 describe('a link', () => {
@@ -353,8 +521,55 @@ describe('a link', () => {
       weak: false,
       always: false,
       italic: false,
+      mark: null,
       bend: { index: 0, count: 1, flipped: false },
     });
+  });
+
+  it('has a mark with what can be used of its shape and text', () => {
+    const shape = handShape();
+    const { drawing } = shape;
+    expect(link({ mark: { shape, text: 'x' } }).mark).toEqual({
+      picture: drawing,
+      text: 'x',
+    });
+    expect(link({ mark: { shape } }).mark).toEqual({
+      picture: drawing,
+      text: null,
+    });
+    const evil = handShape('url(https://a.example/x.svg#a)');
+    for (const bad of [evil, 'square', null, {}, { drawing: 1 }]) {
+      const mark = { shape: bad, text: 'x' };
+      expect(link({ mark }).mark).toEqual({ picture: null, text: 'x' });
+      expect(link({ mark: { shape: bad, text: '' } }).mark).toBeNull();
+    }
+    for (const mark of [null, 'x', 1, {}, { text: 1 }]) {
+      expect(link({ mark }).mark).toBeNull();
+    }
+  });
+
+  it('shares the drawing of a mark with equal ones, nodes and the graph before', () => {
+    const nodes = [{ id: 'a', shape: handShape() }, { id: 'b' }];
+    const links = (text?: string) =>
+      ['x', 'y'].map((id) => ({
+        ...{ id, source: 'a', target: 'b' },
+        mark: { shape: handShape(), text },
+      }));
+    const { graph, unusable } = buildGraph(nodes, links());
+    const { picture } = graph.nodes.get('a')!;
+    for (const { mark } of graph.links) expect(mark!.picture).toBe(picture);
+    expect(unusable).toEqual([]);
+    const plain = [{ id: 'a' }, { id: 'b' }];
+    const alone = buildGraph(plain, links()).graph;
+    const again = buildGraph(plain, links(), alone).graph;
+    expect(again.links[0]!.mark!.picture).toBe(alone.links[0]!.mark!.picture);
+    expect(compareGraphs(alone, again)).toBeNull();
+    const told = compareGraphs(
+      alone,
+      buildGraph(plain, links('new'), alone).graph,
+    )!;
+    expect(told).toMatchObject({ structure: false, groups: false });
+    expect(told.look.links.size).toBe(2);
   });
 
   it('keeps every attribute that can be used', () => {

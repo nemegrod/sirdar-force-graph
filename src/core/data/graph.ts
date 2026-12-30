@@ -1,4 +1,4 @@
-import type { NodeForms } from './forms.js';
+import type { Drawing, NodeForms } from './forms.js';
 
 /** The id the application gave the node. */
 export type NodeId = string;
@@ -20,10 +20,28 @@ export interface ModelNode extends NodeForms {
   readonly radius: number;
   readonly color: string | null;
   readonly pattern: 'none' | 'dot' | 'hatch';
+  /** Null for none, and on a picture. */
+  readonly border: ModelBorder | null;
+  /** A whole number from 0, in the layouts with rows or rings. */
+  readonly level: number | null;
+  readonly image: ModelImage | null;
   /** Label and search terms, trimmed and lower-cased, without blank ones. */
   readonly terms: readonly string[];
   /** Links of the full graph that touch the node, a loop once. */
   readonly linkCount: number;
+}
+
+export interface ModelBorder {
+  readonly color: string | null;
+  /** Above 0 and at most the size of the node. */
+  readonly width: number;
+  readonly dashed: boolean;
+}
+
+export interface ModelImage {
+  /** An address that has passed `imageAddress`. */
+  readonly src: string;
+  readonly opacity: number;
 }
 
 /** A link with clean values only. */
@@ -41,6 +59,7 @@ export interface ModelLink {
   /** The name shows whatever the switch says. */
   readonly always: boolean;
   readonly italic: boolean;
+  readonly mark: ModelMark | null;
   /**
    * The place of the link among all links between the same two nodes.
    * `flipped` is true when it runs from the larger to the smaller id.
@@ -50,6 +69,13 @@ export interface ModelLink {
     readonly count: number;
     readonly flipped: boolean;
   };
+}
+
+/** Never without both. */
+export interface ModelMark {
+  readonly picture: Drawing | null;
+  /** Not empty. */
+  readonly text: string | null;
 }
 
 /** The full graph. Every node is a key of all three maps. */

@@ -32,6 +32,8 @@ export interface Stage3D {
     ForceGraphHandle,
     'zoomIn' | 'zoomOut' | 'fit' | 'centreView'
   >;
+  /** Pins a shown node where it stands, unless it is being moved. */
+  pin(node: NodeId): void;
   /** Idempotent; the host is empty afterwards. */
   destroy(): void;
 }

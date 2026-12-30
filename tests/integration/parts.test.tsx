@@ -4,7 +4,7 @@ import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ForceGraph, useGraphState } from '../../src/react/index.js';
 import { bakery } from '../helpers/graphs.js';
-import { reportStageSize } from '../helpers/setup.js';
+import { reportStageSize, LOADED } from '../helpers/setup.js';
 import { camera, mouse, names, node, svg, tooltip } from '../helpers/page.js';
 import {
   button,
@@ -30,7 +30,7 @@ describe('the messages and the placeholder', () => {
     expect(card()).toBeNull();
     await view.set({ status: 'ready' });
     await act(() =>
-      vi.waitFor(() => expect(view.graph.state().drawn).toBe(true)),
+      vi.waitFor(() => expect(view.graph.state().drawn).toBe(true), LOADED),
     );
     await flush();
     expect(screen.queryByText('Loading')).toBeNull();
@@ -324,7 +324,7 @@ describe('the graph in the document', () => {
         settings: { texts: { graphName: 'Late' } },
       });
       await act(() =>
-        vi.waitFor(() => expect(view.graph.state().drawn).toBe(true)),
+        vi.waitFor(() => expect(view.graph.state().drawn).toBe(true), LOADED),
       );
       await flush();
       expect(added).toEqual(['Late', expect.stringContaining('Arrow keys')]);

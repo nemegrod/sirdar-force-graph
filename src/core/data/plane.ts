@@ -68,6 +68,37 @@ export function flatten(d: string, tolerance: number): number[][] {
   return loops;
 }
 
+/** The straight pieces of a path text, as `flatten` makes them. */
+export function piecesOf(d: string, tolerance: number): Segment[] {
+  return d.split(/(?=M)/).flatMap((subpath) => {
+    const loop = flatten(subpath, tolerance)[0] ?? [];
+    const pieces: Segment[] = [];
+    for (let i = 0; i + 3 < loop.length; i += 2) {
+      pieces.push([loop[i]!, loop[i + 1]!, loop[i + 2]!, loop[i + 3]!]);
+    }
+    if (subpath.includes('Z')) {
+      pieces.push([loop.at(-2)!, loop.at(-1)!, loop[0]!, loop[1]!]);
+    }
+    return pieces;
+  });
+}
+
+/**
+ * A loop round a piece, `half` away from it on every side. All loops turn the
+ * same way, so that by the nonzero rule those that overlap are one area.
+ */
+export function ribbon([x1, y1, x2, y2]: Segment, half: number): number[] {
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  const [dx, dy] =
+    length > 0
+      ? [((x2 - x1) / length) * half, ((y2 - y1) / length) * half]
+      : [half, 0];
+  return [
+    ...[x1 - dx - dy, y1 - dy + dx, x2 + dx - dy, y2 + dy + dx],
+    ...[x2 + dx + dy, y2 + dy - dx, x1 - dx + dy, y1 - dy - dx],
+  ];
+}
+
 /** The middle of the upright box round the loops, and half its longer side. */
 export function boxOf(loops: Iterable<readonly number[]>): {
   readonly middle: readonly [number, number];

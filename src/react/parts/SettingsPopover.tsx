@@ -53,6 +53,17 @@ export function SettingsPopover({
         {...sliders.repulsion}
         onChange={graph.setRepulsion}
       />
+      {state.limit !== null && (
+        <Slider
+          label={texts.nodeLimit}
+          value={state.limit.nodes}
+          {...sliders.limit}
+          // Nodes that come and go with every step would be of no use.
+          onChange={(value, final) => {
+            if (final) graph.setLimit(value);
+          }}
+        />
+      )}
     </Popover>
   );
 }

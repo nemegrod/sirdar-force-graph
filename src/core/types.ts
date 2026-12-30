@@ -15,7 +15,8 @@ export interface GraphNode {
   readonly size?: number | undefined;
   /**
    * The fill of a circle, square, sphere or cube, any CSS colour; `--sfg-node`
-   * when omitted. An SVG shape and a mesh have colours of their own.
+   * when omitted. An SVG shape takes it where the SVG says `currentColor`, and a
+   * mesh when it has neither a `color` of its own nor `parts`.
    */
   readonly color?: string | undefined;
   /** `circle` when omitted. */
@@ -27,6 +28,20 @@ export interface GraphNode {
   readonly shape3D?: 'sphere' | 'cube' | GraphMesh | undefined;
   /** On top of `color`, and where that is drawn; `none` when omitted. */
   readonly pattern?: 'none' | 'dot' | 'hatch' | undefined;
+  /**
+   * A line inside the edge of a circle or square in 2D; none when omitted. An
+   * SVG shape and the forms in 3D have none.
+   */
+  readonly border?: NodeBorder | undefined;
+  /**
+   * A whole number from 0: the row from the top in the layout "layered" and the
+   * ring from the middle in "radial", in 2D. Once a shown node has one, links
+   * and the focused node do not count for the rows and rings, levels that no
+   * shown node has take no room, and nodes without one come last.
+   */
+  readonly level?: number | undefined;
+  /** A picture inside the edge of the node, in 2D only; none when omitted. */
+  readonly image?: NodeImage | undefined;
   /** Further texts that the search finds the node by; never displayed. */
   readonly searchTerms?: readonly string[] | undefined;
   /** A word or two on what the node is, displayed in the search result. */
@@ -36,6 +51,30 @@ export interface GraphNode {
    * adds nothing.
    */
   readonly description?: string | undefined;
+}
+
+/** A line along the inside of the edge of a node, which is no bigger for it. */
+export interface NodeBorder {
+  /** Any CSS colour; `--sfg-text` when omitted. */
+  readonly color?: string | undefined;
+  /**
+   * In px at 100 % zoom, at most the `size` of the node; 1 when omitted, and 0
+   * for no border.
+   */
+  readonly width?: number | undefined;
+  /** `solid` when omitted. */
+  readonly line?: 'solid' | 'dashed' | undefined;
+}
+
+/** A picture in a node, cut to its edge. The browser fetches it. */
+export interface NodeImage {
+  /**
+   * An address of http or https, one relative to the page, or `data:` of an
+   * image type.
+   */
+  readonly src: string;
+  /** Of the picture alone, from 0 to 1; 1 when omitted. */
+  readonly opacity?: number | undefined;
 }
 
 /**
@@ -48,10 +87,13 @@ export interface SvgShape {
 }
 
 /**
- * A form in 3D. x runs to the right, y up and z toward the viewer, in any unit.
- * It is not to be altered once it is given.
+ * A form in 3D, in one colour or in parts. x runs to the right, y up and z toward
+ * the viewer, in any unit. It is not to be altered once it is given.
  */
-export interface GraphMesh {
+export type GraphMesh = WholeMesh | MeshOfParts;
+
+/** A mesh in one colour: its own, else that of the node. */
+export interface WholeMesh {
   /** x, y and z of each corner, one after the other. */
   readonly corners: readonly number[];
   /**
@@ -59,8 +101,30 @@ export interface GraphMesh {
    * from outside.
    */
   readonly triangles: readonly number[];
-  /** Of the whole form, any CSS colour; the grey `#8a8883` when omitted. */
+  /**
+   * Of the whole form, any CSS colour; when omitted that of the node, and
+   * `#8a8883` when the node has none.
+   */
   readonly color?: string | undefined;
+  readonly parts?: undefined;
+}
+
+/** A mesh in several colours, all its own; that of the node has no effect. */
+export interface MeshOfParts {
+  /** x, y and z of each corner, one after the other. All parts share them. */
+  readonly corners: readonly number[];
+  /** At least one. */
+  readonly parts: readonly MeshPart[];
+  readonly triangles?: undefined;
+  readonly color?: undefined;
+}
+
+/** What has one colour in a mesh of several. */
+export interface MeshPart {
+  /** As those of a mesh, between the corners of the mesh. */
+  readonly triangles: readonly number[];
+  /** Any CSS colour; `#8a8883` for one that cannot be used. */
+  readonly color: string;
 }
 
 /** A link from one node to another and, optionally, its look. */
@@ -92,6 +156,16 @@ export interface GraphLink {
   readonly labelAlways?: boolean | undefined;
   /** The name is set in italics; false when omitted. */
   readonly labelItalic?: boolean | undefined;
+  /** At the middle of the link, in 2D only; none when omitted. */
+  readonly mark?: LinkMark | undefined;
+}
+
+/** A small picture at the middle of a link, with a short text beside it. */
+export interface LinkMark {
+  /** `currentColor` in it takes the colour the link is drawn in. */
+  readonly shape?: SvgShape | undefined;
+  /** Cut as a name is; alone at the middle when there is no shape. */
+  readonly text?: string | undefined;
 }
 
 export type LayoutKind = 'force' | 'layered' | 'radial' | 'grouped';
@@ -129,6 +203,18 @@ export interface ResolvedSettings {
     readonly repulsion: SliderRange;
     /** 30 to 200 in steps of 10. */
     readonly linkDistance: SliderRange;
+    /**
+     * 100 to 3000 in steps of 100, all of them whole numbers. It reaches out to
+     * a `limit.nodes` outside it.
+     */
+    readonly limit: SliderRange;
+  };
+  readonly limit: {
+    /**
+     * The most nodes that are shown at the start, a whole number from 1. Null,
+     * which is the default: no limit.
+     */
+    readonly nodes: number | null;
   };
   readonly spacing: {
     /** The room in px that a node keeps free around itself; 6. */
@@ -147,6 +233,10 @@ export interface ResolvedSettings {
     readonly max: number;
     /** The most that fitting enlarges; 1.5. */
     readonly maxFit: number;
+  };
+  readonly selection: {
+    /** The most nodes that can be selected at once, a whole number; 1. */
+    readonly max: number;
   };
   readonly labels: {
     /** The characters after which a text on the graph is cut; 24. */
@@ -185,7 +275,16 @@ export type GraphNotice =
       readonly kind: 'expanded';
       readonly away: number;
     }
-  | { readonly seq: number; readonly kind: 'nothingToCollapse' };
+  | { readonly seq: number; readonly kind: 'nothingToCollapse' }
+  /** More nodes than `selection.max`, which is `max`, were to be selected. */
+  | {
+      readonly seq: number;
+      readonly kind: 'selectionFull';
+      readonly max: number;
+    };
+
+/** What to do with an expansion that would pass the node limit. */
+export type ExpansionAnswer = 'makeRoom' | 'focus' | 'cancel';
 
 /** What is open over the graph. */
 export type OpenPart =
@@ -202,7 +301,10 @@ export interface GraphState {
   readonly status: GraphStatus;
   /** The graph is on screen. */
   readonly drawn: boolean;
+  /** The last of `selected`. */
   readonly selection: GraphNode | null;
+  /** Every selected node, in the order chosen. */
+  readonly selected: readonly GraphNode[];
   readonly highlight: GraphNode | null;
   readonly focus: {
     readonly node: GraphNode;
@@ -217,6 +319,18 @@ export interface GraphState {
   /** Hidden in the view in question, removed ones not counted. */
   readonly hidden: number;
   readonly removed: number;
+  /** The node limit in force and how many nodes it leaves out; null: none. */
+  readonly limit: { readonly nodes: number; readonly over: number } | null;
+  /** An expansion that would pass the limit and waits for `answerExpansion`. */
+  readonly expansion: {
+    readonly node: GraphNode;
+    /** How many nodes it would add. */
+    readonly adds: number;
+    /** How many of them find room when others make way. */
+    readonly fits: number;
+    /** How many are hidden to make that room. */
+    readonly hides: number;
+  } | null;
   readonly message: 'noNodes' | 'nothingShown' | null;
   /** In the mode in view. */
   readonly anyPinned: boolean;
@@ -242,7 +356,7 @@ export interface GraphState {
 
 /** Why a node is not shown. */
 export interface HiddenReason {
-  readonly kind: 'removed' | 'notInFocus' | 'filtered' | 'hidden';
+  readonly kind: 'removed' | 'notInFocus' | 'filtered' | 'hidden' | 'limit';
   /** From the texts, or the application's own word. */
   readonly text: string;
 }
@@ -307,14 +421,21 @@ export interface GraphOptions {
   /** Null or '': no tooltip. */
   readonly nodeTooltip?: NodeTooltip<string | Element | null> | undefined;
   readonly linkTooltip?: LinkTooltip<string | Element | null> | undefined;
-  readonly onSelect?: ((node: GraphNode | null) => void) | undefined;
+  /** The selection is another: its last node, and all of them. */
+  readonly onSelect?:
+    | ((node: GraphNode | null, selected: readonly GraphNode[]) => void)
+    | undefined;
   /** "Show it" is asked for a node that `isVisible` keeps away. */
   readonly onReveal?: ((node: GraphNode) => void) | undefined;
-  /** The menu of a node is asked for, at a point of the window. */
+  /**
+   * The menu of a node is asked for, at a point of the window. `inSelection`:
+   * it is one of two or more selected nodes.
+   */
   readonly onNodeMenu?:
     | ((
         node: GraphNode,
         at: { readonly x: number; readonly y: number },
+        info: { readonly inSelection: boolean },
       ) => void)
     | undefined;
   readonly onChange?: ((state: GraphState) => void) | undefined;
@@ -336,11 +457,21 @@ export interface ForceGraphHandle {
   subscribe(this: void, listener: () => void): () => void;
 
   select(this: void, id: string | null): void;
+  /**
+   * Replaces the selection. Only nodes that are shown count, and more of them
+   * than `selection.max` change nothing but the notice.
+   */
+  selectNodes(this: void, ids: readonly string[]): void;
   highlight(this: void, id: string | null): void;
   centre(this: void, id: string): void;
   focus(this: void, id: string): void;
   showFullGraph(this: void): void;
   expand(this: void, id: string): void;
+  /**
+   * Answers the expansion that `state().expansion` tells of: hides nodes with a
+   * single link to make room, focuses on the node instead, or does nothing.
+   */
+  answerExpansion(this: void, answer: ExpansionAnswer): void;
   collapse(this: void, id: string): void;
   hide(this: void, id: string): void;
   remove(this: void, id: string): void;
@@ -351,6 +482,11 @@ export interface ForceGraphHandle {
     id: string,
     options?: { readonly focus?: boolean | undefined },
   ): void;
+  /**
+   * Pins a shown node where it stands, in the mode in view, as if it had been
+   * dropped there. Nothing before the graph is drawn.
+   */
+  pin(this: void, id: string): void;
   /** In the mode in view. */
   unpin(this: void, id: string): void;
   unpinAll(this: void): void;
@@ -365,6 +501,8 @@ export interface ForceGraphHandle {
   /** `final` is false while a slider moves, and true when omitted. */
   setLinkDistance(this: void, value: number, final?: boolean): void;
   setRepulsion(this: void, value: number, final?: boolean): void;
+  /** A whole number from 1; nothing without a limit in force. */
+  setLimit(this: void, nodes: number): void;
   setNodeLabels(this: void, on: boolean): void;
   setLinkLabels(this: void, on: boolean): void;
 

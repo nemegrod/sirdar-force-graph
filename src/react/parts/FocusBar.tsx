@@ -18,6 +18,9 @@ const ROOT_AWAY = {
 
 function noticeText(notice: GraphNotice, texts: GraphTexts): string {
   if (notice.kind === 'nothingToCollapse') return texts.nothingToCollapseNotice;
+  if (notice.kind === 'selectionFull') {
+    return texts.selectionFullNotice(notice.max);
+  }
   return notice.away === 0
     ? texts.allShownNotice
     : texts.neighboursAwayNotice(notice.away);
@@ -32,7 +35,7 @@ interface FocusBarProps {
 
 /**
  * Says what the view is focused on and leads back to the full graph, and shows
- * for a while why an expansion or a collapse changed nothing.
+ * for a while why an action changed nothing.
  */
 export function FocusBar({ graph, state, texts, maxLength }: FocusBarProps) {
   const { focus, notice } = state;

@@ -1,3 +1,4 @@
+import type { NodeId } from '../data/graph.js';
 import type { Size } from '../stage/camera.js';
 import type { HoverContent } from '../stage/marks.js';
 import { StageController } from '../stage/stage-controller.js';
@@ -65,6 +66,8 @@ export class GraphFrame {
   /** The last that the 2D stage has said, for the return from 3D. */
   private limits2D: ZoomLimits = { atMin: false, atMax: false };
   private size: Size | null = null;
+  /** An expansion waits for an answer. */
+  private asking = false;
 
   constructor(element: HTMLElement, callbacks: FrameCallbacks) {
     this.callbacks = callbacks;
@@ -78,6 +81,17 @@ export class GraphFrame {
     this.root.append(this.container, this.keys, this.announcer.element);
     this.tooltip = new Tooltip(this.root, callbacks.tooltip);
     element.append(this.root);
+    // A press the stages answer for themselves, as they do under a menu.
+    this.container.addEventListener(
+      'wheel',
+      (event) => {
+        if (!this.asking) return;
+        event.preventDefault();
+        event.stopPropagation();
+        callbacks.onCloseMenu();
+      },
+      { capture: true, passive: false },
+    );
 
     // Reports the size once on observing and again after every change.
     this.observer = new ResizeObserver((entries) => {
@@ -95,6 +109,7 @@ export class GraphFrame {
   draw(input: StageInput, create3D: CreateStage3D | null): void {
     this.guard(() => {
       const { settings, actions, hasMenu, diff } = input;
+      this.asking = input.state.asking !== null;
       setText(this.keys, settings.texts.keys(actions, hasMenu));
       this.svg.setAttribute('aria-label', settings.texts.graphName);
       if (diff !== null) this.tooltip.forget();
@@ -117,6 +132,10 @@ export class GraphFrame {
     } else {
       (shown3D?.stage ?? controller).handle[command]();
     }
+  }
+
+  pin(node: NodeId): void {
+    (this.shown3D?.stage ?? this.controller)?.pin(node);
   }
 
   destroy(): void {

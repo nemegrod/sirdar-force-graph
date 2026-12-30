@@ -15,6 +15,10 @@ export default defineConfig({
         find: /^sirdar-force-graph\/(react|3d)$/,
         replacement: `${source}$1/index.ts`,
       },
+      {
+        find: /^sirdar-force-graph\/style\.css$/,
+        replacement: `${source}style.css`,
+      },
     ],
   },
   test: {

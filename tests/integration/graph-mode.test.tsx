@@ -34,7 +34,7 @@ import {
 } from '../helpers/page.js';
 import { bakery } from '../helpers/graphs.js';
 import { flush, show } from '../helpers/react.js';
-import { setReducedMotion } from '../helpers/setup.js';
+import { setReducedMotion, LOADED } from '../helpers/setup.js';
 import {
   focusAsByKeyboard,
   isUnavailable,
@@ -342,7 +342,7 @@ describe('loading', () => {
     expect(pressed()).toBe(false);
 
     fireEvent.pointerUp(document.body);
-    await waitFor(() => expect(pressed()).toBe(true));
+    await waitFor(() => expect(pressed()).toBe(true), LOADED);
     expect(document.activeElement).toBe(host());
   });
 });
@@ -408,8 +408,9 @@ describe('when 3D cannot be shown', () => {
 
     await press3D();
 
-    await waitFor(() =>
-      expect(notice().textContent).toContain('3D could not be loaded'),
+    await waitFor(
+      () => expect(notice().textContent).toContain('3D could not be loaded'),
+      LOADED,
     );
     expect(notice().textContent).not.toContain('gone');
     expect(consoleError).toHaveBeenCalledOnce();
@@ -433,8 +434,9 @@ describe('when 3D cannot be shown', () => {
 
     await press3D();
 
-    await waitFor(() =>
-      expect(notice().textContent).toContain('3D could not be loaded'),
+    await waitFor(
+      () => expect(notice().textContent).toContain('3D could not be loaded'),
+      LOADED,
     );
     expect(pressed()).toBe(false);
     expect(host()).toBeNull();

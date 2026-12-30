@@ -1,5 +1,5 @@
 /** The node menu of the React component. */
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { names, node } from '../helpers/page.js';
@@ -91,12 +91,20 @@ describe('the node menu', () => {
 
   it('leaves the request to the application when turned off', async () => {
     const asked = vi.fn();
-    const view = await show({ nodeMenu: false, onNodeMenu: asked });
+    const view = await show({
+      nodeMenu: false,
+      onNodeMenu: asked,
+      settings: { selection: { max: 2 } },
+    });
+    await rightClick('Mixer');
+    act(() => view.graph.selectNodes(['mixer', 'oven']));
     await rightClick('Mixer');
 
     expect(menu()).toBeNull();
+    const mixer = expect.objectContaining({ id: 'mixer' }) as unknown;
     expect(asked.mock.calls).toEqual([
-      [expect.objectContaining({ id: 'mixer' }), { x: 100, y: 100 }],
+      [mixer, { x: 100, y: 100 }, { inSelection: false }],
+      [mixer, { x: 100, y: 100 }, { inSelection: true }],
     ]);
     expect(view.graph.state().open).toBeNull();
     expect(node('Mixer').getAttribute('aria-haspopup')).toBe('menu');

@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphOptions } from '../../src/core/index.js';
 import { LayoutEngine } from '../../src/core/stage/layout-engine.js';
-import { setReducedMotion } from '../helpers/setup.js';
+import {
+  deferred,
+  fakeGraph3D,
+  offerWebGL2,
+} from '../helpers/fake-stage-3d.js';
+import { setReducedMotion, LOADED } from '../helpers/setup.js';
 import {
   announced,
   at,
@@ -10,6 +15,7 @@ import {
   drag,
   hold,
   key,
+  make,
   marked,
   mouse,
   names,
@@ -292,6 +298,126 @@ describe('a focus chosen during a drag', () => {
     expectAt('Oven', cancel ? from : dropped);
     if (!cancel) expect(dropped).not.toEqual(from);
     expect(pinned()).toEqual(cancel ? [] : ['Oven']);
+  });
+});
+
+describe('pinning by command', () => {
+  it('pins a node where it stands and changes nothing else', async () => {
+    const { graph } = await open();
+    graph.select('mixer');
+    graph.focus('mixer');
+    await settled();
+    const before = places();
+    const seen = transform();
+    const state = graph.state();
+
+    graph.pin('oven');
+    await settled();
+    expect(pinned()).toEqual(['Oven']);
+    expect(places()).toEqual(before);
+    expect(transform()).toBe(seen);
+    expect(graph.state()).toEqual({ ...state, anyPinned: true });
+
+    // It stays there in the runs that follow.
+    graph.setRepulsion(800);
+    await settled();
+    expect(places().get('Oven')).toBe(before.get('Oven'));
+    expect(places()).not.toEqual(before);
+  });
+
+  it('does nothing for a node that is pinned, not shown or unknown', async () => {
+    const { graph } = await open();
+    graph.hide('cooler');
+    graph.pin('oven');
+    await settled();
+    const state = graph.state();
+    for (const id of ['oven', 'cooler', 'nothing']) graph.pin(id);
+    await settled();
+    expect(graph.state()).toBe(state);
+    expect(pinned()).toEqual(['Oven']);
+  });
+
+  it('does nothing before the graph is drawn', async () => {
+    const { graph } = make();
+    graph.pin('oven');
+    await vi.waitFor(() => expect(graph.state().drawn).toBe(true), {
+      timeout: 20000,
+    });
+    await settle();
+    expect(graph.state().anyPinned).toBe(false);
+  });
+
+  it('waits for a change of the same task', async () => {
+    const { graph } = await open({
+      isVisible: ({ id }) => id !== 'oven',
+    });
+    graph.update({ isVisible: undefined });
+    // Pins of the layout before go with it.
+    graph.setLayout('radial');
+    graph.pin('oven');
+    expect(graph.state().anyPinned).toBe(false);
+    await settled();
+    expect(pinned()).toEqual(['Oven']);
+  });
+
+  it('gives way to a release that comes after it in the same task', async () => {
+    const { graph } = await open();
+    // The second waits, since the first is a change.
+    graph.pin('oven');
+    graph.pin('mixer');
+    graph.unpinAll();
+    await settled();
+    expect(pinned()).toEqual([]);
+
+    graph.select('cooler');
+    graph.pin('oven');
+    graph.pin('mixer');
+    graph.unpin('oven');
+    await settled();
+    expect(pinned()).toEqual(['Mixer']);
+
+    graph.pin('oven');
+    graph.pin('cooler');
+    graph.setLayout('radial');
+    await settled();
+    expect(pinned()).toEqual([]);
+  });
+
+  it('goes to the 2D graph while the 3D graph loads', async () => {
+    offerWebGL2();
+    const { module, stages } = fakeGraph3D();
+    const load = deferred<typeof module>();
+    const { graph } = await open({ load3D: () => load.promise });
+    graph.switchTo('3d');
+    graph.pin('oven');
+    await settled();
+    expect(graph.state().mode).toBe('loading');
+    expect(pinned()).toEqual(['Oven']);
+
+    load.resolve(module);
+    await vi.waitFor(() => expect(graph.state().mode).toBe('3d'), LOADED);
+    await settle();
+    graph.pin('oven');
+    expect(stages[0]!.pinned).toEqual(['oven']);
+
+    // Meant for 3D, which has gone before it was carried out.
+    graph.select('mixer');
+    graph.pin('mixer');
+    graph.switchTo('2d');
+    await settled();
+    expect(stages[0]!.pinned).toEqual(['oven']);
+    expect(pinned()).toEqual(['Oven']);
+  });
+
+  it('leaves a node that is being dragged to its drag', async () => {
+    const { graph } = await open();
+    const before = at('Oven');
+    hold('Oven', 40, 40);
+    graph.pin('oven');
+    escape();
+    await release(40, 40);
+    expect(pinned()).toEqual([]);
+    expectAt('Oven', before);
   });
 });
 

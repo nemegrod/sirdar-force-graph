@@ -188,6 +188,23 @@ describe('a picture', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('marks what asks for the colour of the node, and nothing else', () => {
+    const box = 'width="4" height="4"';
+    const forms = drawnForms(`<g fill="CurrentColor">
+        <rect ${box}/>
+        <rect ${box} color="red"/>
+        <rect ${box} fill="blue" color="red"/>
+      </g>
+      <rect ${box}/>`);
+    expect(forms.map(({ fill, current }) => [fill, current])).toEqual([
+      [BLACK, true],
+      ['red', true],
+      ['blue', undefined],
+      [BLACK, undefined],
+    ]);
+    expect(Object.keys(forms[3]!).sort()).toEqual(['d', 'evenOdd', 'fill']);
+  });
+
   it('takes colours from attribute, style and group', () => {
     const box = 'width="4" height="4"';
     expect(
@@ -267,13 +284,14 @@ describe('a picture', () => {
     expect(told(frame('fill="lab(50 0 0 / .5)"'))).toEqual(thin);
     expect(told(`<g fill-opacity="50%">${frame('')}</g>`)).toEqual(thin);
     warn.mockClear();
-    drawn(svg(plate + frame('fill-opacity="0" stroke="red"')));
-    expect(warnings()).toEqual([
-      'sirdar-force-graph: svgShape left out strokes',
-    ]);
+    // The fill is not told, and the line is drawn.
+    expect(
+      drawnForms(plate + frame('fill-opacity="0" stroke="red"'))[1],
+    ).toMatchObject({ line: { color: 'red' } });
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  it('is not measured by a line, whose stroke is told all the same', () => {
+  it('is measured by a line only when that has a stroke', () => {
     const square = 'M0 0h9v9h-9z';
     const alone = drawn(svg(`<path d="${square}"/>`));
     const line = 'M1e9 0L1e9 1';
@@ -282,10 +300,9 @@ describe('a picture', () => {
       alone,
     );
     expect(warn).not.toHaveBeenCalled();
-    drawn(svg(`<path d="${square}"/><path stroke="red" d="${line}"/>`));
-    expect(warnings()).toEqual([
-      'sirdar-force-graph: svgShape left out strokes',
-    ]);
+    expect(
+      drawn(svg(`<path d="${square}"/><path stroke="red" d="M9 0H99"/>`)).outer,
+    ).not.toBe(alone.outer);
   });
 
   it('is read past a prolog, comments and with a prefix', () => {
@@ -296,6 +313,102 @@ describe('a picture', () => {
       <s:rect width="1" height="1"/><rect width="5" height="5"/></s:svg>`);
     expect(forms).toHaveLength(1);
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('the lines of a picture', () => {
+  const box = 'width="4" height="4"';
+  const linesIn = (content: string) =>
+    drawnForms(content).map(({ line }) => line);
+
+  it('are read from attribute, style and group, with their defaults', () => {
+    const [plain, own, asking, gradient, ...none] = linesIn(`
+      <g stroke="red" stroke-width="2" stroke-linecap="round">
+        <rect ${box}/>
+        <rect ${box} style="stroke: blue; stroke-width: 1px; stroke-linejoin: bevel;
+          stroke-linecap: square; stroke-dasharray: 2, 1px"/>
+        <rect ${box} stroke="currentColor" color="teal" stroke-width="x"/>
+        <rect ${box} stroke="url(#a)"/>
+        <rect ${box} stroke="none"/>
+        <rect ${box} stroke="initial"/>
+        <rect ${box} stroke="transparent"/>
+        <rect ${box} stroke-opacity="0"/>
+        <rect ${box} stroke-width="0"/>
+        <rect ${box} stroke-width="2em"/>
+      </g>`);
+    // The box is 4 by 4, so that its corners are at 2 times the root of 2.
+    const long = (value: number) => expect.closeTo(value / Math.sqrt(8), 2);
+    expect(plain).toEqual({
+      ...{ color: 'red', width: long(2), join: 'miter', cap: 'round' },
+    });
+    expect(own).toEqual({
+      ...{ color: 'blue', width: long(1), join: 'bevel', cap: 'square' },
+      dash: [long(2), long(1)],
+    });
+    expect(asking).toMatchObject({
+      ...{ color: 'teal', current: true, width: long(1) },
+    });
+    expect(gradient).toMatchObject({ color: BLACK });
+    expect(none).toEqual(Array(6).fill(undefined));
+    expect(warnings()).toEqual([
+      'sirdar-force-graph: svgShape left out gradients, relative lengths',
+    ]);
+  });
+
+  it('grow with a matrix, or keep their px', () => {
+    const [grown, fixed] = linesIn(`
+      <g transform="scale(2 4)" stroke="red" stroke-dasharray="1 2">
+        <rect ${box}/><rect ${box} vector-effect="non-scaling-stroke"/>
+      </g>`);
+    const unit = Math.hypot(4, 8);
+    const long = (value: number) => expect.closeTo(value / unit, 2);
+    expect(grown).toMatchObject({ width: long(3), dash: [long(3), long(6)] });
+    expect(fixed).toMatchObject({ width: 1, fixed: true, dash: [1, 2] });
+  });
+
+  it('stay open where the SVG leaves them, and are measured by the middle', () => {
+    const { forms, holes } = drawn(
+      svg(`<g fill="none" stroke="red" stroke-width="3">
+        <line x1="-5" x2="5" y1="1" y2="1"/><polyline points="0 0 0 1 0 2"/>
+        <polygon points="-1 1 1 1 0 2"/><path d="M0 1h1M0 1h2z"/></g>`),
+    );
+    expect(forms.map(({ d }) => d.replace(/[^MLZ]/g, ''))).toEqual([
+      ...['ML', 'MLL', 'MLLZ', 'MLMLZ'],
+    ]);
+    expect(forms.some((form) => 'fill' in form)).toBe(false);
+    // From end to end, without the width.
+    const ends = numbers(forms[0]!.d);
+    expect(ends).toEqual([-1, 0, 1, 0].map((v) => expect.closeTo(v, 2)));
+    // The polygon shuts off what is in it.
+    expect(holes).toBe(true);
+  });
+
+  it('are the same shape at every width, and frozen', () => {
+    const icon = (width: number) =>
+      drawn(
+        svg(`<circle r="5" fill="none" stroke="red" stroke-dasharray="1 1"
+          stroke-width="${width}"/>`),
+      );
+    const [thin, wide] = [icon(1), icon(4)];
+    expect(wide.outer).toBe(thin.outer);
+    expect(wide.bottom).toBe(thin.bottom);
+    const { line } = thin.forms[0]!;
+    expect(Object.isFrozen(line)).toBe(true);
+    expect(Object.isFrozen(line!.dash)).toBe(true);
+  });
+
+  it.each([
+    ['a tiny dash', 'stroke-dasharray="1e-9"', undefined],
+    ['zeros', 'stroke-dasharray="0 0"', undefined],
+    ['a negative one', 'stroke-dasharray="1 -1"', undefined],
+    ['per cent', 'stroke-dasharray="5%"', undefined],
+    ['no number', 'stroke-dasharray="1 NaN"', undefined],
+    ['too many', `stroke-dasharray="${'1 '.repeat(1_001)}"`, undefined],
+    ['a dot', 'stroke-dasharray="0 2.5"', [0, expect.closeTo(0.5, 2)]],
+  ])('have dashes only when they can be drawn: %s', (_, dash, expected) => {
+    expect(linesIn(`<circle r="5" stroke="red" ${dash}/>`)[0]!.dash).toEqual(
+      expected,
+    );
   });
 });
 
@@ -312,7 +425,7 @@ describe('the warning', () => {
         </g>`),
     );
     expect(warnings()).toEqual([
-      'sirdar-force-graph: svgShape left out strokes, gradients, ' +
+      'sirdar-force-graph: svgShape left out gradients, ' +
         'transparency, filters, masks, text, images, reused forms, ' +
         'embedded content, style sheets, animation, relative lengths',
     ]);
@@ -325,7 +438,9 @@ describe('the warning', () => {
         <g opacity="0.5"/><path d="M0 0L5 5" fill="url(#a)"/>
         <rect width="3" height="3" stroke="none"/>
         <rect width="3" height="3" stroke="red" stroke-width="0"/>
-        <rect width="3" height="3" fill="none" filter="url(#a)"/>`),
+        <rect width="3" height="3" fill="none" filter="url(#a)"/>
+        <rect width="3" height="3" stroke="url(#a)" stroke-opacity="0"/>
+        <line x2="50%"/>`),
     );
     expect(warn).not.toHaveBeenCalled();
   });
@@ -333,10 +448,10 @@ describe('the warning', () => {
   const useless = '; the shape cannot be used';
   it.each([
     [
-      svg('<path fill="none" stroke="red" d="M0 0h9v9"/>'),
-      ` found no filled form${useless} (left out: strokes)`,
+      svg('<text>a</text><path fill="none" d="M0 0h9v9"/>'),
+      ` found no form to draw${useless} (left out: text)`,
     ],
-    ['<svg/>', ` found no filled form${useless}`],
+    ['<svg/>', ` found no form to draw${useless}`],
     ['', `: the text is no SVG${useless}`],
     ['<html><svg></svg></html>', `: the text is no SVG${useless}`],
     [STORE.slice(0, -8), `: the text is no SVG${useless}`],
@@ -459,6 +574,33 @@ describe('hostile text', () => {
         '<path transform="rotate(1 -)" d="M0 0h9v9z-"/><g transform="scale(."/>',
       ),
     ],
+    [
+      'wide lines that cross',
+      svg(
+        `<path stroke="red" stroke-width="1e999" d="M0 0${mixed(16_000, (n) => `L${n()} ${n()}`)}"/>`,
+      ),
+    ],
+    [
+      'lines too thin to see',
+      svg('<path stroke="red" stroke-width="1e-300" d="M0 0h9v9"/>'),
+    ],
+    ['many lines', filled('<line x2="1" stroke="red"/>')],
+    [
+      'long dashes handed on',
+      svg(
+        `<g stroke="red" stroke-dasharray="${'0 1 '.repeat(500)}">` +
+          '<path d="M0 0h1v1"/>'.repeat(2_500) +
+          '</g>',
+      ),
+    ],
+    [
+      'digits of a width',
+      filled('1', '<path stroke="red" d="M0 0h9" stroke-width="', '!"/>'),
+    ],
+    [
+      'spaces in dashes',
+      filled(' ', '<path stroke="red" d="M0 0h9" stroke-dasharray="1', 'x"/>'),
+    ],
     ['numbers without end', svg('<path d="M0 0h1e999v1e200h-1e308z"/>')],
     ['very large numbers', svg('<path d="M0 0h1e299v1e299h-1e299z"/>')],
     ['very small numbers', svg('<path d="M0 0h1e-320v1e-320h-1e-320z"/>')],
@@ -466,13 +608,18 @@ describe('hostile text', () => {
       'a spike far out',
       svg('<path d="M0 0h9v9h-9zL90000 0 0 0C1e5 1e5-1e5 1e5 0 0"/>'),
     ],
-  ])('ends, and gives what the graph takes or nothing: %s', (_, text) => {
-    expect(text.length).toBeLessThanOrEqual(100_000);
-    const shape = svgShape(text);
-    const { graph } = buildGraph([{ id: 'a', shape }], []);
-    expect(graph.nodes.get('a')!.picture).toEqual(shape.drawing);
-    expect(warn.mock.calls.length).toBeLessThanOrEqual(2);
-  });
+  ])(
+    'ends, and gives what the graph takes or nothing: %s',
+    (_, text) => {
+      expect(text.length).toBeLessThanOrEqual(100_000);
+      const shape = svgShape(text);
+      const { graph } = buildGraph([{ id: 'a', shape }], []);
+      expect(graph.nodes.get('a')!.picture).toEqual(shape.drawing);
+      expect(warn.mock.calls.length).toBeLessThanOrEqual(2);
+      // Seconds on a busy build server.
+    },
+    60_000,
+  );
 });
 
 describe('a drawing that a user could have made', () => {

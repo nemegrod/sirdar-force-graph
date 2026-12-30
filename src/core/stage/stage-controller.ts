@@ -45,6 +45,7 @@ import {
   joinLinkLabels,
   joinLinks,
   joinNodes,
+  linkMiddles,
   markLinkNames,
   markNodes,
   Outsides,
@@ -52,11 +53,14 @@ import {
   setKeyboardRing,
 } from './marks.js';
 import type { HoverContent } from './marks.js';
+import { Images } from './images.js';
+import { joinLinkMarks, nameBelow, placeLinkMarks } from './link-marks.js';
 import { CLICK_DISTANCE, NodeDrag } from './node-drag.js';
 import {
   acted,
   endsFocusByRestore,
   endsReset,
+  groupOf,
   revealedNode,
   showsSame,
 } from './stage-input.js';
@@ -158,6 +162,9 @@ export class StageController {
   private readonly nodeLayer: Group;
   private readonly heads: Arrowheads;
   private readonly outsides: Outsides;
+  private readonly images: Images;
+  /** The computed font size, read when the nodes are arranged. */
+  private textSize = FONT_SIZE;
   private readonly hatchId: string;
   private readonly engine: LayoutEngine;
   private graph: Graph = NO_GRAPH;
@@ -232,6 +239,7 @@ export class StageController {
     appendHatch(defs, this.hatchId);
     this.heads = new Arrowheads(defs, prefix);
     this.outsides = new Outsides(defs, prefix);
+    this.images = new Images(() => this.guard(() => this.showImages()));
     this.viewLayer = this.svg.append('g').attr('class', 'sfg-view');
     // Must stay before `svg.call(this.zoom)` below: `d3-zoom` stops `wheel` and
     // `mousedown` for the listeners added after its own, so `wheel.page` and
@@ -270,6 +278,10 @@ export class StageController {
         this.following = false;
         this.hover(null);
       },
+      group: (node) =>
+        this.input === null
+          ? [node]
+          : groupOf(this.input.state, this.input.view, node),
       moved: () => this.place(),
       reveal: (at) => this.reveal(at),
       scale: () => this.camera.k,
@@ -420,6 +432,7 @@ export class StageController {
       this.following = false;
     }
     this.nodeDrag.setGraph(graph);
+    this.images.keep(graph);
     this.engine.setGraph(graph);
 
     const has = (id: NodeId) => graph.nodes.has(id);
@@ -472,6 +485,13 @@ export class StageController {
     });
   }
 
+  /** Pins a shown node where it stands, unless it is being moved. */
+  pin(node: NodeId): void {
+    // Until the first drawing it stands nowhere.
+    if (!this.drawn || this.nodeDrag.moves(node)) return;
+    this.callbacks.dispatch({ type: 'pinNode', node });
+  }
+
   /**
    * Where every node of the graph is, hidden ones included; while the graph is
    * away, where it was when it was hidden.
@@ -500,6 +520,7 @@ export class StageController {
     window.removeEventListener('keydown', this.keyPressed, true);
     window.removeEventListener('pointerdown', this.pointerPressed, true);
     this.nodeDrag.destroy();
+    this.images.destroy();
     this.engine.stop();
     this.zoom.on('zoom', null);
     this.svg
@@ -562,7 +583,7 @@ export class StageController {
       repulsion: state.repulsion,
       focusRoot: state.focus?.root ?? null,
       settings,
-      fontSize: this.fontSize(),
+      fontSize: (this.textSize = this.fontSize()),
     });
   }
 
@@ -637,8 +658,17 @@ export class StageController {
       if (chosen) this.arranged = new Set(shownNodes);
       else for (const id of newcomers) this.arranged.add(id);
       this.placeByBringer(newcomers, after.broughtInBy);
-    } else if (input.diff?.structure === true && !rearranged) {
-      this.placeByNeighbour(previous, input);
+    } else if (!rearranged) {
+      // New ones and, with a limit, those that it has left out until now: in a
+      // large graph their first place could be far from all they belong to.
+      const structure = input.diff?.structure === true;
+      const limited = input.state.limit !== null;
+      if (structure || (limited && found.size > 0)) {
+        const unplaced = [...shownNodes].filter(
+          (id) => !previous.graph.nodes.has(id) || (limited && found.has(id)),
+        );
+        this.placeByNeighbour(unplaced, previous, input);
+      }
     }
 
     const run = (): Run | null => {
@@ -658,7 +688,9 @@ export class StageController {
       const { diff } = input;
       if (
         diff?.structure === true ||
-        (diff?.groups === true && input.state.layout === 'grouped')
+        (diff?.groups === true && input.state.layout === 'grouped') ||
+        (diff?.levels === true &&
+          (input.state.layout === 'layered' || input.state.layout === 'radial'))
       ) {
         this.following = false;
         return { alpha: DATA_HEAT };
@@ -693,21 +725,21 @@ export class StageController {
     return { run: run(), found };
   }
 
-  /** Places each new node around its first neighbour that was shown before. */
-  private placeByNeighbour(previous: StageInput, input: StageInput): void {
-    const { graph, view } = input;
-    const fresh = [...view.shownNodes].filter(
-      (id) => !previous.graph.nodes.has(id),
-    );
+  /** Places each node around its first neighbour that was shown before. */
+  private placeByNeighbour(
+    unplaced: readonly NodeId[],
+    previous: StageInput,
+    { graph, view }: StageInput,
+  ): void {
     const by = new Map<NodeId, NodeId>();
-    for (const id of fresh) {
+    for (const id of unplaced) {
       const neighbour = [...(graph.neighbours.get(id) ?? [])].find(
         (other) =>
           previous.view.shownNodes.has(other) && view.shownNodes.has(other),
       );
       if (neighbour !== undefined) by.set(id, neighbour);
     }
-    this.placeByBringer(fresh, by);
+    this.placeByBringer(unplaced, by);
   }
 
   /** Places each newcomer around the node that brought it in. */
@@ -895,6 +927,7 @@ export class StageController {
         maxLength: settings.labels.maxLength,
         hatchId: this.hatchId,
         outsides: this.outsides,
+        images: this.images,
       },
       redress.nodes,
     );
@@ -918,6 +951,16 @@ export class StageController {
     if (this.hovered !== null && !this.hovered.isConnected) this.hover(null);
   }
 
+  /** Dresses the shown nodes whose image has come. */
+  private showImages(): void {
+    if (this.input === null) return;
+    const shown = [...this.input.view.shownNodes];
+    const nodes = this.images.taken(
+      shown.flatMap((id) => this.graph.nodes.get(id) ?? []),
+    );
+    if (nodes.size > 0) this.draw(this.input, { nodes, links: NONE });
+  }
+
   /**
    * The node with keyboard focus has left the graph. Focus goes to the shown
    * node nearest to where it was, or to the graph, without a pan.
@@ -934,15 +977,17 @@ export class StageController {
 
   private labelLinks(
     { state, view, settings }: StageInput,
-    redress?: ReadonlySet<LinkId>,
+    redress: ReadonlySet<LinkId> = NONE,
   ): void {
+    const { maxLength } = settings.labels;
     joinLinkLabels(
       this.linkLayer,
       view.shownLinks,
       state.linkLabels,
-      settings.labels.maxLength,
+      maxLength,
       redress,
     );
+    joinLinkMarks(this.linkLayer, view.shownLinks, maxLength, redress);
     this.markNames();
   }
 
@@ -960,7 +1005,7 @@ export class StageController {
       this.linkLayer,
       new Set(
         [
-          this.input?.state.selection,
+          ...(this.input?.state.selected ?? []),
           this.input?.state.highlight,
           hovered?.dataset.node,
           ringed?.dataset.node,
@@ -976,7 +1021,7 @@ export class StageController {
       state.highlight !== null && view.shownNodes.has(state.highlight),
     );
     markNodes(this.nodeLayer, this.graph, {
-      selection: state.selection,
+      selected: new Set(state.selected),
       highlight: state.highlight,
       focusRoot: state.focus?.root ?? null,
       pins: state.pins,
@@ -1064,10 +1109,16 @@ export class StageController {
   }
 
   /** The browser sends no click after a pan, so this is a press that stayed. */
-  private click({ target }: MouseEvent): void {
+  private click(event: MouseEvent): void {
     if (this.nodeDrag.takesClick()) return;
     this.unclicked = false;
-    const node = nodeElement(target)?.dataset.node;
+    const node = nodeElement(event.target)?.dataset.node;
+    if (this.addsToSelection(event)) {
+      if (node !== undefined) {
+        this.callbacks.dispatch({ type: 'toggleNode', node });
+      }
+      return;
+    }
     this.callbacks.dispatch(
       node === undefined
         ? { type: 'clearSelection' }
@@ -1075,15 +1126,22 @@ export class StageController {
     );
   }
 
+  /** With Shift, while several nodes can be selected. */
+  private addsToSelection({ shiftKey }: MouseEvent): boolean {
+    return shiftKey && (this.input?.settings.selection.max ?? 1) > 1;
+  }
+
   /**
    * The two clicks before it have selected the node. The browser also sends it
    * when the second press panned or dragged, or counts a drag as the first
    * click; neither is a double-click.
    */
-  private doubleClick({ target }: MouseEvent): void {
+  private doubleClick(event: MouseEvent): void {
     if (this.unclicked || this.nodeDrag.afterDrag) return;
+    // Its two clicks have added the node and taken it out, or the reverse.
+    if (this.addsToSelection(event)) return;
     if (this.input?.actions.includes('expand') !== true) return;
-    const node = nodeElement(target)?.dataset.node;
+    const node = nodeElement(event.target)?.dataset.node;
     if (node !== undefined) {
       this.callbacks.dispatch({ type: 'expandNode', node });
     }
@@ -1336,9 +1394,11 @@ export class StageController {
   }
 
   private place(): void {
-    placeMarks(this.nodeLayer, this.linkLayer, this.graph, (id) =>
-      this.engine.node(id),
+    const position = (id: NodeId) => this.engine.node(id);
+    placeMarks(this.nodeLayer, this.linkLayer, this.graph, position, (mark) =>
+      nameBelow(mark, this.textSize),
     );
+    placeLinkMarks(this.linkLayer, linkMiddles(this.graph, position));
   }
 
   private redraw(): void {
@@ -1514,7 +1574,7 @@ function nodeElement(target: EventTarget | null): SVGGElement | null {
 function markOf(target: EventTarget | null): Element | null {
   return target instanceof Element
     ? target.closest(
-        'g.sfg-node, path.sfg-link-hit, text.sfg-link-label.is-always',
+        'g.sfg-node, path.sfg-link-hit, text.sfg-link-label.is-always, g.sfg-link-mark',
       )
     : null;
 }

@@ -100,8 +100,12 @@ export class Engine3D {
   private pins: ReadonlyMap<NodeId, Point3D> = new Map();
   /** The least length of line between two linked nodes. */
   private minLinkLength = 0;
-  /** The node being dragged and where it was before. */
-  private drag: { node: Node3D; from: Point3D } | null = null;
+  /**
+   * The nodes being dragged, each with where it was before; the first is the one
+   * that is held. None: no drag.
+   */
+  private drag: readonly { readonly node: Node3D; readonly from: Point3D }[] =
+    [];
 
   constructor(
     graph: Graph,
@@ -152,9 +156,8 @@ export class Engine3D {
       const kept = before.get(id) ?? { id, reach: 0, ...nowhere };
       this.nodes.set(id, Object.assign(kept, formOf(node)));
     }
-    if (this.drag !== null && !this.nodes.has(this.drag.node.id)) {
-      this.endDrag();
-    }
+    // A drag that loses a node is let go whole.
+    if (this.dragged.some((id) => !this.nodes.has(id))) this.cancelDrag();
     this.pins = new Map([...this.pins].filter(([id]) => this.nodes.has(id)));
   }
 
@@ -328,9 +331,9 @@ export class Engine3D {
     });
   }
 
-  /** The node being dragged, else null. */
-  get dragged(): NodeId | null {
-    return this.drag?.node.id ?? null;
+  /** The nodes being dragged, the one that is held first. */
+  get dragged(): readonly NodeId[] {
+    return this.drag.map(({ node }) => node.id);
   }
 
   /**
@@ -339,31 +342,33 @@ export class Engine3D {
    * dragged node is left alone: the drag goes before a pin.
    */
   setPins(pins: ReadonlyMap<NodeId, Point3D>): void {
+    const dragged = new Set(this.dragged);
     for (const id of this.pins.keys()) {
-      const node = this.node(id);
-      if (!pins.has(id) && node !== this.drag?.node) free(node);
+      if (!pins.has(id) && !dragged.has(id)) free(this.node(id));
     }
     for (const [id, at] of pins) {
-      const node = this.node(id);
       const before = this.pins.get(id);
       const same =
         before !== undefined &&
         before.x === at.x &&
         before.y === at.y &&
         before.z === at.z;
-      if (!same && node !== this.drag?.node) fix(node, at);
+      if (!same && !dragged.has(id)) fix(this.node(id), at);
     }
     this.pins = pins;
   }
 
   /**
-   * Takes hold of a node. With `animate` the other nodes adjust around it while
-   * it moves, warming up gradually; without, no run is started.
+   * Takes hold of nodes, by the first of them. With `animate` the other nodes
+   * adjust around them while they move, warming up gradually; without, no run is
+   * started.
    */
-  beginDrag(id: NodeId, animate: boolean): void {
-    const node = this.node(id);
-    this.drag = { node, from: { x: node.x, y: node.y, z: node.z } };
-    fix(node, node);
+  beginDrag(ids: readonly NodeId[], animate: boolean): void {
+    this.drag = ids.map((id) => {
+      const node = this.node(id);
+      return { node, from: placeOf(node) };
+    });
+    for (const { node, from } of this.drag) fix(node, from);
     if (!animate) return;
     this.animating = true;
     this.simulation
@@ -372,29 +377,43 @@ export class Engine3D {
       .restart();
   }
 
+  /** Puts the first node there, and the others as far from where they were. */
   dragTo(at: Point3D): void {
-    if (this.drag !== null) fix(this.drag.node, at);
+    const [held, ...others] = this.drag;
+    if (held === undefined) return;
+    fix(held.node, at);
+    const { x, y, z } = held.from;
+    for (const { node, from } of others) {
+      fix(node, {
+        x: from.x + (at.x - x),
+        y: from.y + (at.y - y),
+        z: from.z + (at.z - z),
+      });
+    }
   }
 
   /**
-   * Leaves the node fixed where it is and answers that place; the pin follows
-   * from the view state.
+   * Leaves the nodes fixed where they are and answers those places, null without
+   * a drag; the pins follow from the view state.
    */
-  endDrag(): Point3D | null {
-    if (this.drag === null) return null;
-    const { x, y, z } = this.drag.node;
-    this.drag = null;
+  endDrag(): ReadonlyMap<NodeId, Point3D> | null {
+    if (this.drag.length === 0) return null;
+    const places = new Map(
+      this.drag.map(({ node }) => [node.id, placeOf(node)]),
+    );
+    this.drag = [];
     this.simulation.alphaTarget(0);
-    return { x, y, z };
+    return places;
   }
 
-  /** Puts the node back to its place, fixed only if it is pinned. */
+  /** Puts each node back to its place, fixed only if it is pinned. */
   cancelDrag(): void {
-    if (this.drag === null) return;
-    const { node, from } = this.drag;
-    fix(node, from);
-    if (!this.pins.has(node.id)) free(node);
-    this.drag = null;
+    if (this.drag.length === 0) return;
+    for (const { node, from } of this.drag) {
+      fix(node, from);
+      if (!this.pins.has(node.id)) free(node);
+    }
+    this.drag = [];
     this.simulation.alphaTarget(0);
   }
 
@@ -424,10 +443,10 @@ export class Engine3D {
 /** The size and form of a node in space, whatever it is in 2D. */
 function formOf(node: ModelNode) {
   const { form3D, size } = node;
-  const own = typeof form3D === 'string' ? null : solidOf(form3D);
+  const own = typeof form3D === 'string' ? null : solidOf(form3D, size);
   // A mesh that cannot be used counts as none.
   const form = typeof form3D === 'string' ? form3D : followingForm(node);
-  const solid = own ?? (typeof form === 'string' ? null : solidOf(form));
+  const solid = own ?? (typeof form === 'string' ? null : solidOf(form, size));
   const square = solid === null && form === 'cube';
   const radius = halfWidth(size, square);
   return {
@@ -437,6 +456,8 @@ function formOf(node: ModelNode) {
     solid,
   };
 }
+
+const placeOf = ({ x, y, z }: Node3D): Point3D => ({ x, y, z });
 
 /** Puts the node at a place, without velocity, and holds it there. */
 function fix(node: Node3D, { x, y, z }: Point3D): void {

@@ -43,7 +43,11 @@ const TABLE: readonly (readonly [
   [/^src\/core\/(index|store|mode|create-force-graph)\.ts$/, [/^src\/core\//]],
   [
     /^src\/react\//,
-    [/^src\/react\//, /^src\/core\/(index|types|texts|cut-label)\.js$/, REACT],
+    [
+      /^src\/react\//,
+      /^src\/core\/(index|types|texts|cut-label|data\/forms)\.js$/,
+      REACT,
+    ],
   ],
   [
     /^src\/3d\//,
@@ -110,6 +114,18 @@ describe('the source', () => {
     expect(sources.flatMap(importBreaches)).toEqual([]);
   });
 
+  it('takes one thing from the forms of nodes into the component', () => {
+    const taken = sources
+      .filter(({ path }) => path.startsWith('src/react/'))
+      .flatMap(({ text }) => [
+        ...text.matchAll(
+          /\bimport\s+([^;]*?)\s+from\s+'[^']*data\/forms\.js'/g,
+        ),
+      ])
+      .map(([, names]) => names);
+    expect(taken).toEqual(['{ showsColour }']);
+  });
+
   it('has relative imports that end in .js', () => {
     const relative = sources.flatMap(({ path, text }) =>
       [...text.matchAll(/from\s*'(\.[^']*)'/g)]
@@ -140,6 +156,7 @@ describe('a breach is found', () => {
     ['src/core/mode.ts', "await import('./stage/camera.js');"],
     ['src/core/mode.ts', "import type { A } from '../3d/index.js';"],
     ['src/react/parts/a.tsx', "import '../../core/store.js';"],
+    ['src/react/parts/a.tsx', "import '../../core/data/graph.js';"],
     ['src/react/a.tsx', "import 'three';"],
     ['src/3d/a.ts', "import '../core/mode.js';"],
     ['src/3d/a.ts', "export * from 'react';"],

@@ -22,6 +22,7 @@ const state = (part: Partial<ShownBy> = {}): ShownBy => ({
   focus: null,
   hidden: new Set(),
   removed: new Set(),
+  over: new Set(),
   filter: NO_FILTER,
   ...part,
 });

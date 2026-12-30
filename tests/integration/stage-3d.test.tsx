@@ -18,6 +18,7 @@ import { dimColour } from '../../src/3d/lines.js';
 import type { Rgb } from '../../src/3d/lines.js';
 import { nearLimit, project, screenAxes } from '../../src/3d/viewpoint.js';
 import type { Graph, NodeId } from '../../src/core/data/graph.js';
+import { svgShape } from '../../src/core/index.js';
 import type { GraphLink, GraphNode } from '../../src/core/index.js';
 import { FOCUS_MARGIN } from '../../src/core/stage/camera.js';
 import type { ForceGraphProps } from '../../src/react/index.js';
@@ -27,7 +28,7 @@ import {
   pointOnBody,
   recordedGraph3D,
 } from '../helpers/fake-stage-3d.js';
-import { bakery, handMesh, handShape } from '../helpers/graphs.js';
+import { bakery, handMesh, handParts, handShape } from '../helpers/graphs.js';
 import type { GraphData } from '../helpers/graphs.js';
 import { announced, node as node2D } from '../helpers/page.js';
 import { nodes as nodes2D, nameOf as label, tooltip } from '../helpers/page.js';
@@ -36,6 +37,7 @@ import {
   reportStageSize,
   setReducedMotion,
   STAGE_SIZE,
+  LOADED,
 } from '../helpers/setup.js';
 import { viewButton } from '../helpers/view-card.js';
 
@@ -102,7 +104,7 @@ async function enter(
   const page = await show({ load3D: recorded.load3D, ...data, ...props });
   const to3D = async () => {
     fireEvent.click(viewButton('3D view'));
-    await waitFor(() => expect(host()).not.toBeNull());
+    await waitFor(() => expect(host()).not.toBeNull(), LOADED);
     await frame();
   };
   await to3D();
@@ -182,10 +184,10 @@ const move = (point: Point, buttons = 0) =>
     ...point,
   });
 
-function click(point: Point, detail = 1) {
-  down(point);
-  up(point);
-  fireEvent.click(host(), { ...point, detail });
+function click(point: Point, detail = 1, init: MouseEventInit = {}) {
+  down(point, init);
+  up(point, init);
+  fireEvent.click(host(), { ...point, detail, ...init });
 }
 
 async function doubleClick(point: Point) {
@@ -1306,6 +1308,26 @@ describe('a node moved with the pointer', () => {
     expect(placeOf(stage, 'Mixer')).toEqual(place);
   });
 
+  it('is pinned by command where it stands, in 3D alone', async () => {
+    const stage = await enter();
+    const id = idOf(stage, 'Mixer');
+    const { state } = stage.input();
+    act(() => stage.page.graph.pin(id));
+    await frame();
+    const { x, y, z } = placeOf(stage, 'Mixer');
+    expect(stage.input().state).toEqual({
+      ...state,
+      pins3D: new Map([[id, { x, y, z }]]),
+    });
+    expect(bodyOf(stage, 'Mixer').pinned).toBe(true);
+
+    // Pinned already.
+    const { pins3D } = stage.input().state;
+    act(() => stage.page.graph.pin(id));
+    await frame();
+    expect(stage.input().state.pins3D).toBe(pins3D);
+  });
+
   it('is no drag under 4 px', async () => {
     const stage = await enter();
     const from = stage.at('Mixer');
@@ -1593,6 +1615,139 @@ describe('a node moved with the pointer', () => {
     await frame();
     expect(placeOf(stage, 'Mixer')).not.toEqual(place);
     expect(stage.last().bodies.some((b) => b.pinned)).toBe(false);
+  });
+
+  describe('several selected nodes', () => {
+    const SHIFT = { shiftKey: true };
+    const several = (max = 3) =>
+      enter(bakery(), { settings: { selection: { max } } });
+    const names = ({ input, nameOf }: Stage) =>
+      input().state.selected.map(nameOf);
+    /** Selects the first plainly and the others with Shift. */
+    const select = async (stage: Stage, ...nodes: string[]) => {
+      for (const [i, name] of nodes.entries()) {
+        click(stage.at(name), 1, i === 0 ? {} : SHIFT);
+        await frame();
+      }
+    };
+
+    it('are chosen with Shift, each with its ring and label', async () => {
+      const stage = await several();
+      act(() =>
+        stage
+          .controller()
+          .callbacks.dispatch({ type: 'setNodeLabels', on: false }),
+      );
+      await select(stage, 'Mixer', 'Oven', 'Machine');
+      expect(names(stage)).toEqual(['Mixer', 'Oven', 'Machine']);
+      expect(
+        rings()
+          .map(({ transform }) => transform)
+          .sort(),
+      ).toEqual(
+        ['Mixer', 'Oven', 'Machine']
+          .map((name) => drawn(stage, name))
+          .map(({ x, y }) => `translate(${x},${y})`)
+          .sort(),
+      );
+      expect(overlayTexts()).toEqual(['Machine', 'Mixer', 'Oven']);
+
+      // Neither the background nor a drag with Shift alters them; the drag pans.
+      click(EMPTY, 1, SHIFT);
+      const { centre } = stage.last().view;
+      const from = stage.at('Oven');
+      drag(from, 60, 0, SHIFT);
+      fireEvent.click(host(), { ...from, detail: 1, ...SHIFT });
+      await frame();
+      expect(stage.last().view.centre).not.toEqual(centre);
+      expect(stage.input().state.pins3D.size).toBe(0);
+      expect(names(stage)).toEqual(['Mixer', 'Oven', 'Machine']);
+
+      click(stage.at('Mixer'), 1, SHIFT);
+      await frame();
+      expect(names(stage)).toEqual(['Oven', 'Machine']);
+      expect(rings()).toHaveLength(2);
+      click(stage.at('Oven'));
+      await frame();
+      expect(names(stage)).toEqual(['Oven']);
+    });
+
+    it('are not to be had with a maximum of 1', async () => {
+      const stage = await several(1);
+      await select(stage, 'Mixer', 'Oven');
+      expect(names(stage)).toEqual(['Oven']);
+      click(EMPTY, 1, SHIFT);
+      await frame();
+      expect(names(stage)).toEqual([]);
+    });
+
+    it('move by one offset facing the viewer, and are pinned together', async () => {
+      const stage = await several();
+      drag(EMPTY, 80, -40);
+      await frame();
+      await select(stage, 'Oven', 'Mixer');
+      const nodes = ['Mixer', 'Oven'];
+      const before = nodes.map((name) => placeOf(stage, name));
+      const { right, up: upward } = screenAxes(stage.last().view);
+      const offsets = () =>
+        nodes.map((name, i) => placeOf(stage, name).sub(before[i]!));
+
+      const { to, under } = await take(stage, 'Mixer', 90, -50);
+      fireEvent.wheel(host(), { deltaY: -100, ...to, buttons: 1 });
+      await frame();
+      under(to);
+      // By command nothing is pinned that is being moved.
+      act(() => stage.page.graph.pin(idOf(stage, 'Oven')));
+      expect(stage.input().state.pins3D.size).toBe(0);
+      up(to);
+      await frame();
+
+      const [held, other] = offsets();
+      expect(held!.length()).toBeGreaterThan(10);
+      expect(held!.dot(right.clone().cross(upward))).toBeCloseTo(0);
+      expect(other!.distanceTo(held!)).toBeCloseTo(0);
+      const { pins3D } = stage.input().state;
+      expect([...pins3D.keys()].map(stage.nameOf).sort()).toEqual(nodes);
+      for (const name of nodes) {
+        const { x, y, z } = placeOf(stage, name);
+        expect(pins3D.get(idOf(stage, name))).toEqual({ x, y, z });
+      }
+
+      // A node that is not selected moves alone.
+      drag(stage.at('Machine'), 40, 30);
+      await frame();
+      expect(offsets()[1]!.distanceTo(other!)).toBeCloseTo(0);
+      expect(stage.input().state.pins3D.size).toBe(3);
+    });
+
+    it.each([
+      ['Escape', () => fireEvent.keyDown(host(), { key: 'Escape' })],
+      [
+        'one of them that goes',
+        (stage: Stage) =>
+          act(() =>
+            stage.controller().callbacks.dispatch({
+              type: 'hideNode',
+              node: idOf(stage, 'Oven'),
+            }),
+          ),
+      ],
+    ])('are all put back by %s, with nothing pinned', async (_name, stop) => {
+      const stage = await several();
+      await select(stage, 'Oven', 'Machine', 'Mixer');
+      const nodes = ['Mixer', 'Machine'];
+      const before = nodes.map((name) => placeOf(stage, name));
+      const { to } = await take(stage, 'Mixer', 90, -50);
+      expect(placeOf(stage, 'Machine')).not.toEqual(before[1]);
+
+      stop(stage);
+      await frame();
+      up(to);
+      await frame();
+
+      expect(nodes.map((name) => placeOf(stage, name))).toEqual(before);
+      expect(stage.input().state.pins3D.size).toBe(0);
+    });
   });
 });
 
@@ -2204,6 +2359,48 @@ describe('tiles', () => {
   });
 });
 
+it('gives tiles and meshes the colour of the node where they ask for it', async () => {
+  const { nodes, links } = bakery();
+  const flag = svgShape(
+    '<svg><path fill="red" d="M0 0H9V9Z"/><path fill="currentColor" d="M0 0V9H9Z"/></svg>',
+  );
+  const thin = 'rgba(0, 0, 255, 0.5)';
+  const mesh = handMesh();
+  const forms: Record<string, Partial<GraphNode>> = {
+    mixer: { shape: flag, color: thin },
+    oven: { shape: flag },
+    cooler: { shape: handShape('red'), color: thin },
+    slicer: { shape3D: mesh, color: thin },
+    packer: { shape3D: { ...mesh, color: 'red' }, color: thin },
+    spare: { shape3D: handParts('red', 'no colour'), color: thin },
+  };
+  const stage = await enter({
+    nodes: nodes.map((node) => ({ ...node, ...forms[node.id] })),
+    links,
+  });
+  // One tile, whatever the colours of its nodes.
+  const uses = [...stage.picture().solids.at(-1)!.values()];
+  expect(uses).toHaveLength(5);
+  const [front, back] = uses.find(
+    ({ colours }) =>
+      colours.length === 2 && colours[0]![0] === 1 && colours[1]![0] !== 0,
+  )!.colours;
+  expect(front).toEqual([1, 0, 0]);
+  back!.forEach((part, i) =>
+    expect(part).toBeCloseTo([138, 136, 131][i]! / 255),
+  );
+  const own = (id: string) => {
+    const index = [...stage.input().view.shownNodes].indexOf(id);
+    return stage.last().bodies[index]!.own;
+  };
+  // Opaque on a tile, and mixed with the ground, black here, on a mesh.
+  expect(own('mixer')).toEqual([0, 0, 1]);
+  expect(own('slicer')![2]).toBeCloseTo(0.5);
+  expect(['oven', 'cooler', 'packer', 'spare'].map(own)).toEqual([
+    ...[null, null, null, null],
+  ]);
+});
+
 it('draws meshes in their own colour and tells once of those it cannot use', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const { nodes, links } = bakery();
@@ -2212,7 +2409,7 @@ it('draws meshes in their own colour and tells once of those it cannot use', asy
     mixer: { shape3D: { ...handMesh(), color: 'rgba(255, 0, 0, 0.5)' } },
     oven: { shape3D: { ...handMesh(), color: 'rgba(255, 0, 0, 0.5)' } },
     cooler: { shape3D: faulty, shape: 'square' },
-    slicer: { shape3D: { ...handMesh(), corners: [] } },
+    slicer: { shape3D: { ...handParts(), triangles: [0, 1, 2] } as never },
   };
   const stage = await enter({
     nodes: nodes.map((node) => ({

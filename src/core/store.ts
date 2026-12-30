@@ -27,6 +27,7 @@ import type {
 } from './types.js';
 import { deriveView } from './view/derive-view.js';
 import { initialViewState } from './view/initial-view-state.js';
+import { planExpansion } from './view/limit.js';
 import type {
   DerivedView,
   Point,
@@ -54,6 +55,8 @@ const NOTICE_MS = 3000;
 export interface StoreHost {
   /** `create3D` makes the 3D stage while 3D is in view, else it is null. */
   draw(this: void, input: StageInput, create3D: CreateStage3D | null): void;
+  /** Pins a node where it stands in the graph in view. */
+  pin(this: void, node: NodeId): void;
   /** Ends the graph with an exception. */
   fail(this: void, error: unknown): void;
 }
@@ -92,7 +95,7 @@ export class GraphStore {
   } | null = null;
   private readonly listeners = new Set<() => void>();
   private told: GraphState | null = null;
-  private toldSelection: NodeId | null = null;
+  private toldSelected: readonly NodeId[] = [];
 
   private tellPending = false;
   private drawPending = false;
@@ -107,6 +110,8 @@ export class GraphStore {
     found: ReturnType<typeof searchNodes>;
   } | null = null;
   private waiting: (() => void)[] = [];
+  /** Asked to be pinned and not carried out yet; true: in 3D. */
+  private readonly pinning = new Map<NodeId, boolean>();
   private ended = false;
 
   constructor(options: GraphOptions, host: StoreHost) {
@@ -136,6 +141,8 @@ export class GraphStore {
   /** Asks the application's filter for the first time. */
   begin(): void {
     this.askFilter();
+    // So that the first state is cut already.
+    if (this.view.limit !== null) this.dispatch({ type: 'dataChanged' });
     this.schedule();
   }
 
@@ -155,9 +162,11 @@ export class GraphStore {
     this.dirty = true;
     if ((after.status ?? 'ready') === 'ready') this.ready = true;
 
+    const unlimited = this.view.limit === null;
     if (after.settings !== before.settings) this.takeSettings();
     const redelivered = nodes !== before.nodes || links !== before.links;
-    if (redelivered) this.takeData();
+    // Another order of the nodes was passed over while there was no limit.
+    if (redelivered || (unlimited && this.view.limit !== null)) this.takeData();
     if (
       redelivered ||
       after.isVisible !== before.isVisible ||
@@ -166,6 +175,7 @@ export class GraphStore {
     ) {
       this.askFilter();
     }
+    this.dispatch({ type: 'updated' });
     this.schedule();
   }
 
@@ -179,8 +189,13 @@ export class GraphStore {
       before,
       action,
     );
+    this.dropPins(action, before);
     if (this.view === before) return;
     if (this.view.notice !== before.notice) this.timeNotice();
+    // What is open would lie with the question.
+    if (this.view.asking !== null && this.view.asking !== before.asking) {
+      this.part = null;
+    }
     this.dirty = true;
     this.schedule();
   }
@@ -188,8 +203,13 @@ export class GraphStore {
   /** The same object until something in it, or in a node's state, is another. */
   state(): GraphState {
     const { view, filter, resolved, options } = this;
-    const { reasonRemoved, reasonNotInFocus, reasonFiltered, reasonHidden } =
-      resolved.texts;
+    const {
+      reasonRemoved,
+      reasonNotInFocus,
+      reasonFiltered,
+      reasonHidden,
+      reasonLimit,
+    } = resolved.texts;
     const of = [
       this.status(),
       this.drawn,
@@ -197,11 +217,13 @@ export class GraphStore {
       this.intake.given.nodes,
       filter,
       this.intake.ignored,
-      view.selection,
       view.highlight,
       view.focus,
       view.hidden,
       view.removed,
+      view.limit,
+      view.over,
+      view.asking,
       view.pins,
       view.pins3D,
       this.mode.mode,
@@ -221,6 +243,9 @@ export class GraphStore {
       reasonNotInFocus,
       reasonFiltered,
       reasonHidden,
+      reasonLimit,
+      // One by one, since a list that has altered and altered back is no news.
+      ...view.selected,
     ];
     if (this.snapshot === null || !sameItems(this.snapshot.of, of)) {
       this.snapshot = { of, state: this.describe() };
@@ -278,6 +303,39 @@ export class GraphStore {
   /** Nothing can be drawn in 3D before there is data. */
   switchTo(mode: '2d' | '3d'): void {
     if (!this.ended && this.ready) this.mode.switchTo(mode);
+  }
+
+  /** The stage alone knows where the node stands. */
+  pin(node: NodeId): void {
+    this.pinning.set(node, this.mode.mode === '3d');
+    this.command(() => {
+      const in3D = this.pinning.get(node);
+      this.pinning.delete(node);
+      // Released meanwhile, or meant for the mode that was in view.
+      if (in3D !== (this.mode.mode === '3d')) return;
+      if (!this.derive().shownNodes.has(node) || this.pins().has(node)) return;
+      this.host.pin(node);
+    });
+  }
+
+  /** What releases a pin releases one that still waits as well. */
+  private dropPins(action: ViewAction, before: ViewState): void {
+    const { type } = action;
+    const { layout, layoutReset } = this.view;
+    const all2D =
+      type === 'unpinAll' ||
+      layout !== before.layout ||
+      layoutReset !== before.layoutReset;
+    const one =
+      action.type === 'unpinNode' || action.type === 'unpinNode3D'
+        ? action.node
+        : null;
+    for (const [node, in3D] of this.pinning) {
+      const all = in3D ? type === 'unpinAll3D' : all2D;
+      if (all || (node === one && in3D === (type === 'unpinNode3D'))) {
+        this.pinning.delete(node);
+      }
+    }
   }
 
   unpin(node: NodeId): void {
@@ -354,13 +412,21 @@ export class GraphStore {
     if (this.ended) return;
     if (part.kind === 'menu' && !this.graph.nodes.has(part.node)) return;
     if (samePart(this.part, part)) return;
+    this.cancelExpansion();
     this.setPart(part);
   }
 
   close(kind?: OpenPart['kind']): void {
-    if (this.ended || this.part === null) return;
+    if (this.ended) return;
+    // A question is closed as what is open is, but has no kind.
+    if (kind === undefined) this.cancelExpansion();
+    if (this.part === null) return;
     if (kind !== undefined && this.part.kind !== kind) return;
     this.setPart(null);
+  }
+
+  private cancelExpansion(): void {
+    this.dispatch({ type: 'answerExpansion', answer: 'cancel' });
   }
 
   reserve(strips: Partial<Insets>): void {
@@ -398,7 +464,9 @@ export class GraphStore {
     const { onNodeMenu } = this.options;
     const node = this.intake.given.nodes.get(id);
     if (onNodeMenu === undefined || node === undefined) return;
-    this.call(() => onNodeMenu(node, at));
+    const { selected } = this.view;
+    const inSelection = selected.length > 1 && selected.includes(id);
+    this.call(() => onNodeMenu(node, at, { inSelection }));
   }
 
   /** The lines of a tooltip, or what the application says in their place. */
@@ -487,10 +555,12 @@ export class GraphStore {
     if (state === this.told) return;
     this.told = state;
     const { onSelect, onChange } = this.options;
-    const { selection } = this.view;
-    if (selection !== this.toldSelection) {
-      this.toldSelection = selection;
-      if (onSelect !== undefined) this.call(() => onSelect(state.selection));
+    const { selected } = this.view;
+    if (!sameItems(selected, this.toldSelected)) {
+      this.toldSelected = selected;
+      if (onSelect !== undefined) {
+        this.call(() => onSelect(state.selection, state.selected));
+      }
     }
     if (onChange !== undefined) this.call(() => onChange(state));
     for (const listener of [...this.listeners]) {
@@ -518,7 +588,10 @@ export class GraphStore {
         settings: resolved,
         actions: this.actions(),
         hasMenu: this.options.onNodeMenu !== undefined,
-        menuOpen: part?.kind === 'menu' || part?.kind === 'layout',
+        menuOpen:
+          part?.kind === 'menu' ||
+          part?.kind === 'layout' ||
+          view.asking !== null,
       };
       this.host.draw(input, this.mode.create);
     }
@@ -539,10 +612,16 @@ export class GraphStore {
 
   private derive(): DerivedView {
     const { graph, filter } = this;
-    const { focus, hidden, removed } = this.view;
-    const of = [graph, filter, focus, hidden, removed];
+    const { focus, hidden, removed, over } = this.view;
+    const of = [graph, filter, focus, hidden, removed, over];
     if (this.derived === null || !sameItems(this.derived.of, of)) {
-      const view = deriveView(graph, { focus, hidden, removed, filter });
+      const view = deriveView(graph, {
+        focus,
+        hidden,
+        removed,
+        over,
+        filter,
+      });
       this.derived = { of, view };
     }
     return this.derived.view;
@@ -561,6 +640,7 @@ export class GraphStore {
       status: this.status(),
       drawn: this.drawn,
       selection: given(view.selection),
+      selected: Object.freeze(view.selected.flatMap((id) => given(id) ?? [])),
       highlight: given(view.highlight),
       focus:
         root === null
@@ -581,6 +661,11 @@ export class GraphStore {
       }),
       hidden: derived.hiddenCount,
       removed: derived.removedCount,
+      limit:
+        view.limit === null
+          ? null
+          : Object.freeze({ nodes: view.limit, over: view.over.size }),
+      expansion: this.expansion(),
       message: derived.message,
       anyPinned: this.pins().size > 0,
       layout: view.layout,
@@ -599,6 +684,25 @@ export class GraphStore {
     });
   }
 
+  /** The question that waits, in numbers. */
+  private expansion(): GraphState['expansion'] {
+    const { asking } = this.view;
+    const node =
+      asking === null ? undefined : this.intake.given.nodes.get(asking);
+    const plan =
+      asking === null
+        ? null
+        : planExpansion(this.graph, this.view, this.filter, asking);
+    if (node === undefined || plan === null) return null;
+    const { comes, fits, hides } = plan;
+    return Object.freeze({
+      node,
+      adds: comes.length,
+      fits,
+      hides: hides.length,
+    });
+  }
+
   private wordsFor(
     id: NodeId,
     kind: HiddenReason['kind'],
@@ -613,6 +717,7 @@ export class GraphStore {
       notInFocus: texts.reasonNotInFocus,
       filtered: texts.reasonFiltered,
       hidden: texts.reasonHidden,
+      limit: texts.reasonLimit,
     }[kind];
     return [{ kind, text }];
   }
@@ -655,7 +760,14 @@ export class GraphStore {
       },
       ignored: sameContent(ignored, intake.ignored) ? ignored : intake.ignored,
     };
-    if (compareGraphs(this.graph, intake.graph) === null) return;
+    if (
+      compareGraphs(this.graph, intake.graph) === null &&
+      // The order decides whom a limit leaves out.
+      (this.view.limit === null ||
+        sameItems([...this.graph.nodes.keys()], [...intake.graph.nodes.keys()]))
+    ) {
+      return;
+    }
     this.graph = intake.graph;
     if (this.part?.kind === 'menu' && !this.graph.nodes.has(this.part.node)) {
       this.part = null;
@@ -703,6 +815,7 @@ function nextTurn(run: () => void): void {
 function startingValues({
   layout,
   labels,
+  limit,
 }: ResolvedSettings): Required<StartingValues> {
   return {
     layout: layout.kind,
@@ -710,6 +823,7 @@ function startingValues({
     repulsion: layout.repulsion,
     nodeLabels: labels.nodes,
     linkLabels: labels.links,
+    limit: limit.nodes,
   };
 }
 
@@ -754,7 +868,7 @@ function warnOfFaults({ ignored, unusable }: Intake): void {
       : [`${left.join(' and ')} ${verb} ignored; see state().ignored`]),
     ...count(unusable.length, 'node').map(
       (some) =>
-        `${some} ${unusable.length === 1 ? 'has' : 'have'} a shape or shape3D that cannot be used`,
+        `${some} ${unusable.length === 1 ? 'has' : 'have'} a shape, shape3D or image that cannot be used`,
     ),
   ];
   if (parts.length === 0) return;

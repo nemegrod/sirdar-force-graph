@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createForceGraph } from '../../src/core/index.js';
 import type { GraphLink, GraphNode } from '../../src/core/index.js';
 import { linksOf, smallGraph } from '../helpers/graphs.js';
-import { observedElements } from '../helpers/setup.js';
+import { observedElements, LOADED } from '../helpers/setup.js';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -17,7 +17,10 @@ function place() {
 }
 
 const drawn = (element: Element) =>
-  vi.waitFor(() => expect(element.querySelector('g.sfg-node')).not.toBeNull());
+  vi.waitFor(
+    () => expect(element.querySelector('g.sfg-node')).not.toBeNull(),
+    LOADED,
+  );
 
 const idsIn = (element: Element) =>
   [...element.querySelectorAll('[id]')].map(({ id }) => id);

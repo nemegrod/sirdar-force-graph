@@ -1,5 +1,5 @@
 /** Nodes with an SVG as their shape in the 2D graph. */
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { Drawing } from '../../src/core/data/forms.js';
 import { svgShape } from '../../src/core/index.js';
 import type { GraphNode } from '../../src/core/index.js';
@@ -138,6 +138,27 @@ it('follow another shape or size, each by itself', async () => {
   expect(node('one').querySelector('.sfg-node-shape')).toBeNull();
 });
 
+it('take the colour of each node where they ask for it', async () => {
+  const flag = svgShape(
+    '<svg color="navy"><path fill="red" d="M0 0H9V9Z"/><path fill="currentColor" d="M0 0V9H9Z"/></svg>',
+  );
+  const data = (color: string) => ({
+    nodes: [
+      { id: 'one', shape: flag, color },
+      { id: 'two', shape: flag, color: '#00ff00' },
+      { id: 'none', shape: flag },
+    ],
+    links: [],
+  });
+  const { graph } = await open(data('teal'));
+  expect(fills('one')).toEqual(['red', 'teal']);
+  expect(fills('two')).toEqual(['red', 'rgb(0, 255, 0)']);
+  expect(fills('none')).toEqual(['red', 'navy']);
+  graph.update(data('orange'));
+  await settled();
+  expect(fills('one')).toEqual(['red', 'orange']);
+});
+
 const part = (id: string, name: string) => node(id).querySelector(`.${name}`)!;
 
 it('are opaque, whatever the transparency of a colour', async () => {
@@ -233,4 +254,120 @@ it('with holes are cut off inside, by paths of their own graph', async () => {
   await settled();
   expect(paths(first.element)).toEqual([]);
   expect(paths(second.element)).toHaveLength(1);
+});
+
+describe('with lines', () => {
+  /** An outline of 1.5 px and a dashed line in it, on 24 units. */
+  const icon = svgShape(`<svg viewBox="0 0 24 24">
+    <path fill="white" stroke="#112233" stroke-width="1.5" vector-effect="non-scaling-stroke"
+      d="M2 2H22V22H2Z"/>
+    <path fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2"
+      stroke-linecap="round" d="M6 12H18"/></svg>`);
+  const width = (each: Element) =>
+    parseFloat((each as SVGElement).style.strokeWidth);
+  const all = (id: string, name: string) => [
+    ...node(id).querySelectorAll<SVGElement>(`.${name}`),
+  ];
+
+  it('are drawn over their fills, growing or in px', async () => {
+    await open({
+      nodes: [
+        { id: 'small', shape: icon, size: 10, color: 'teal' },
+        { id: 'large', shape: icon, size: 40 },
+      ],
+      links: [],
+    });
+    for (const [id, size] of [
+      ['small', 10],
+      ['large', 40],
+    ] as const) {
+      const [plate, dashes] = forms(id);
+      expect(plate!.style.fill).toContain('white');
+      expect(plate!.style.stroke).toBe('rgb(17, 34, 51)');
+      expect(width(plate!) * size).toBeCloseTo(1.5);
+      expect(plate!.style.strokeDasharray).toBe('');
+      expect(dashes!.style.fill).toBe('none');
+      expect(dashes!.getAttribute('d')).not.toContain('Z');
+      // 24 units are 2.4 / sqrt(2) times the size.
+      expect(width(dashes!)).toBeCloseTo(1.5 / (10 * Math.SQRT2), 3);
+      expect(dashes!.style.strokeLinecap).toBe('round');
+      expect(numbers(dashes!.style.strokeDasharray)).toEqual(
+        [3, 2].map((v) => expect.closeTo(v / (10 * Math.SQRT2), 3)),
+      );
+      // Half the outline lies outside; the label is clear of it.
+      const label = Number(part(id, 'sfg-node-label').getAttribute('y'));
+      expect(label).toBeCloseTo(size / Math.SQRT2 + 0.75 + 3, 1);
+      // The contour, the outline and the dashed line, each 1 px round it.
+      expect(
+        all(id, 'sfg-node-band').map((each) => width(each) * size),
+      ).toEqual([
+        2,
+        3.5,
+        expect.closeTo((1.5 * size) / (10 * Math.SQRT2) + 2, 1),
+      ]);
+    }
+    expect(forms('small')[1]!.style.stroke).toContain('teal');
+    expect(forms('large')[1]!.style.stroke).not.toContain('teal');
+  });
+
+  it('have marks and room that hold the lines', async () => {
+    const wide = svgShape(
+      '<svg><circle r="5" fill="none" stroke="red" stroke-width="10"/></svg>',
+    );
+    const { graph } = await open({
+      nodes: [{ id: 'one', shape: wide, size: 20 }, { id: 'two' }],
+      links: [{ source: 'one', target: 'two' }],
+    });
+    graph.select('one');
+    await drag('one', 40, 0);
+    expect(
+      [...node('one').querySelector('.sfg-node-body')!.children].map((each) =>
+        each.getAttribute('class'),
+      ),
+    ).toEqual([
+      ...['sfg-node-hit', 'sfg-node-pin', 'sfg-node-pin'],
+      ...['sfg-node-band', 'sfg-node-band', 'sfg-node-form'],
+    ]);
+    expect(all('one', 'sfg-node-pin').map((each) => width(each) * 20)).toEqual([
+      ...[4, expect.closeTo(44, 1)],
+    ]);
+    expect(
+      new Set(
+        [...all('one', 'sfg-node-pin'), ...all('one', 'sfg-node-band')].map(
+          (each) => each.getAttribute('clip-path'),
+        ),
+      ).size,
+    ).toBe(1);
+    // The line is 20 px to both sides of a circle of 20.
+    const ring = numbers(part('one', 'sfg-ring-selected').getAttribute('d')!);
+    expect(Math.max(...ring)).toBeCloseTo(44, 0);
+    const [x, y] = numbers(
+      document.querySelector('path.sfg-link')!.getAttribute('d')!,
+    );
+    const [middleX, middleY] = at('one');
+    expect(Math.hypot(x! - middleX, y! - middleY)).toBeCloseTo(40, 0);
+    // The least length of a link counts from the outer edge of the line.
+    const [otherX, otherY] = at('two');
+    expect(Math.hypot(otherX - middleX, otherY - middleY)).toBeGreaterThan(48);
+    graph.unpinAll();
+    await settled();
+    expect(all('one', 'sfg-node-pin')).toEqual([]);
+  });
+
+  it('are closed when their dashes would be too many', async () => {
+    const dashed = svgShape(`<svg stroke="red" fill="none" stroke-width="1">
+      <circle r="5" stroke-dasharray="0.001"/>
+      <circle r="5" stroke-dasharray="0.2" vector-effect="non-scaling-stroke"/></svg>`);
+    await open({
+      nodes: [
+        { id: 'small', shape: dashed, size: 20 },
+        { id: 'large', shape: dashed, size: 40 },
+      ],
+      links: [],
+    });
+    const dashes = (id: string) =>
+      forms(id).map(({ style }) => style.strokeDasharray !== '');
+    expect(dashes('small')).toEqual([false, true]);
+    expect(dashes('large')).toEqual([false, false]);
+  });
 });

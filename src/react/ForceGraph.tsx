@@ -14,6 +14,7 @@ import type {
 } from '../core/types.js';
 import { ControlCard } from './parts/ControlCard.js';
 import type { Control } from './parts/ControlCard.js';
+import { ExpansionQuestion } from './parts/ExpansionQuestion.js';
 import { GestureHint } from './parts/GestureHint.js';
 import { MessageCard } from './parts/MessageCard.js';
 import { NodeMenu } from './parts/NodeMenu.js';
@@ -38,6 +39,11 @@ export interface ForceGraphProps extends Omit<
   /** False: no built-in node menu; the actions of `menu` stay. */
   readonly nodeMenu?: boolean | undefined;
   readonly statusRow?: boolean | undefined;
+  /**
+   * False: no built-in question when an expansion would pass the node limit;
+   * the application answers `state().expansion`.
+   */
+  readonly limitQuestion?: boolean | undefined;
   /** Omitted: built in; null or false: none; else in its place. */
   readonly message?: ReactNode;
   /** Until the graph is drawn, while 'waiting' or 'ready'. */
@@ -84,6 +90,7 @@ export function ForceGraph(props: ForceGraphProps): ReactElement {
     nodeMenu = true,
     search,
     statusRow = true,
+    limitQuestion = true,
     message,
     placeholder,
     children,
@@ -131,8 +138,12 @@ export function ForceGraph(props: ForceGraphProps): ReactElement {
     };
     return {
       box: () => box,
-      onNodeMenu: (node: GraphNode, at: At) => {
-        latest.current.props.onNodeMenu?.(node, at);
+      onNodeMenu: (
+        node: GraphNode,
+        at: At,
+        info: { readonly inSelection: boolean },
+      ) => {
+        latest.current.props.onNodeMenu?.(node, at, info);
         if (latest.current.builtInMenu) {
           made.current?.open({ kind: 'menu', node: node.id, at });
         }
@@ -246,6 +257,7 @@ export function ForceGraph(props: ForceGraphProps): ReactElement {
   const menu = state?.open?.kind === 'menu' ? state.open : null;
   const node = menu === null ? null : (graph?.node(menu.node) ?? null);
   const box = own.box();
+  const { expansion = null, limit = null } = state ?? {};
 
   return (
     <div ref={root} className={className ? `sfg ${className}` : 'sfg'}>
@@ -330,6 +342,20 @@ export function ForceGraph(props: ForceGraphProps): ReactElement {
           stageArea={host}
         />
       )}
+      {limitQuestion &&
+        expansion !== null &&
+        limit !== null &&
+        graph !== null && (
+          <ExpansionQuestion
+            graph={graph}
+            expansion={expansion}
+            limit={limit.nodes}
+            canFocus={actions.includes('focus')}
+            texts={texts}
+            maxLength={maxLength}
+            stageArea={host}
+          />
+        )}
       {box !== null && createPortal(tooltip, box)}
     </div>
   );

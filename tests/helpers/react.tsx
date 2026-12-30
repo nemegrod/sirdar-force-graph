@@ -7,6 +7,7 @@ import { ForceGraph } from '../../src/react/index.js';
 import type { ForceGraphProps } from '../../src/react/index.js';
 import { bakery } from './graphs.js';
 import { node, settle } from './page.js';
+import { LOADED } from './setup.js';
 
 /** What an application's error boundary would do. */
 export class Boundary extends Component<
@@ -55,9 +56,10 @@ export async function show(props: Partial<ForceGraphProps> = {}) {
   const waiting = props.status !== undefined && props.status !== 'ready';
   if (!waiting && props.nodes?.length !== 0) {
     await act(() =>
-      vi.waitFor(() => expect(graphOf(ref.current).state().drawn).toBe(true), {
-        timeout: 20000,
-      }),
+      vi.waitFor(
+        () => expect(graphOf(ref.current).state().drawn).toBe(true),
+        LOADED,
+      ),
     );
   }
   await flush();

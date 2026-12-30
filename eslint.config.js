@@ -55,7 +55,7 @@ const BOUNDARIES = [
     allowed: [
       '\\./',
       '\\.\\./(?!\\.\\./|core/|3d/)',
-      '\\.\\./\\.\\./core/(index|types|texts|cut-label)\\.js$',
+      '\\.\\./\\.\\./core/(index|types|texts|cut-label|data/forms)\\.js$',
       'react(-dom)?(/|$)',
     ],
   },
@@ -119,9 +119,10 @@ export default defineConfig([
     },
   })),
   {
-    // Pure: nothing of the page. `colour.ts` asks the browser what a colour is.
+    // Pure: nothing of the page. `colour.ts` asks the browser what a colour is,
+    // and `address.ts` where the page is.
     files: ['src/core/data/**', 'src/core/view/**'],
-    ignores: ['src/core/data/colour.ts'],
+    ignores: ['src/core/data/{address,colour}.ts'],
     // The rule follows only the global objects that are declared.
     languageOptions: { globals: { window: 'readonly', self: 'readonly' } },
     rules: {

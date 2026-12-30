@@ -33,6 +33,19 @@ export function showsSame(a: DerivedView, b: DerivedView): boolean {
   );
 }
 
+/**
+ * The nodes that a drag of this one moves, itself first: the other selected
+ * ones that are shown as well, when it is selected with them.
+ */
+export function groupOf(
+  { selected }: ViewState,
+  { shownNodes }: DerivedView,
+  node: NodeId,
+): readonly NodeId[] {
+  if (!selected.includes(node)) return [node];
+  return [node, ...selected.filter((id) => id !== node && shownNodes.has(id))];
+}
+
 /** True when a node was hidden or removed, or brought back. */
 export function acted(a: ViewState, b: ViewState): boolean {
   const differ = (one?: ReadonlySet<NodeId>, other?: ReadonlySet<NodeId>) =>

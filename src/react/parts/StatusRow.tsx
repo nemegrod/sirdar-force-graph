@@ -15,8 +15,9 @@ interface StatusRowProps {
 }
 
 /**
- * What is focused on, what is hidden and removed, and the notices, in a card
- * that is there only while it has something to say.
+ * What is focused on, how many nodes a limit leaves out, what is hidden and
+ * removed, and the notices, in a card that is there only while it has something
+ * to say.
  */
 export function StatusRow({
   graph,
@@ -27,13 +28,15 @@ export function StatusRow({
 }: StatusRowProps) {
   const ready = state !== null && state.status === 'ready' ? state : null;
   const away = ready !== null && (ready.hidden > 0 || ready.removed > 0);
+  const limit = ready?.limit ?? null;
+  const cut = ready !== null && limit !== null && limit.over > 0;
   const messages =
     ready !== null && (ready.focus !== null || ready.notice !== null);
   // The live region stays: a screen reader announces what is put into a region
   // it knows, not a region that arrives with its text.
   return (
     <div className="sfg-status" aria-live="polite">
-      {ready !== null && (messages || away) && (
+      {ready !== null && (messages || away || cut) && (
         <section
           className="sfg-status-region"
           aria-label={texts.statusName}
@@ -49,9 +52,24 @@ export function StatusRow({
                   maxLength={maxLength}
                 />
               )}
-              {away && (
+              {(away || cut) && (
                 <div className="sfg-status-end">
-                  <div className="sfg-status-counts" aria-atomic="true">
+                  <div
+                    className={
+                      cut ? 'sfg-status-counts is-cut' : 'sfg-status-counts'
+                    }
+                    aria-atomic="true"
+                  >
+                    {cut && (
+                      <>
+                        <span className="sfg-pill">
+                          {texts.limitCount(
+                            ready.nodes.shown,
+                            ready.nodes.shown + limit.over,
+                          )}
+                        </span>{' '}
+                      </>
+                    )}
                     {ready.hidden > 0 && (
                       <span className="sfg-pill">
                         {texts.hiddenCount(ready.hidden)}
@@ -63,12 +81,14 @@ export function StatusRow({
                       </span>
                     )}
                   </div>
-                  <Button
-                    variant="secondary"
-                    onClick={() => graph?.bringAllBack()}
-                  >
-                    {texts.bringAllBack}
-                  </Button>
+                  {away && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => graph?.bringAllBack()}
+                    >
+                      {texts.bringAllBack}
+                    </Button>
+                  )}
                 </div>
               )}
             </div>

@@ -89,7 +89,8 @@
 
 /* Along the middle of its link, on a rim of background that keeps it readable
    over the lines. It takes no pointer: the link under it keeps its tooltip. */
-.sfg-link-label {
+.sfg-link-label,
+.sfg-mark-text {
   fill: var(--sfgi-muted);
   stroke: var(--sfgi-background);
   stroke-width: 3px;
@@ -110,6 +111,27 @@
 }
 
 .sfg-svg.is-far .sfg-link-label.is-always:not(.is-near) {
+  display: none;
+}
+
+/* The mark at the middle of a link is found as the link is. */
+.sfg-mark-plate {
+  fill: var(--sfgi-background);
+  stroke: var(--sfgi-background);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sfg-mark-text {
+  text-anchor: start;
+  pointer-events: auto;
+}
+
+.sfg-mark-text.is-alone {
+  text-anchor: middle;
+}
+
+.sfg-svg.is-far .sfg-link-mark:not(.is-near) .sfg-mark-text {
   display: none;
 }
 
@@ -149,16 +171,37 @@
   fill: var(--sfgi-background);
 }
 
+/* Inside the edge; its width and dashes are set in code. */
+.sfg-node-border {
+  fill: none;
+  stroke: var(--sfgi-text);
+  pointer-events: none;
+}
+
+/* Cut to the edge. The shape under it takes the pointer. */
+.sfg-node-image {
+  pointer-events: none;
+}
+
+/* With something along the edge the pin has a line of its own, outside, and the
+   outline parts the two. */
+.sfg-node.is-framed.is-pinned .sfg-node-shape,
+.sfg-node.is-framed.is-pinned .sfg-node-hatch {
+  stroke: var(--sfgi-background);
+}
+
 .sfg-hatch-line {
   stroke: var(--sfgi-background);
   stroke-width: 1px;
 }
 
-/* Round a picture; their widths are set in code, since they are scaled with it. */
+/* Round a picture and its lines; their widths are set in code, since they are
+   scaled with it. */
 .sfg-node-band,
 .sfg-node-pin {
   fill: none;
   stroke: var(--sfgi-background);
+  stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;
 }
@@ -239,7 +282,8 @@
   :is(
     .sfg-node:not(.is-highlighted) > :not(.sfg-ring-keyboard),
     .sfg-link,
-    .sfg-link-label
+    .sfg-link-label,
+    .sfg-link-mark
   ) {
   opacity: var(--sfgi-dimmed);
 }
@@ -667,6 +711,49 @@
   align-items: flex-start;
   gap: 12px;
   overflow-wrap: anywhere;
+}
+
+/* The question of the node limit, in the middle of the whole element and over
+   all cards. */
+.sfg-question {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  gap: 12px;
+  width: min(360px, calc(100% - 48px));
+  height: fit-content;
+  max-height: calc(100% - 24px);
+  margin: auto;
+  padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  box-shadow: var(--sfgi-shadow);
+  font-size: 0.875rem;
+}
+
+.sfg-question-answers {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sfg-question .sfg-question-note {
+  color: var(--sfgi-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.sfg-question .sfg-button[aria-disabled='true'] {
+  background: var(--sfgi-surface);
+  color: var(--sfgi-muted);
+  cursor: default;
+}
+
+/* With the count of the node limit there may be three in a narrow row. */
+.sfg-status-counts.is-cut {
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 /* Bottom right: one row of icon buttons. */

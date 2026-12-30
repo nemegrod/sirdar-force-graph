@@ -2,6 +2,7 @@
 /** The force layout in three dimensions, reduced to numbers. */
 import { describe, expect, it } from 'vitest';
 import { Engine3D } from '../../src/3d/engine-3d.js';
+import type { Drawing, DrawnLine } from '../../src/core/data/forms.js';
 import { DEFAULT_SETTINGS } from '../../src/core/settings.js';
 import {
   bakery,
@@ -252,26 +253,53 @@ describe('pins and drag', () => {
     settle(layout);
     const before = at(layout);
 
-    layout.beginDrag(first, false);
+    layout.beginDrag([first], false);
     layout.dragTo(place);
-    expect(layout.dragged).toBe(first);
+    expect(layout.dragged).toEqual([first]);
     expect(layout.running).toBe(false);
     layout.cancelDrag();
     expect(at(layout)).toEqual(before);
-    expect(layout.dragged).toBeNull();
+    expect(layout.dragged).toEqual([]);
 
-    layout.beginDrag(first, false);
+    layout.beginDrag([first], false);
     layout.dragTo(place);
-    expect(layout.endDrag()).toEqual(place);
+    expect(layout.endDrag()).toEqual(new Map([[first, place]]));
+    expect(layout.endDrag()).toBeNull();
     layout.heat(1, false);
     expect(at(layout)).toEqual(place);
+  });
+
+  it('moves a group by one offset, and puts it back with its pins', () => {
+    const layout = engine();
+    settle(layout);
+    layout.setPins(pins([[other, place]]));
+    const from = at(layout);
+    const to = { x: from.x + 30, y: from.y - 20, z: from.z + 10 };
+    const moved = { x: place.x + 30, y: place.y - 20, z: place.z + 10 };
+
+    layout.beginDrag([first, other], false);
+    layout.dragTo({ x: 0, y: 0, z: 0 });
+    layout.dragTo(to);
+    layout.heat(0.3, false);
+    expect(at(layout)).toEqual(to);
+    const reached = at(layout, other);
+    expect(reached.x).toBeCloseTo(moved.x);
+    expect(reached.y).toBeCloseTo(moved.y);
+    expect(reached.z).toBeCloseTo(moved.z);
+
+    layout.cancelDrag();
+    expect(at(layout)).toEqual(from);
+    expect(at(layout, other)).toEqual(place);
+    layout.heat(0.3, false);
+    expect(at(layout)).not.toEqual(from);
+    expect(at(layout, other)).toEqual(place);
   });
 
   it('ends a run without motion that is asked for during a drag', () => {
     const layout = engine();
     settle(layout);
 
-    layout.beginDrag(first, true);
+    layout.beginDrag([first], true);
     expect(layout.running).toBe(true);
     layout.heat(0.3, false);
 
@@ -359,12 +387,15 @@ describe('new data', () => {
     expect(layout.isTight(new Set(['oven']), more.links)).toBe(false);
   });
 
-  it('ends the drag of a node that is gone', () => {
+  it('puts all back that is dragged when one of them is gone', () => {
     const layout = engine();
     settle(layout);
-    layout.beginDrag('scale', false);
+    const { x, y, z } = layout.node('packer');
+    layout.beginDrag(['packer', 'scale'], false);
+    layout.dragTo(place);
     layout.setGraph(more);
-    expect(layout.dragged).toBeNull();
+    expect(layout.dragged).toEqual([]);
+    expect(layout.node('packer')).toMatchObject({ x, y, z, fx: null });
     arrange(layout);
   });
 });
@@ -411,5 +442,24 @@ describe('the form of a node', () => {
     // The form that follows from the shape.
     expect(measures('faulty')).toEqual(cube);
     expect(measures('picture')).toEqual([size, false, size, true]);
+  });
+
+  it('has a plate for its size when the lines have a width in px', () => {
+    const { drawing } = handShape() as { drawing: Drawing };
+    const line: DrawnLine = {
+      ...{ color: 'red', width: 2, fixed: true },
+      ...{ join: 'round', cap: 'round' },
+    };
+    const forms = drawing.forms.map((form) => ({ ...form, line }));
+    const shape = { drawing: { ...drawing, forms } };
+    const sizes = [10, 11, 40];
+    const nodes = sizes.map((size) => ({ id: `n${size}`, size, shape }));
+    const layout = new Engine3D(graphOf({ nodes, links: [] }), new Map(), {
+      tick: () => {},
+      settled: () => {},
+    });
+    const [a, b, c] = sizes.map((size) => layout.node(`n${size}`).solid);
+    expect(b).toBe(a);
+    expect(c!.reach).toBeLessThan(a!.reach);
   });
 });

@@ -102,9 +102,14 @@ function matrixFrom(
 /**
  * Turns path data into text of absolute M, L, C and Z, with the matrix applied
  * and the numbers as they come. It ends before the first error; '' when nothing
- * is drawn or a number is not finite.
+ * is drawn or a number is not finite. With `closed` every subpath gets its Z,
+ * else only those that have one in the data.
  */
-export function pathText(data: string, matrix: Matrix): string {
+export function pathText(
+  data: string,
+  matrix: Matrix,
+  closed: boolean,
+): string {
   let at = 0;
   /** Takes what matches here and the space behind it. */
   const take = (what: RegExp): string | undefined => {
@@ -144,8 +149,8 @@ export function pathText(data: string, matrix: Matrix): string {
     write(points.length > 2 ? 'C' : 'L', points);
     [x, y] = points.slice(-2) as [number, number];
   };
-  const close = () => {
-    if (open) text += 'Z';
+  const end = (close: boolean) => {
+    if (open && close) text += 'Z';
     open = false;
   };
   /** The control point of a smooth curve, after one of the same kind. */
@@ -262,7 +267,7 @@ export function pathText(data: string, matrix: Matrix): string {
       const [p = 0, q = 0, r = 0, s = 0] = given;
       switch (letter) {
         case 'm':
-          close();
+          end(closed);
           [x, y] = [startX, startY] = [p, q];
           begun = true;
           // Further points are lines.
@@ -288,7 +293,7 @@ export function pathText(data: string, matrix: Matrix): string {
           drawArc(given);
           break;
         case 'z':
-          close();
+          end(true);
           [x, y] = [startX, startY];
           break;
         default:
@@ -300,6 +305,6 @@ export function pathText(data: string, matrix: Matrix): string {
     } while (count > 0 && (comma || /[\d.+-]/.test(data.charAt(at))));
     if (!read) break;
   }
-  close();
+  end(closed);
   return finite ? text : '';
 }
