@@ -58,9 +58,11 @@ function expectAt(name: string, [x, y]: readonly [number, number]) {
 }
 
 it('selects by a tap, on the node or close to it, and clears', async () => {
-  await open();
+  const onSelect = vi.fn();
+  await open({ onSelect });
   await tap('Mixer');
   expect(ringed()).toEqual(['Mixer']);
+  expect(onSelect).toHaveBeenCalledTimes(1);
   expect(tooltip()).toBeNull();
   expect(marked('is-hovered')).toEqual([]);
 
@@ -209,4 +211,53 @@ it('leaves nothing behind when the graph goes during a pan', async () => {
   graph.destroy();
   expect(free()).toBe(true);
   expect(onSelect).not.toHaveBeenCalled();
+});
+
+it('puts a pinned node back where it was, still pinned', async () => {
+  await open();
+  zoomTo(1);
+  const first = landOn(1, 'Oven');
+  move(1, first.x + 40, first.y);
+  lift(1);
+  await calm();
+  const place = at('Oven');
+
+  const { x, y } = landOn(1, 'Oven');
+  move(1, x + 60, y + 30);
+  land(2, svg(), 5, 5);
+  await calm();
+  expectAt('Oven', place);
+  expect(pinned()).toEqual(['Oven']);
+});
+
+it('pans from close beside a node, where a tap would mean it', async () => {
+  await open();
+  zoomTo(1);
+  const left = names().sort((a, b) => at(a)[0] - at(b)[0])[0]!;
+  const place = at(left);
+  const before = camera();
+  const { x, y } = middle(left);
+  const radius = Number(
+    node(left).querySelector('.sfg-node-shape')!.getAttribute('r'),
+  );
+  land(1, svg(), x - radius - 8, y);
+  move(1, x - radius - 48, y);
+  lift(1);
+  await calm();
+  expect(camera().x).toBeCloseTo(before.x - 40);
+  expectAt(left, place);
+  expect(pinned()).toEqual([]);
+});
+
+it('pins nothing when the node goes while it is dragged', async () => {
+  const { graph } = await open();
+  const { x, y } = landOn(1, 'Oven');
+  move(1, x + 60, y);
+  graph.update({ isVisible: ({ id }) => id !== 'oven' });
+  await settled();
+  move(1, x + 90, y);
+  lift(1);
+  await calm();
+  expect(names()).not.toContain('Oven');
+  expect(graph.state().anyPinned).toBe(false);
 });
