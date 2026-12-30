@@ -2,7 +2,7 @@
 
 An interactive force-directed graph for the browser, in 2D (SVG) and 3D (WebGL), with or without React.
 
-You give it nodes and links. It draws them and lets people work with them: search, focus on a node and its neighbours, expand, collapse, hide, remove, move and pin, zoom, change the layout, and switch to 3D. The basic functions work by keyboard as well; [the newer ones need a mouse](#keyboard-and-pointer).
+You give it nodes and links. It draws them and lets people work with them: search, focus on a node and its neighbours, expand, collapse, hide, remove, move and pin, zoom, change the layout, and switch to 3D. The basic functions work by keyboard as well; [the newer ones need a mouse or a finger](#keyboard-and-pointer).
 
 **How it relates to D3.** [D3](https://d3js.org/) gives you the parts: forces, zoom, drag, selections. This package is built with those parts and gives you the finished graph: what is shown and why, the camera, menus, keys, texts for screen readers. If you want to decide every step of the drawing yourself, use D3.
 
@@ -14,7 +14,7 @@ It is not
 - a source of legends, detail panels, sizes by number of links or colours by type
 - an editor: the graph is a view of your data and never changes it
 - meant for tens of thousands of nodes
-- made for touch or small screens
+- made for small screens
 
 Licence: [Apache License 2.0](LICENSE).
 
@@ -930,14 +930,14 @@ Everything the graph displays or speaks is a key of `settings.texts`, English wh
 
 **3D**
 
-| Key         | Default                                                                                                      |
-| ----------- | ------------------------------------------------------------------------------------------------------------ |
-| `loading3D` | Loading 3D…                                                                                                  |
-| `noWebGL`   | This browser offers no 3D graphics (WebGL 2), so the graph stays in 2D. Everything else works as usual.      |
-| `notLoaded` | 3D could not be loaded, so the graph stays in 2D. Reload the page to try again.                              |
-| `lost`      | The 3D drawing stopped working, so the graph is back in 2D. You can switch to 3D again.                      |
-| `dismiss`   | Dismiss message                                                                                              |
-| `gestures`  | Drag to turn · Drag a node to move it<br>Shift + drag to pan · Scroll to zoom<br>Right-click a node for menu |
+| Key         | Default                                                                                                                                      |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loading3D` | Loading 3D…                                                                                                                                  |
+| `noWebGL`   | This browser offers no 3D graphics (WebGL 2), so the graph stays in 2D. Everything else works as usual.                                      |
+| `notLoaded` | 3D could not be loaded, so the graph stays in 2D. Reload the page to try again.                                                              |
+| `lost`      | The 3D drawing stopped working, so the graph is back in 2D. You can switch to 3D again.                                                      |
+| `dismiss`   | Dismiss message                                                                                                                              |
+| `gestures`  | Drag to turn · Drag a node to move it<br>Shift-drag or two fingers: pan · Scroll or pinch: zoom<br>Right-click or long press a node for menu |
 
 ### CSS variables
 
@@ -1004,6 +1004,19 @@ A colour of a node or link is any CSS colour the browser knows: `#3e6fa3`, `teal
 
 Shift + click adds to the selection only where [several nodes can be selected](#several-selected-nodes); otherwise it is a plain click.
 
+**By finger**, one finger is the mouse and two are the mouse with Shift:
+
+| Fingers                     | 2D                         | 3D             |
+| --------------------------- | -------------------------- | -------------- |
+| Tap, double tap             | As a click, a double-click | The same       |
+| Long press on a node        | Opens its menu             | The same       |
+| Drag a node                 | Moves and pins it          | The same       |
+| Drag the background         | Pans                       | Turns          |
+| Tap a node with two fingers | As Shift + click           | The same       |
+| Move two fingers            | Pans and zooms             | Pans and zooms |
+
+A finger on the graph does not scroll the page, so leave room beside the graph where the page is to be scrolled. What a mouse shows by resting on something, a finger does not reach: the tooltips of nodes and links, the names of the icon buttons and the reason why one is unavailable. The full name of a node is in its menu.
+
 | Key                   | 2D                                                                                  | 3D, for the selected node |
 | --------------------- | ----------------------------------------------------------------------------------- | ------------------------- |
 | Arrow keys            | Go to the nearest node in that direction                                            | Turn the graph            |
@@ -1019,11 +1032,11 @@ Shift + click adds to the selection only where [several nodes can be selected](#
 
 The graph is one tab stop. In 2D every node is a button for a screen reader; in 3D the nodes are not read out one by one. Those who have asked their system for reduced motion get the graph without movement.
 
-**What needs a mouse.** The keyboard does what the table above says and nothing more is promised. The [node limit](#many-nodes) and its question, and [several selected nodes](#several-selected-nodes), are made for the mouse, or for commands of yours, and `pin(id)` is a command only.
+**What needs a mouse or a finger.** The keyboard does what the table above says and nothing more is promised. The [node limit](#many-nodes) and its question, and [several selected nodes](#several-selected-nodes), are made for the mouse and for fingers, or for commands of yours, and `pin(id)` is a command only.
 
 ## Environments and limits
 
-- **Browsers.** Made for the current and the previous major version of Chrome, Edge, Firefox and Safari on desktop, with pointer and keyboard. The automatic tests run in a simulated page (jsdom), not in these browsers, and we have not tried every version. 3D needs WebGL 2.
+- **Browsers.** Made for the current and the previous major version of Chrome, Edge, Firefox and Safari on desktop, with mouse, keyboard or touch screen, and of Safari on iOS and iPadOS and Chrome on Android. The automatic tests run in a simulated page (jsdom), not in these browsers, and we have not tried every version. The gestures have not yet been tried on a real phone or tablet. 3D needs WebGL 2.
 - **React** 19 only. **`three`** 0.188 only, since any of its releases may break; other versions are not admitted until they are tried.
 - **Modules.** ECMAScript modules with types for strict TypeScript. There is no CommonJS version. The main and the React entry can be imported and rendered on a server; the graph is drawn in the browser.
 - **Size of graph.** Made for up to about 1,000 nodes and 5,000 links. An automatic test draws and filters 3,000 nodes and 10,000 links, but no speed has been measured. Beyond that nothing is promised and nothing is blocked. The reason is that 2D uses at least one SVG element for each node and link, which is also what makes nodes reachable for a screen reader.

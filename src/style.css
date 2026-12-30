@@ -653,9 +653,16 @@
   color: white;
 }
 
-.sfg-button-primary:is(:hover, :active, :focus-visible) {
+.sfg-button-primary:is(:active, :focus-visible) {
   border-color: var(--sfgi-accent-hover);
   background: var(--sfgi-accent-hover);
+}
+
+@media (hover: hover) {
+  .sfg-button-primary:hover {
+    border-color: var(--sfgi-accent-hover);
+    background: var(--sfgi-accent-hover);
+  }
 }
 
 .sfg-button-secondary {
@@ -664,8 +671,14 @@
   color: var(--sfgi-strong);
 }
 
-.sfg-button-secondary:is(:hover, :active, :focus-visible) {
+.sfg-button-secondary:is(:active, :focus-visible) {
   background: var(--sfgi-hover);
+}
+
+@media (hover: hover) {
+  .sfg-button-secondary:hover {
+    background: var(--sfgi-hover);
+  }
 }
 
 /* The messages in the middle, and the application's placeholder. */
@@ -800,16 +813,28 @@
   cursor: pointer;
 }
 
-.sfg-icon-button:not([aria-disabled='true']):hover,
+/* Hover rules are for a pointer that can rest: a tap would leave them behind. */
+@media (hover: hover) {
+  .sfg-icon-button:not([aria-disabled='true']):hover {
+    background: var(--sfgi-hover);
+  }
+}
+
 .sfg-icon-button[aria-expanded='true'] {
   background: var(--sfgi-hover);
 }
 
 /* A toggle that is on. After the hover, which it keeps. */
-.sfg-icon-button[aria-pressed='true'],
-.sfg-icon-button[aria-pressed='true']:hover {
+.sfg-icon-button[aria-pressed='true'] {
   background: var(--sfgi-accent-tint);
   color: var(--sfgi-accent);
+}
+
+@media (hover: hover) {
+  .sfg-icon-button[aria-pressed='true']:hover {
+    background: var(--sfgi-accent-tint);
+    color: var(--sfgi-accent);
+  }
 }
 
 /* Paler, not another hue; the focus outline keeps its strength. */
@@ -1040,9 +1065,16 @@
   white-space: nowrap;
 }
 
-.sfg-menu .sfg-menu-item:is(:hover, :focus, :active) {
+.sfg-menu .sfg-menu-item:is(:focus, :active) {
   background: var(--sfgi-hover);
   color: var(--sfgi-strong);
+}
+
+@media (hover: hover) {
+  .sfg-menu .sfg-menu-item:hover {
+    background: var(--sfgi-hover);
+    color: var(--sfgi-strong);
+  }
 }
 
 /* A bar and weight as well as a tint, so that colour is not the only sign. */
@@ -1068,9 +1100,16 @@
   cursor: default;
 }
 
-.sfg-menu .sfg-menu-item[aria-disabled='true']:is(:hover:not(:focus), :active) {
+.sfg-menu .sfg-menu-item[aria-disabled='true']:active {
   background: transparent;
   color: var(--sfgi-muted);
+}
+
+@media (hover: hover) {
+  .sfg-menu .sfg-menu-item[aria-disabled='true']:hover:not(:focus) {
+    background: transparent;
+    color: var(--sfgi-muted);
+  }
 }
 
 /* Tells the focused row from the current choice. */

@@ -541,8 +541,8 @@ describe('the load', () => {
 describe('the gesture hint', () => {
   const LINES = [
     'Drag to turn · Drag a node to move it',
-    'Shift + drag to pan · Scroll to zoom',
-    'Right-click a node for menu',
+    'Shift-drag or two fingers: pan · Scroll or pinch: zoom',
+    'Right-click or long press a node for menu',
   ];
   const hint = () => document.querySelector('.sfg-gesture-hint');
   const lines = () =>

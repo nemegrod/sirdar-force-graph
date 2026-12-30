@@ -349,8 +349,8 @@ export const DEFAULT_TEXTS: GraphTexts = {
   dismiss: 'Dismiss message',
   gestures: [
     'Drag to turn · Drag a node to move it',
-    'Shift + drag to pan · Scroll to zoom',
-    'Right-click a node for menu',
+    'Shift-drag or two fingers: pan · Scroll or pinch: zoom',
+    'Right-click or long press a node for menu',
   ],
 };
 

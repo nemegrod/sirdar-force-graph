@@ -114,6 +114,15 @@ describe('the default look', () => {
     expect(outside).not.toMatch(/(transition|animation)[\w-]*\s*:/);
   });
 
+  it('has no hover outside the block for a pointer that can rest', () => {
+    const outside = sheet.replace(
+      /@media \(hover: hover\)\s*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g,
+      '',
+    );
+    expect(sheet).toContain(':hover');
+    expect(outside).not.toContain(':hover');
+  });
+
   it('cuts cards at the edges and keeps the tooltip at its width', () => {
     expect(sheet).toMatch(/\.sfg\s*\{[^}]*overflow:\s*clip/);
     expect(sheet).toMatch(/\.sfg-tooltip \*\s*\{\s*box-sizing:\s*border-box/);
