@@ -128,6 +128,7 @@ class Reduction {
           ...state,
           linkDistance: sliders.linkDistance.normal,
           repulsion: sliders.repulsion.normal,
+          textSize: null,
           pins: new Set(),
           layoutReset: state.layoutReset + 1,
           camera: { seq: state.camera.seq + 1, kind: 'fitAndFollow' },
@@ -144,6 +145,9 @@ class Reduction {
           repulsion: toStep(action.value, sliders.repulsion),
           layoutCommit: state.layoutCommit + (action.final ? 1 : 0),
         };
+      // Not part of the layout: nothing is arranged for it.
+      case 'setTextSize':
+        return { ...state, textSize: toStep(action.value, sliders.textSize) };
       case 'setLimit': {
         const { value } = action;
         return state.limit === null ||
@@ -209,14 +213,17 @@ class Reduction {
       Math.min(max, Math.max(min, value));
     const linkDistance = into(state.linkDistance, sliders.linkDistance);
     const repulsion = into(state.repulsion, sliders.repulsion);
-    return linkDistance === state.linkDistance && repulsion === state.repulsion
-      ? state
-      : {
-          ...state,
-          linkDistance,
-          repulsion,
-          layoutCommit: state.layoutCommit + 1,
-        };
+    const textSize =
+      state.textSize === null ? null : into(state.textSize, sliders.textSize);
+    const slid =
+      linkDistance !== state.linkDistance || repulsion !== state.repulsion;
+    return {
+      ...state,
+      linkDistance,
+      repulsion,
+      textSize,
+      layoutCommit: state.layoutCommit + (slid ? 1 : 0),
+    };
   }
 
   /**

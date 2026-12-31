@@ -1,4 +1,5 @@
 import type { NodeId } from '../data/graph.js';
+import { DEFAULT_SETTINGS } from '../settings.js';
 import type { Size } from '../stage/camera.js';
 import type { HoverContent } from '../stage/marks.js';
 import { StageController } from '../stage/stage-controller.js';
@@ -120,6 +121,15 @@ export class GraphFrame {
       if (this.shown3D === null) this.enter3D(create3D, this.controller, input);
       else this.update3D(this.shown3D, input);
     });
+  }
+
+  /**
+   * That of the labels in px, as the style sheet has it. No size is set on this
+   * element, so it tells the same while another one is in force.
+   */
+  fontSize(): number {
+    const size = parseFloat(getComputedStyle(this.container).fontSize);
+    return size > 0 ? size : DEFAULT_SETTINGS.sliders.textSize.normal;
   }
 
   command(command: StageCommand): void {

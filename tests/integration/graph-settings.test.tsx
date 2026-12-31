@@ -43,6 +43,13 @@ describe('the settings popover', () => {
     expect(document.activeElement).toBe(toggle('Node labels'));
     expect(toggle('Node labels').checked).toBe(true);
     expect(toggle('Link labels').checked).toBe(false);
+    const names = [...document.querySelectorAll('.sfg-slider label')];
+    expect(names.map((name) => name.textContent)).toEqual([
+      'Text size',
+      'Link distance',
+      'Repulsion',
+    ]);
+    expect(told('Text size')).toEqual(['1×', '1×']);
     expect(told('Link distance')).toEqual(['1×', '1×']);
     expect([
       slider('Repulsion').min,
@@ -70,6 +77,19 @@ describe('the settings popover', () => {
     fireEvent(slider('Link distance'), new Event('change', { bubbles: true }));
     await flush();
     expect(settingsDialog()).not.toBeNull();
+  });
+
+  it('sizes the text of the graph while the thumb moves', async () => {
+    const view = await show();
+    await openSettings();
+    // From 8 px in steps of 1, so that 36 px is the last.
+    fireEvent.input(slider('Text size'), { target: { value: '28' } });
+    await flush();
+    expect(told('Text size')).toEqual(['3×', '3×']);
+    expect(view.graph.state().textSize).toBe(36);
+    const svg = document.querySelector<SVGElement>('.sfg-svg')!;
+    expect(svg.style.fontSize).toBe('36px');
+    expect(settingsDialog()!.getAttribute('style') ?? '').not.toContain('font');
   });
 
   it('takes its ranges and words from the settings, also later', async () => {

@@ -49,6 +49,8 @@
   inset: 0;
   overflow: hidden;
   background: var(--sfgi-background);
+  /* Both graphs take it over, unless a size is set on them in code. */
+  font-size: var(--sfgi-font-size);
 }
 
 /* The graph. Its elements are made in code and styled by class here. */
@@ -56,7 +58,6 @@
   display: block;
   width: 100%;
   height: 100%;
-  font-size: var(--sfgi-font-size);
   user-select: none;
   touch-action: none;
 }
@@ -295,7 +296,6 @@
   inset: 0;
   overflow: hidden;
   background: var(--sfgi-background);
-  font-size: var(--sfgi-font-size);
   visibility: hidden;
   user-select: none;
   touch-action: none;

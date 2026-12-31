@@ -649,6 +649,7 @@ Every setting is optional by itself, and so is each member of a slider. A value 
 | `layout.kind`                                                | `'force'`                                      | The layout at the start; also `'layered'`, `'radial'`, `'grouped'`                                      |
 | `layout.centrePull`                                          | `0.05`                                         | How strongly nodes are drawn to the middle                                                              |
 | `layout.repulsionReach`                                      | `600`                                          | The distance in px beyond which nodes do not push each other                                            |
+| `sliders.textSize`                                           | `{ min: 8, max: 36, step: 1 }`                 | The size of the text in the graph, in px; see [Sliders](#sliders) for its `normal`                      |
 | `sliders.repulsion`                                          | `{ min: 50, normal: 300, max: 800, step: 50 }` | How strongly nodes push each other away; see [Sliders](#sliders)                                        |
 | `sliders.linkDistance`                                       | `{ min: 30, normal: 80, max: 200, step: 10 }`  | The distance in px between linked nodes; see [Sliders](#sliders)                                        |
 | `sliders.limit`                                              | `{ min: 100, max: 3000, step: 100 }`           | The most nodes that are shown, in whole numbers from 1; with a `normal` there is a [limit](#many-nodes) |
@@ -684,9 +685,16 @@ This slider starts at 100, which it shows as 1×. Upwards come 150, shown as 1.5
 - What you leave out has its default. A range reaches out to a `normal` that you give outside it.
 - When `min` is not below `max`, both have their defaults.
 - Another `normal` in `update` replaces what the user has chosen. Another range alone does not, but takes a value outside it to its nearest end.
-- `setLinkDistance` and `setRepulsion` take a value to the nearest step. `setLimit` takes any whole number from 1.
+- `setTextSize`, `setLinkDistance` and `setRepulsion` take a value to the nearest step. `setLimit` takes any whole number from 1.
 - `state().normal` tells what 1× is.
 - The text `factor` writes the factor.
+
+**The size of the text.** "Text size" sets node labels, link names and the texts of [marks on links](#marks-on-links), in 2D and 3D alike. In 2D it is px at 100 % zoom and follows the zoom, in 3D it is px on the screen. Menus, cards, messages and tooltips keep their size.
+
+- 1× is what `--sfg-font-size` gives, which is 12 px when you do not set it. With the variable at `1rem`, usually 16 px, the slider stands at 1× and the text is 16 px. `sliders.textSize.normal` goes before the variable.
+- Until someone has chosen a size, the text follows the variable. A chosen size stays when the variable changes, until "Reset layout" or another `normal`.
+- Nothing tells the graph that the variable has changed. The text follows at once, but 1× only at the next `update`, `open`, `setTextSize` or `resetLayout`. In React each render of `ForceGraph` is enough.
+- Another size moves neither the nodes nor the view, so large labels can cover each other. The next "Fit" takes them in.
 
 ### Options and props
 
@@ -762,6 +770,7 @@ On what `createForceGraph` returns and on the `ref` of `ForceGraph`. A command w
 | `zoomIn()`, `zoomOut()`, `fit()`, `centreView()`              | Moves the camera                                                                                                           |
 | `setLayout(kind)`, `resetLayout()`                            | Changes the layout, or arranges it again with the slider values of the start; both release the pins of 2D                  |
 | `setLinkDistance(value, final)`, `setRepulsion(value, final)` | Two [sliders](#sliders); `final` is `true` when omitted, `false` while one moves                                           |
+| `setTextSize(value, final)`                                   | The [size of the text](#sliders) in px; `final` changes nothing                                                            |
 | `setLimit(nodes)`                                             | Changes the [node limit](#many-nodes); nothing without one in force                                                        |
 | `setNodeLabels(on)`, `setLinkLabels(on)`                      | The two switches                                                                                                           |
 | `switchTo('2d')`, `switchTo('3d')`                            | Changes the mode                                                                                                           |
@@ -798,6 +807,7 @@ A snapshot that cannot be altered. It stays the same object until something chan
 | `anyPinned`                 | In the mode in view                                                                                                        |
 | `layout`                    | The layout in use                                                                                                          |
 | `linkDistance`, `repulsion` | The values of the sliders                                                                                                  |
+| `textSize`                  | The size of the text in the graph, in px                                                                                   |
 | `normal`                    | What 1× of the [sliders](#sliders) is: `{ textSize, linkDistance, repulsion }`                                             |
 | `nodeLabels`, `linkLabels`  | Whether the switches are on                                                                                                |
 | `zoom`                      | `{ atMin, atMax }`                                                                                                         |
@@ -920,6 +930,7 @@ Everything the graph displays or speaks is a key of `settings.texts`, English wh
 | `only2D`            | For the 2D graph only: 3D has the force layout             |
 | `nodeLabels`        | Node labels                                                |
 | `linkLabels`        | Link labels                                                |
+| `textSize`          | Text size                                                  |
 | `linkDistance`      | Link distance                                              |
 | `repulsion`         | Repulsion                                                  |
 | `layout`            | Layout                                                     |
@@ -977,7 +988,7 @@ Set them on the graph, or on anything around it:
 | ------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------- |
 | `--sfg-background`       | `#ffffff`                                                             | Behind the graph; rims and outlines                     |
 | `--sfg-text`             | `#2f3437`                                                             | Node labels; text and icons of the cards                |
-| `--sfg-font-size`        | `0.75rem`                                                             | Node labels and link names                              |
+| `--sfg-font-size`        | `0.75rem`                                                             | Text in the graph; 1× of its [slider](#sliders)         |
 | `--sfg-node`             | `#8a8883`                                                             | A circle, square, sphere or cube without `color`        |
 | `--sfg-link`             | `#8a8883`                                                             | A link without `color`                                  |
 | `--sfg-ring`             | `#111111`                                                             | The rings of selection and highlight; the mark of a pin |

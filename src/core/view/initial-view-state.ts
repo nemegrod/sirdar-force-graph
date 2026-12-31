@@ -20,6 +20,7 @@ export function initialViewState({
     layout: layout.kind,
     linkDistance: sliders.linkDistance.normal,
     repulsion: sliders.repulsion.normal,
+    textSize: null,
     layoutCommit: 0,
     layoutReset: 0,
     pins: new Set(),

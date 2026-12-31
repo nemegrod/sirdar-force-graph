@@ -19,8 +19,6 @@ const NEAR_MAGNIFICATION = 8;
 const TURN_PER_PX = (0.4 * Math.PI) / 180;
 /** Around a fitted node, in px. */
 const FIT_MARGIN = 16;
-/** The height of a node's label, in px. */
-const LABEL_HEIGHT = 16;
 /** How far a loop reaches beyond its node, in units, and the room past it. */
 const LOOP_REACH = 28;
 const LOOP_MARGIN = 8;
@@ -60,6 +58,8 @@ export interface FitNode {
   readonly body: number;
   /** The width of its label in px. */
   readonly labelWidth: number;
+  /** Its height in px. */
+  readonly labelHeight: number;
   readonly loops: boolean;
 }
 
@@ -207,7 +207,7 @@ export function centreView(
 
 /** True when the node with its label and loops lies in the region. */
 function lies(
-  { at, body, labelWidth, loops }: FitNode,
+  { at, body, labelWidth, labelHeight, loops }: FitNode,
   view: Viewpoint,
   frame: Frame,
   { width, height, middle }: Region,
@@ -218,7 +218,7 @@ function lies(
   const loop = loops ? LOOP_REACH * scale + LOOP_MARGIN : 0;
   const top = Math.max(around + FIT_MARGIN, around + loop);
   const side = Math.max(top, labelWidth / 2);
-  const bottom = Math.max(top, around + LABEL_GAP + LABEL_HEIGHT);
+  const bottom = Math.max(top, around + LABEL_GAP + labelHeight);
   return (
     x - side >= middle.x - width / 2 &&
     x + side <= middle.x + width / 2 &&

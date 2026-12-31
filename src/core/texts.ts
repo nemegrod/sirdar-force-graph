@@ -113,6 +113,7 @@ export interface GraphTexts {
   readonly only2D: string;
   readonly nodeLabels: string;
   readonly linkLabels: string;
+  readonly textSize: string;
   readonly linkDistance: string;
   readonly repulsion: string;
   readonly layout: string;
@@ -309,6 +310,7 @@ export const DEFAULT_TEXTS: GraphTexts = {
   only2D: 'For the 2D graph only: 3D has the force layout',
   nodeLabels: 'Node labels',
   linkLabels: 'Link labels',
+  textSize: 'Text size',
   linkDistance: 'Link distance',
   repulsion: 'Repulsion',
   layout: 'Layout',

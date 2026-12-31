@@ -87,7 +87,7 @@ describe('the status row and the slider', () => {
     expect(pills()).toEqual(['1 hidden']);
     fireEvent.click(viewButton('Settings'));
     await flush();
-    expect(screen.getAllByRole('slider')).toHaveLength(2);
+    expect(screen.getAllByRole('slider')).toHaveLength(3);
     await command(() => graph.expand('n13'));
     expect(question()).toBeNull();
   });

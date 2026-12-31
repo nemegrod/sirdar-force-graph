@@ -14,8 +14,6 @@ const LINK_REACH = 5;
 const DASHED_REACH = 4;
 /** How far beyond the edge of a wide line, as in 2D. */
 const EDGE_ROOM = 2;
-/** The height of the box round a name, in px. */
-const NAME_HEIGHT = 16;
 
 export type Hit =
   | { readonly kind: 'node'; readonly node: NodeId }
@@ -44,6 +42,7 @@ export interface PickLink {
     readonly y: number;
     readonly depth: number;
     readonly width: number;
+    readonly height: number;
   } | null;
 }
 
@@ -153,7 +152,7 @@ function pickName(at: Point, links: readonly PickLink[]): LinkId | null {
     if (name === null || name.depth >= bestDepth) continue;
     if (
       Math.abs(at.x - name.x) <= name.width / 2 &&
-      Math.abs(at.y - name.y) <= NAME_HEIGHT / 2
+      Math.abs(at.y - name.y) <= name.height / 2
     ) {
       best = id;
       bestDepth = name.depth;

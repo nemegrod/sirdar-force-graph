@@ -22,7 +22,8 @@ export function SettingsPopover({
   texts,
   button,
 }: SettingsPopoverProps) {
-  const { linkDistance, repulsion, limit } = graph.settings().sliders;
+  const { sliders } = graph.settings();
+  const { textSize, linkDistance, repulsion, limit } = sliders;
   return (
     <Popover
       id={id}
@@ -40,6 +41,13 @@ export function SettingsPopover({
         label={texts.linkLabels}
         checked={state.linkLabels}
         onChange={graph.setLinkLabels}
+      />
+      <Slider
+        label={texts.textSize}
+        value={state.textSize}
+        range={textSize}
+        text={(value) => texts.factor(value / textSize.normal)}
+        onChange={graph.setTextSize}
       />
       <Slider
         label={texts.linkDistance}

@@ -65,6 +65,7 @@ import {
   groupOf,
   revealedNode,
   showsSame,
+  sizeText,
 } from './stage-input.js';
 import type { StageInput } from './stage-input.js';
 
@@ -305,6 +306,9 @@ export class StageController {
     this.input = input;
     const { min, max } = input.settings.zoom;
     this.zoom.scaleExtent([min, max]);
+    // Before anything reads the size.
+    const svg = this.svg.node();
+    if (svg !== null) sizeText(svg, input);
     if (!this.started || previous === null) {
       this.start();
       return;
@@ -352,6 +356,8 @@ export class StageController {
     const respaced = otherForces(previous.settings, input.settings);
     const relabelled =
       previous.settings.labels.maxLength !== input.settings.labels.maxLength;
+    // Only the boxes for the fit are others then: nothing moves.
+    const retexted = textSizeOf(previous) !== textSizeOf(input);
     if (
       changed ||
       resized ||
@@ -359,6 +365,7 @@ export class StageController {
       rearranged ||
       respaced ||
       relabelled ||
+      retexted ||
       diff !== null
     ) {
       this.arrange(input);
@@ -370,7 +377,13 @@ export class StageController {
       ? resized
       : previous.state.layoutCommit !== input.state.layoutCommit;
     // Nothing follows the graph once a slider has moved: the camera stays.
-    if (resized || respaced) this.following = false;
+    if (
+      resized ||
+      respaced ||
+      previous.state.textSize !== input.state.textSize
+    ) {
+      this.following = false;
+    }
     // Nor after a node action, which neither pans nor zooms; a run goes on.
     const requested = input.state.camera.seq !== previous.state.camera.seq;
     if (!requested && acted(previous.state, input.state)) {
@@ -395,10 +408,10 @@ export class StageController {
       if (changed || (redress?.nodes.size ?? 0) + (redress?.links.size ?? 0)) {
         this.draw(input, redress);
       } else {
-        if (previous.state.linkLabels !== input.state.linkLabels) {
-          this.labelLinks(input);
-          this.place();
-        }
+        const renamed = previous.state.linkLabels !== input.state.linkLabels;
+        if (renamed) this.labelLinks(input);
+        // A name beside a mark stands by the size of the text.
+        if (renamed || retexted) this.place();
         this.mark(input);
       }
     }
@@ -1655,6 +1668,11 @@ function otherForces(a: ResolvedSettings, b: ResolvedSettings): boolean {
     a.layout.centrePull !== b.layout.centrePull ||
     a.layout.repulsionReach !== b.layout.repulsionReach
   );
+}
+
+/** That in force, in px. */
+function textSizeOf({ textSize, settings }: StageInput): number {
+  return textSize ?? settings.sliders.textSize.normal;
 }
 
 /** True when a slider value differs between the two. */

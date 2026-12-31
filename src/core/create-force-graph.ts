@@ -30,6 +30,7 @@ export function createForceGraph(
   const store = new GraphStore(options, {
     draw: (input, create3D) => frame.draw(input, create3D),
     pin: (node) => frame.pin(node),
+    fontSize: (): number => frame.fontSize(),
     fail,
   });
   const dispatch = (action: ViewAction) => store.dispatch(action);
@@ -94,6 +95,7 @@ export function createForceGraph(
       dispatch({ type: 'setLinkDistance', value, final }),
     setRepulsion: (value, final = true) =>
       dispatch({ type: 'setRepulsion', value, final }),
+    setTextSize: (value) => dispatch({ type: 'setTextSize', value }),
     setLimit: (value) => dispatch({ type: 'setLimit', value }),
     setNodeLabels: (on) => dispatch({ type: 'setNodeLabels', on }),
     setLinkLabels: (on) => dispatch({ type: 'setLinkLabels', on }),

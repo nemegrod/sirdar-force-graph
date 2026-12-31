@@ -74,6 +74,7 @@ describe('initial view state', () => {
       layout: 'force',
       linkDistance: 80,
       repulsion: 300,
+      textSize: null,
       layoutCommit: 0,
       layoutReset: 0,
       pins: new Set(),
@@ -378,6 +379,26 @@ describe('layout, pins and settings', () => {
       layoutCommit: chosen.layoutCommit + 1,
     });
     expect(under({ min: 170 }).linkDistance).toBe(170);
+  });
+
+  it('sizes the text apart from the layout', () => {
+    const sized = after({ type: 'setTextSize', value: 20.4 });
+    expect(sized).toEqual({ ...after(), textSize: 20 });
+    const then = (action: ViewAction, given = {}) =>
+      viewReducer(
+        graph,
+        NO_FILTER,
+        resolveSettings({ sliders: { textSize: given } }),
+        sized,
+        action,
+      );
+    expect(then({ type: 'setTextSize', value: NaN })).toBe(sized);
+    expect(then({ type: 'updated' })).toBe(sized);
+    expect(then({ type: 'updated' }, { max: 16 })).toEqual({
+      ...sized,
+      textSize: 16,
+    });
+    expect(then({ type: 'resetLayout' }).textSize).toBeNull();
   });
 
   it('sets the label switches', () => {

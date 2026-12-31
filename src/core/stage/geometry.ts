@@ -262,6 +262,8 @@ export interface TextSize {
   readonly maxLength: number;
 }
 
+/** How much of that room a label of 12 px takes under its gap to the node. */
+const LABEL_DEPTH = 13;
 /** The estimated width of one code point at 12 px; no text is measured. */
 const CHARACTER_WIDTH = 6.5;
 
@@ -289,7 +291,8 @@ export function nodeExtent(
   let left = Math.max(around, labelWidth(label, text) / 2);
   let right = left;
   let top = around;
-  let bottom = around;
+  // A larger label reaches further down, a smaller one less far.
+  let bottom = around + (LABEL_DEPTH * (text.fontSize - 12)) / 12;
   loops.forEach((name, index) => {
     const { far } = flatLoop(node, index, loops.length);
     const side = Math.max(

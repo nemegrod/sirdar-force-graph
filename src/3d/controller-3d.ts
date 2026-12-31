@@ -32,6 +32,7 @@ import {
   groupOf,
   leavesFocusOnBody,
   showsSame,
+  sizeText,
 } from '../core/stage/stage-input.js';
 import type { StageInput } from '../core/stage/stage-input.js';
 import { DEFAULT_TEXTS } from '../core/texts.js';
@@ -336,6 +337,8 @@ export class Stage3DController implements Stage3D {
     const { settings } = input;
     this.host.setAttribute('aria-label', settings.texts.graphName3D);
     if (previous === null || renewed) reportMeshes(this.graph);
+    // Before the look, which has the size.
+    sizeText(this.host, input);
     const relooked = this.takeLook();
     if (previous === null || renewed || relooked) this.giveSolids();
     // Nothing that is drawn is another, as when an application renders again.
@@ -475,7 +478,13 @@ export class Stage3DController implements Stage3D {
     const slid = animates()
       ? sliders
       : previous.state.layoutCommit !== input.state.layoutCommit;
-    if (sliders || respaced) this.following = false;
+    if (
+      sliders ||
+      respaced ||
+      previous.state.textSize !== input.state.textSize
+    ) {
+      this.following = false;
+    }
 
     const { camera } = input.state;
     if (camera.seq !== previous.state.camera.seq) {
@@ -593,6 +602,7 @@ export class Stage3DController implements Stage3D {
         at: new Vector3(x, y, z),
         body,
         labelWidth: labelWidth(this.labelOf(id), this.textSize()),
+        labelHeight: this.lineHeight(),
         loops: (this.graph.linksByNode.get(id) ?? []).some(
           ({ source, target }) => source === target,
         ),
@@ -730,10 +740,16 @@ export class Stage3DController implements Stage3D {
                 y: name.y,
                 depth: name.depth,
                 width: labelWidth(link.name, text),
+                height: this.lineHeight(),
               }
             : null,
       };
     });
+  }
+
+  /** The height of a line of text on the graph, in px. */
+  private lineHeight(): number {
+    return (this.fontSize * 4) / 3;
   }
 
   /** How long a text on the graph is, and how large. */

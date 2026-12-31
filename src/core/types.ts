@@ -201,7 +201,10 @@ export interface ResolvedSettings {
     readonly repulsionReach: number;
   };
   readonly sliders: {
-    /** The size of the text in px; 8 to 36 in steps of 1, normally 12. */
+    /**
+     * The size of the text in the graph in px, in 2D at 100 % zoom; 8 to 36 in
+     * steps of 1. `normal` is what `--sfg-font-size` gives, unless one is given.
+     */
     readonly textSize: SliderRange;
     /**
      * The distance in px between linked nodes; 30 to 200 in steps of 10,
@@ -347,6 +350,8 @@ export interface GraphState {
   readonly layout: LayoutKind;
   readonly linkDistance: number;
   readonly repulsion: number;
+  /** The size of the text in the graph, in px. */
+  readonly textSize: number;
   /** What 1x of the sliders is. */
   readonly normal: {
     readonly textSize: number;
@@ -517,6 +522,8 @@ export interface ForceGraphHandle {
   /** `final` is false while a slider moves, and true when omitted. */
   setLinkDistance(this: void, value: number, final?: boolean): void;
   setRepulsion(this: void, value: number, final?: boolean): void;
+  /** In px. Moves no node; `final` is there as with the others. */
+  setTextSize(this: void, value: number, final?: boolean): void;
   /** A whole number from 1; nothing without a limit in force. */
   setLimit(this: void, nodes: number): void;
   setNodeLabels(this: void, on: boolean): void;
