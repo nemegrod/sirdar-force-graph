@@ -36,3 +36,5 @@ The first version.
   | `limit: { nodes: 20 }`          | `sliders: { limit: { normal: 20 } }`         |
 
   `limit` is gone from `settings()` as well, where the start is now `sliders.limit.normal`, and the type `SliderRange` has the member `normal`. A range no longer has to be given whole. A repulsion of 0 at the start is no longer possible, since 0 has no factor. The sliders show factors, such as 1.5×, in place of the value, but for "Node limit", which shows its number; the new text `factor` writes them. `normal` and `textSize` are new members of `GraphState`, so code that makes a state of its own, as in a test, has to give them.
+
+- The hint about gestures in 3D can be left out with `gestureHint={false}`, and the size of its text is the new variable `--sfg-hint-size`. It is smaller than before: `1.5rem` by default, where it was fixed at `3rem`. The tooltip of "3D view" names the gestures as before, with the hint or without it.

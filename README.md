@@ -140,7 +140,7 @@ Only `nodes` and `links` are required. Everything else here has a default, and m
 
 - **Your filter.** `isVisible` says which nodes may be shown. When someone searches for a node that it keeps away, the search card offers "Show it" and calls `onReveal`, where you loosen the filter. Without `onReveal` it does not offer that.
 - **Room for your own panels.** `insets` keeps the graph and its cards clear of them, here 88 px at the bottom.
-- **Leaving parts out.** `controls`, `search`, `menu`, `nodeMenu`, `statusRow` and `limitQuestion` each take `false`.
+- **Leaving parts out.** `controls`, `search`, `menu`, `nodeMenu`, `statusRow`, `limitQuestion` and `gestureHint` each take `false`.
 
 ### Without React
 
@@ -736,6 +736,7 @@ Only for `ForceGraph`, which hands a failure to your error boundary instead:
 | `nodeMenu`        | `true`                                               | `false`: no menu on a node; the keys stay                                                                                                 |
 | `statusRow`       | `true`                                               | The row at the top about focus, the node limit, hidden and removed nodes                                                                  |
 | `limitQuestion`   | `true`                                               | The question before an expansion passes the [node limit](#many-nodes); `false`: you answer `state().expansion` yourself                   |
+| `gestureHint`     | `true`                                               | The hint in 3D that names the gestures, until the first use; its size is [`--sfg-hint-size`](#css-variables)                              |
 | `message`         | Built in                                             | In the middle, in place of "There are no nodes."; `null` or `false` for none                                                              |
 | `placeholder`     | None                                                 | In the middle until the graph is drawn                                                                                                    |
 | `notLoadedAction` | None                                                 | `{ label, onPress }`: a button in the notice that 3D could not be loaded                                                                  |
@@ -989,6 +990,7 @@ Set them on the graph, or on anything around it:
 | `--sfg-background`       | `#ffffff`                                                             | Behind the graph; rims and outlines                     |
 | `--sfg-text`             | `#2f3437`                                                             | Node labels; text and icons of the cards                |
 | `--sfg-font-size`        | `0.75rem`                                                             | Text in the graph; 1× of its [slider](#sliders)         |
+| `--sfg-hint-size`        | `1.5rem`                                                              | The hint about gestures in 3D                           |
 | `--sfg-node`             | `#8a8883`                                                             | A circle, square, sphere or cube without `color`        |
 | `--sfg-link`             | `#8a8883`                                                             | A link without `color`                                  |
 | `--sfg-ring`             | `#111111`                                                             | The rings of selection and highlight; the mark of a pin |

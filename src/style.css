@@ -8,6 +8,7 @@
   --sfgi-background: var(--sfg-background, #ffffff);
   --sfgi-text: var(--sfg-text, #2f3437);
   --sfgi-font-size: var(--sfg-font-size, 0.75rem);
+  --sfgi-hint-size: var(--sfg-hint-size, 1.5rem);
   --sfgi-node: var(--sfg-node, #8a8883);
   --sfgi-link: var(--sfg-link, #8a8883);
   --sfgi-ring: var(--sfg-ring, #111111);
@@ -1225,7 +1226,7 @@
   border-radius: var(--sfgi-radius-control);
   background: color-mix(in srgb, var(--sfgi-surface) 40%, transparent);
   color: var(--sfgi-muted);
-  font-size: 3rem;
+  font-size: var(--sfgi-hint-size);
   line-height: 1.25;
   text-align: center;
   text-wrap: balance;
