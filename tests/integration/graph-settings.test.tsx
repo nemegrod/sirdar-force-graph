@@ -92,6 +92,40 @@ describe('the settings popover', () => {
     expect(settingsDialog()!.getAttribute('style') ?? '').not.toContain('font');
   });
 
+  it('shows the size that the graph has, also when it took another', async () => {
+    const sheet = document.createElement('style');
+    const variable = (px: number) => {
+      sheet.textContent = `.sfg-stage { font-size: ${px}px }`;
+    };
+    document.head.append(sheet);
+    variable(12.8);
+    const { graph } = await show();
+    await openSettings();
+    const last = slider('Text size').max;
+    const slide = async (value: string) => {
+      fireEvent.input(slider('Text size'), { target: { value } });
+      await flush();
+    };
+    // Changed with no render: the slider still counts from 12.8 px.
+    variable(16);
+    await slide('20');
+    expect(graph.state().textSize).toBe(28);
+    expect(told('Text size')).toEqual(['1.75×', '1.75×']);
+    act(() => graph.resetLayout());
+    await flush();
+    expect(told('Text size')).toEqual(['1×', '1×']);
+
+    // It may even stay what it was.
+    await slide(last);
+    expect(graph.state().textSize).toBe(36);
+    variable(12.8);
+    await slide(String(Number(slider('Text size').max) - 1));
+    expect(told('Text size')[0]).toBe(
+      `${Number((graph.state().textSize / 12.8).toFixed(2))}×`,
+    );
+    sheet.remove();
+  });
+
   it('takes its ranges and words from the settings, also later', async () => {
     const view = await show();
     await openSettings();
