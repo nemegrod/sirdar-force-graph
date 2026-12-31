@@ -24,6 +24,7 @@ const DEFAULTS = {
   '--sfg-background': '#ffffff',
   '--sfg-text': '#2f3437',
   '--sfg-font-size': '0.75rem',
+  '--sfg-hint-size': '1.5rem',
   '--sfg-node': '#8a8883',
   '--sfg-link': '#8a8883',
   '--sfg-ring': '#111111',
@@ -142,7 +143,7 @@ describe('the default look', () => {
     const sizes = [...sheet.matchAll(/(?<![\w-])font-size:\s*([^;]+);/g)];
     expect(sizes.length).toBeGreaterThan(10);
     for (const [, size] of sizes) {
-      expect(size).toMatch(/^([\d.]+rem|var\(--sfgi-font-size\))$/);
+      expect(size).toMatch(/^([\d.]+rem|var\(--sfgi-(font|hint)-size\))$/);
     }
     expect(sheet).toContain('var(--sfg-font-size, 0.75rem)');
   });

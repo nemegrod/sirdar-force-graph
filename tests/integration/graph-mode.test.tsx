@@ -652,6 +652,18 @@ describe('the gesture hint', () => {
     expect(hint()).toBeNull();
   });
 
+  it('is left out with `gestureHint` false, but not from the tooltip', async () => {
+    const { load3D } = fakeGraph3D();
+    await open(load3D, { gestureHint: false });
+    focusAsByKeyboard();
+    await to3D();
+
+    expect(hint()).toBeNull();
+    act(() => toggle().blur());
+    act(() => toggle().focus());
+    expect(tooltip()).toEqual(['3D view', ...LINES]);
+  });
+
   it('leaves the lines in the tooltip of "3D view" in 3D only', async () => {
     const { load3D, stages } = fakeGraph3D();
     await open(load3D);

@@ -44,6 +44,8 @@ export interface ForceGraphProps extends Omit<
    * the application answers `state().expansion`.
    */
   readonly limitQuestion?: boolean | undefined;
+  /** False: no hint over the 3D graph; the tooltip of "3D view" keeps it. */
+  readonly gestureHint?: boolean | undefined;
   /** Omitted: built in; null or false: none; else in its place. */
   readonly message?: ReactNode;
   /** Until the graph is drawn, while 'waiting' or 'ready'. */
@@ -91,6 +93,7 @@ export function ForceGraph(props: ForceGraphProps): ReactElement {
     search,
     statusRow = true,
     limitQuestion = true,
+    gestureHint = true,
     message,
     placeholder,
     children,
@@ -278,13 +281,16 @@ export function ForceGraph(props: ForceGraphProps): ReactElement {
         placeholder !== undefined && (
           <div className="sfg-centre sfg-centre-own">{placeholder}</div>
         )}
-      {state?.mode === '3d' && !state.used3D && !messageShown && (
-        <GestureHint
-          texts={texts}
-          insets={graph?.settings().insets}
-          roomBelow={roomBelow}
-        />
-      )}
+      {gestureHint &&
+        state?.mode === '3d' &&
+        !state.used3D &&
+        !messageShown && (
+          <GestureHint
+            texts={texts}
+            insets={graph?.settings().insets}
+            roomBelow={roomBelow}
+          />
+        )}
       <MessageCard
         graph={graph}
         state={state}
