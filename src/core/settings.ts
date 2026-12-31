@@ -2,6 +2,7 @@ import { DEFAULT_TEXTS, resolveTexts } from './texts.js';
 import type {
   GraphSettings,
   LayoutKind,
+  Optional,
   ResolvedSettings,
   SliderRange,
 } from './types.js';
@@ -10,17 +11,15 @@ import type {
 export const DEFAULT_SETTINGS: ResolvedSettings = {
   layout: {
     kind: 'force',
-    repulsion: 300,
-    linkDistance: 80,
     centrePull: 0.05,
     repulsionReach: 600,
   },
   sliders: {
-    repulsion: { min: 50, max: 800, step: 50 },
-    linkDistance: { min: 30, max: 200, step: 10 },
-    limit: { min: 100, max: 3000, step: 100 },
+    textSize: { min: 8, normal: 12, max: 36, step: 1 },
+    linkDistance: { min: 30, normal: 80, max: 200, step: 10 },
+    repulsion: { min: 50, normal: 300, max: 800, step: 50 },
+    limit: { min: 100, normal: null, max: 3000, step: 100 },
   },
-  limit: { nodes: null },
   spacing: { aroundNode: 6, minLinkLength: 40 },
   tile: { thickness: 4 },
   zoom: { min: 0.2, max: 4, maxFit: 1.5 },
@@ -63,17 +62,62 @@ function clamp(
   return Math.min(max, Math.max(min, value));
 }
 
+type Sliders = ResolvedSettings['sliders'];
+
+/** The normal values that the application gives and that can be used. */
+function ownNormals(given: GraphSettings | undefined) {
+  const own = (slider: keyof Sliders, usable = positive) => {
+    const normal = number(given?.sliders?.[slider]?.normal, NaN, usable);
+    return Number.isNaN(normal) ? null : normal;
+  };
+  return {
+    textSize: own('textSize'),
+    linkDistance: own('linkDistance'),
+    repulsion: own('repulsion'),
+    limit: own('limit', count),
+  };
+}
+
+/**
+ * What the application says the sliders start at, whatever the ranges are: when
+ * it is another, the choice of the user goes. Null for a size of the text that
+ * the style sheet decides, and for no limit.
+ */
+export function givenNormals(given: GraphSettings | undefined) {
+  const own = ownNormals(given);
+  const { linkDistance, repulsion } = DEFAULT_SETTINGS.sliders;
+  return {
+    ...own,
+    linkDistance: own.linkDistance ?? linkDistance.normal,
+    repulsion: own.repulsion ?? repulsion.normal,
+  };
+}
+
+/**
+ * Each member by itself. The range reaches out to `own`, a normal value that
+ * was given; a default one is taken into the range.
+ */
 function range(
-  given: SliderRange | undefined,
-  fallback: SliderRange,
-  low: Test = notNegative,
+  given: Optional<SliderRange<number | null>> | undefined,
+  fallback: SliderRange<number | null>,
+  own: number | null,
+  low: Test = positive,
   other: Test = positive,
 ): SliderRange {
-  const min = number(given?.min, NaN, low);
-  const max = number(given?.max, NaN, other);
-  const step = number(given?.step, NaN, other);
-  // False as well when one of them cannot be used.
-  return min < max && step > 0 ? { min, max, step } : fallback;
+  const reaching = (min: number, max: number) => ({
+    min: Math.min(min, own ?? min),
+    max: Math.max(max, own ?? max),
+  });
+  let ends = reaching(
+    number(given?.min, fallback.min, low),
+    number(given?.max, fallback.max, other),
+  );
+  if (ends.min >= ends.max) ends = reaching(fallback.min, fallback.max);
+  return {
+    ...ends,
+    normal: own ?? clamp(fallback.normal ?? ends.min, ends),
+    step: number(given?.step, fallback.step, other),
+  };
 }
 
 /** Every object and array anew and frozen, at each level. */
@@ -89,35 +133,19 @@ function frozenCopy(value: unknown): unknown {
 }
 
 /**
- * Fills in the defaults. A value that cannot be used counts as omitted, and a
- * starting value is taken into the range of its slider. The result holds neither
- * a default nor an object of the application, and nothing in it can be altered.
+ * Fills in the defaults. A value that cannot be used counts as omitted. The
+ * result holds neither a default nor an object of the application, and nothing
+ * in it can be altered. `fontSize` is that of the style sheet, in px.
  */
 export function resolveSettings(
   given: GraphSettings | undefined,
+  fontSize = DEFAULT_SETTINGS.sliders.textSize.normal,
 ): ResolvedSettings {
-  const {
-    layout,
-    sliders,
-    limit,
-    spacing,
-    tile,
-    zoom,
-    selection,
-    labels,
-    insets,
-  } = given ?? {};
+  const { layout, sliders, spacing, tile, zoom, selection, labels, insets } =
+    given ?? {};
   const standard = DEFAULT_SETTINGS;
 
-  const repulsion = range(sliders?.repulsion, standard.sliders.repulsion);
-  const linkDistance = range(
-    sliders?.linkDistance,
-    standard.sliders.linkDistance,
-  );
-  const nodes = limit?.nodes;
-  const most =
-    typeof nodes === 'number' && count(nodes) ? nodes : standard.limit.nodes;
-  const limits = range(sliders?.limit, standard.sliders.limit, count, count);
+  const own = ownNormals(given);
   let scales = {
     min: number(zoom?.min, standard.zoom.min, positive),
     max: number(zoom?.max, standard.zoom.max, positive),
@@ -127,14 +155,6 @@ export function resolveSettings(
   return frozenCopy<ResolvedSettings>({
     layout: {
       kind: isLayout(layout?.kind) ? layout.kind : standard.layout.kind,
-      repulsion: clamp(
-        number(layout?.repulsion, standard.layout.repulsion, notNegative),
-        repulsion,
-      ),
-      linkDistance: clamp(
-        number(layout?.linkDistance, standard.layout.linkDistance, positive),
-        linkDistance,
-      ),
       centrePull: number(
         layout?.centrePull,
         standard.layout.centrePull,
@@ -147,16 +167,34 @@ export function resolveSettings(
       ),
     },
     sliders: {
-      repulsion,
-      linkDistance,
-      // Reaches out to the limit, which holds as given.
+      textSize: range(
+        sliders?.textSize,
+        standard.sliders.textSize,
+        own.textSize ?? fontSize,
+      ),
+      linkDistance: range(
+        sliders?.linkDistance,
+        standard.sliders.linkDistance,
+        own.linkDistance,
+        notNegative,
+      ),
+      repulsion: range(
+        sliders?.repulsion,
+        standard.sliders.repulsion,
+        own.repulsion,
+        notNegative,
+      ),
       limit: {
-        min: Math.min(limits.min, most ?? limits.min),
-        max: Math.max(limits.max, most ?? limits.max),
-        step: limits.step,
+        ...range(
+          sliders?.limit,
+          standard.sliders.limit,
+          own.limit,
+          count,
+          count,
+        ),
+        normal: own.limit,
       },
     },
-    limit: { nodes: most },
     spacing: {
       aroundNode: number(
         spacing?.aroundNode,

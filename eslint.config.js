@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 /** The files of the core that every module may use. */
-const BASICS = '(types|texts|settings|cut-label)\\.js$';
+const BASICS = '(types|texts|settings|cut-label|slider-steps)\\.js$';
 
 /**
  * What the modules of `src/` may import, as the beginning of a regular
@@ -14,7 +14,7 @@ const BASICS = '(types|texts|settings|cut-label)\\.js$';
  */
 const BOUNDARIES = [
   {
-    files: ['src/core/{types,texts,settings,cut-label}.ts'],
+    files: ['src/core/{types,texts,settings,cut-label,slider-steps}.ts'],
     allowed: [`\\./${BASICS}`],
   },
   {
@@ -46,7 +46,7 @@ const BOUNDARIES = [
     files: ['src/react/*'],
     allowed: [
       '\\./',
-      '\\.\\./core/(index|types|texts|cut-label)\\.js$',
+      '\\.\\./core/(index|types|texts|cut-label|slider-steps)\\.js$',
       'react(-dom)?(/|$)',
     ],
   },
@@ -55,7 +55,7 @@ const BOUNDARIES = [
     allowed: [
       '\\./',
       '\\.\\./(?!\\.\\./|core/|3d/)',
-      '\\.\\./\\.\\./core/(index|types|texts|cut-label|data/forms)\\.js$',
+      '\\.\\./\\.\\./core/(index|types|texts|cut-label|slider-steps|data/forms)\\.js$',
       'react(-dom)?(/|$)',
     ],
   },

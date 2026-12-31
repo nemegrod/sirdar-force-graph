@@ -23,6 +23,7 @@ export function SettingsPopover({
   button,
 }: SettingsPopoverProps) {
   const { sliders } = graph.settings();
+  const { textSize, linkDistance, repulsion, limit } = sliders;
   return (
     <Popover
       id={id}
@@ -42,26 +43,35 @@ export function SettingsPopover({
         onChange={graph.setLinkLabels}
       />
       <Slider
+        label={texts.textSize}
+        read={() => graph.state().textSize}
+        range={textSize}
+        text={(value) => texts.factor(value / textSize.normal)}
+        onChange={graph.setTextSize}
+      />
+      <Slider
         label={texts.linkDistance}
-        value={state.linkDistance}
-        {...sliders.linkDistance}
+        read={() => graph.state().linkDistance}
+        range={linkDistance}
+        text={(value) => texts.factor(value / linkDistance.normal)}
         onChange={graph.setLinkDistance}
       />
       <Slider
         label={texts.repulsion}
-        value={state.repulsion}
-        {...sliders.repulsion}
+        read={() => graph.state().repulsion}
+        range={repulsion}
+        text={(value) => texts.factor(value / repulsion.normal)}
         onChange={graph.setRepulsion}
       />
-      {state.limit !== null && (
+      {state.limit !== null && limit.normal !== null && (
         <Slider
           label={texts.nodeLimit}
-          value={state.limit.nodes}
-          {...sliders.limit}
+          read={() => graph.state().limit?.nodes ?? limit.min}
+          range={{ ...limit, normal: limit.normal }}
+          text={String}
           // Nodes that come and go with every step would be of no use.
-          onChange={(value, final) => {
-            if (final) graph.setLimit(value);
-          }}
+          onRelease
+          onChange={graph.setLimit}
         />
       )}
     </Popover>

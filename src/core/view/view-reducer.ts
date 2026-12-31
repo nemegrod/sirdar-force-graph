@@ -1,5 +1,6 @@
 import type { Filter, Graph, NodeId } from '../data/graph.js';
 import { isLayout } from '../settings.js';
+import { stepOf, valueAt } from '../slider-steps.js';
 import type {
   ExpansionAnswer,
   ResolvedSettings,
@@ -64,7 +65,7 @@ class Reduction {
   }
 
   apply(state: ViewState, action: ViewAction): ViewState {
-    const { sliders, layout } = this.settings;
+    const { sliders } = this.settings;
     switch (action.type) {
       case 'selectNode':
         return {
@@ -125,8 +126,9 @@ class Reduction {
       case 'resetLayout':
         return {
           ...state,
-          linkDistance: layout.linkDistance,
-          repulsion: layout.repulsion,
+          linkDistance: sliders.linkDistance.normal,
+          repulsion: sliders.repulsion.normal,
+          textSize: null,
           pins: new Set(),
           layoutReset: state.layoutReset + 1,
           camera: { seq: state.camera.seq + 1, kind: 'fitAndFollow' },
@@ -143,6 +145,9 @@ class Reduction {
           repulsion: toStep(action.value, sliders.repulsion),
           layoutCommit: state.layoutCommit + (action.final ? 1 : 0),
         };
+      // Not part of the layout: nothing is arranged for it.
+      case 'setTextSize':
+        return { ...state, textSize: toStep(action.value, sliders.textSize) };
       case 'setLimit': {
         const { value } = action;
         return state.limit === null ||
@@ -197,8 +202,28 @@ class Reduction {
           ? startAnew(state, action.changed)
           : this.decide(startAnew(state, action.changed));
       case 'updated':
-        return state;
+        return this.intoRanges(state);
     }
+  }
+
+  /** Another range takes a value that lies outside it to its nearest end. */
+  private intoRanges(state: ViewState): ViewState {
+    const { sliders } = this.settings;
+    const into = (value: number, { min, max }: SliderRange) =>
+      Math.min(max, Math.max(min, value));
+    const linkDistance = into(state.linkDistance, sliders.linkDistance);
+    const repulsion = into(state.repulsion, sliders.repulsion);
+    const textSize =
+      state.textSize === null ? null : into(state.textSize, sliders.textSize);
+    const slid =
+      linkDistance !== state.linkDistance || repulsion !== state.repulsion;
+    return {
+      ...state,
+      linkDistance,
+      repulsion,
+      textSize,
+      layoutCommit: state.layoutCommit + (slid ? 1 : 0),
+    };
   }
 
   /**
@@ -571,10 +596,8 @@ function centreOn(state: ViewState, node: NodeId): ViewState {
   };
 }
 
-function toStep(value: number, { min, max, step }: SliderRange): number {
-  const clamped = Math.min(max, Math.max(min, value));
-  return Math.min(max, min + Math.round((clamped - min) / step) * step);
-}
+const toStep = (value: number, range: SliderRange) =>
+  valueAt(stepOf(value, range), range);
 
 /** Puts the objects of `before` in place of equal ones, up to the whole. */
 function keepSame(before: ViewState, after: ViewState): ViewState {

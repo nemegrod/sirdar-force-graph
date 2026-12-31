@@ -87,7 +87,9 @@ const link = (source: string, target: string): GraphLink => ({
   source,
   target,
 });
-const LIMIT_RANGE = { min: 3, max: 12, step: 1 };
+const limitTo = (normal: number) => ({
+  sliders: { limit: { min: 3, normal, max: 12, step: 1 } },
+});
 
 interface Section {
   readonly name: string;
@@ -250,7 +252,7 @@ const SECTIONS: readonly Section[] = [
         mark: { shape: tickedBox },
       },
     ],
-    settings: { layout: { linkDistance: 160 } },
+    settings: { sliders: { linkDistance: { normal: 160 } } },
   },
   {
     name: 'Levels',
@@ -307,7 +309,7 @@ const SECTIONS: readonly Section[] = [
       ),
       ...['Atlas', 'Novel', 'Cookbook'].map((id) => link('Library', id)),
     ],
-    settings: { limit: { nodes: 6 }, sliders: { limit: LIMIT_RANGE } },
+    settings: limitTo(6),
   },
   {
     name: 'Limit: only focus helps',
@@ -335,7 +337,7 @@ const SECTIONS: readonly Section[] = [
       link('Red gate', 'Bench'),
       link('Red gate', 'Fountain'),
     ],
-    settings: { limit: { nodes: 5 }, sliders: { limit: LIMIT_RANGE } },
+    settings: limitTo(5),
   },
   {
     name: 'Several selected nodes',

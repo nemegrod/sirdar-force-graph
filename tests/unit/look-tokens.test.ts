@@ -147,6 +147,21 @@ describe('the default look', () => {
     expect(sheet).toContain('var(--sfg-font-size, 0.75rem)');
   });
 
+  it('sizes the text of both graphs on the stage, which each takes over', () => {
+    const sized = [...rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, , body = '']) => body.includes('var(--sfgi-font-size)'))
+      .map(([, selector = '']) => selector.trim());
+    expect(sized).toContain('.sfg-stage');
+    // A size of its own on a graph or its text would hide the one of the stage.
+    const ofTheGraph =
+      /\.sfg-(svg|3d|node-label|link-label|link-mark|mark-text)\b/;
+    for (const [, selector = '', body = ''] of rules.matchAll(
+      /([^{}]+)\{([^{}]*)\}/g,
+    )) {
+      if (ofTheGraph.test(selector)) expect(body).not.toMatch(/font-size:/);
+    }
+  });
+
   it('fetches nothing', () => {
     expect(sheet).not.toMatch(/url\(|@import|image-set/);
   });

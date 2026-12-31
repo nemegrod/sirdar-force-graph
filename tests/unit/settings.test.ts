@@ -12,17 +12,15 @@ describe('the settings', () => {
     expect(rest).toEqual({
       layout: {
         kind: 'force',
-        repulsion: 300,
-        linkDistance: 80,
         centrePull: 0.05,
         repulsionReach: 600,
       },
       sliders: {
-        repulsion: { min: 50, max: 800, step: 50 },
-        linkDistance: { min: 30, max: 200, step: 10 },
-        limit: { min: 100, max: 3000, step: 100 },
+        textSize: { min: 8, normal: 12, max: 36, step: 1 },
+        linkDistance: { min: 30, normal: 80, max: 200, step: 10 },
+        repulsion: { min: 50, normal: 300, max: 800, step: 50 },
+        limit: { min: 100, normal: null, max: 3000, step: 100 },
       },
-      limit: { nodes: null },
       spacing: { aroundNode: 6, minLinkLength: 40 },
       tile: { thickness: 4 },
       zoom: { min: 0.2, max: 4, maxFit: 1.5 },
@@ -39,7 +37,7 @@ describe('the settings', () => {
 
   it('may be given in part, undefined counting as omitted', () => {
     const settings = resolveSettings({
-      layout: { kind: 'radial', repulsion: undefined },
+      layout: { kind: 'radial', centrePull: undefined },
       insets: { bottom: 88 },
       zoom: undefined,
     });
@@ -53,8 +51,6 @@ describe('the settings', () => {
 
   it.each([
     [{ layout: { kind: 'circle' } }],
-    [{ layout: { repulsion: -1 } }],
-    [{ layout: { linkDistance: 0 } }],
     [{ layout: { centrePull: NaN } }],
     [{ layout: { repulsionReach: 0 } }],
     [{ spacing: { aroundNode: -1, minLinkLength: '40' } }],
@@ -71,19 +67,21 @@ describe('the settings', () => {
     [{ labels: { maxLength: 0, hideLinkNamesBelow: -1 } }],
     [{ labels: { nodes: 'no', links: 1 } }],
     [{ insets: { top: -5, left: Infinity } }],
-    [{ sliders: { repulsion: { min: 100, max: 10, step: 1 } } }],
-    [{ sliders: { linkDistance: { min: 10, max: 100 } } }],
-    [{ sliders: { linkDistance: { min: 10, max: 100, step: 0 } } }],
-    [{ limit: { nodes: 0 } }],
-    [{ limit: { nodes: 2.5 } }],
-    [{ limit: { nodes: '20' } }],
-    [{ limit: null }],
-    [{ sliders: { limit: { min: 0, max: 100, step: 10 } } }],
+    [{ sliders: { repulsion: { min: 100, max: 10 } } }],
+    [{ sliders: { linkDistance: { min: -1, normal: 0, max: 0 } } }],
+    [{ sliders: { linkDistance: { step: 0 }, repulsion: { step: '50' } } }],
+    [{ sliders: { textSize: { min: 0, normal: NaN, max: Infinity } } }],
+    [{ sliders: { limit: { min: 0, normal: 0, max: 2.5, step: 0.5 } } }],
+    [{ sliders: { limit: { normal: '20' } } }],
+    [{ sliders: { limit: { normal: null } } }],
+    [{ sliders: { limit: null } }],
+    [{ sliders: null }],
+    // The names of before.
+    [{ layout: { linkDistance: 160, repulsion: 100 }, limit: { nodes: 20 } }],
     [{ selection: { max: 0 } }],
     [{ selection: { max: 2.5 } }],
     [{ selection: { max: '3' } }],
     [{ selection: null }],
-    [{ sliders: { limit: { min: 1, max: 100, step: 0.5 } } }],
   ])('count %o as omitted', (given) => {
     expect(resolve(given)).toEqual(resolveSettings({}));
   });
@@ -98,26 +96,55 @@ describe('the settings', () => {
     expect(tile).toEqual({ thickness: 0.5 });
   });
 
-  it('take a starting value into its slider, and not to a step', () => {
-    const { layout } = resolveSettings({
-      layout: { repulsion: 9999, linkDistance: 83 },
+  it('take each member of a slider by itself', () => {
+    const { sliders } = resolveSettings({
+      sliders: {
+        linkDistance: { normal: 100 },
+        repulsion: { max: 400, step: 0 },
+        textSize: { min: 6, normal: undefined },
+        limit: { normal: 250 },
+      },
     });
-    expect([layout.repulsion, layout.linkDistance]).toEqual([800, 83]);
-    const own = resolveSettings({
-      sliders: { linkDistance: { min: 100, max: 300, step: 20 } },
+    expect(sliders).toEqual({
+      linkDistance: { min: 30, normal: 100, max: 200, step: 10 },
+      repulsion: { min: 50, normal: 300, max: 400, step: 50 },
+      textSize: { min: 6, normal: 12, max: 36, step: 1 },
+      limit: { min: 100, normal: 250, max: 3000, step: 100 },
     });
-    expect(own.layout.linkDistance).toBe(100);
   });
 
-  it('hold a node limit as given, and its slider reaches out to it', () => {
-    const slider = (nodes: number) => {
-      const { limit, sliders } = resolveSettings({ limit: { nodes } });
-      expect(limit).toEqual({ nodes });
-      return sliders.limit;
-    };
-    expect(slider(20)).toEqual({ min: 20, max: 3000, step: 100 });
-    expect(slider(250)).toEqual({ min: 100, max: 3000, step: 100 });
-    expect(slider(5000)).toEqual({ min: 100, max: 5000, step: 100 });
+  it('reach out to a normal value given, and take a default one in', () => {
+    const distance = (given: object) =>
+      resolve({ sliders: { linkDistance: given } }).sliders.linkDistance;
+    expect(distance({ normal: 500 })).toMatchObject({ min: 30, max: 500 });
+    expect(distance({ normal: 5 })).toMatchObject({ min: 5, max: 200 });
+    expect(distance({ min: 100 })).toMatchObject({ min: 100, normal: 100 });
+    expect(distance({ min: 10, max: 60 })).toMatchObject({ normal: 60 });
+    // No range is left: both ends are the defaults, and reach out from there.
+    expect(distance({ min: 300, normal: 250, max: 100 })).toMatchObject({
+      min: 30,
+      max: 250,
+    });
+    expect(distance({ min: 300, max: 100 })).toMatchObject({
+      min: 30,
+      normal: 80,
+      max: 200,
+    });
+    expect(distance({ min: 220 })).toMatchObject({ min: 30, max: 200 });
+
+    const limit = (normal: number) =>
+      resolveSettings({ sliders: { limit: { normal } } }).sliders.limit;
+    expect(limit(20)).toMatchObject({ min: 20, normal: 20, max: 3000 });
+    expect(limit(5000)).toMatchObject({ min: 100, max: 5000 });
+  });
+
+  it('take the size of the style sheet as that of the text', () => {
+    const size = (given: object, fontSize?: number) =>
+      resolveSettings({ sliders: { textSize: given } }, fontSize).sliders
+        .textSize;
+    expect(size({}, 14).normal).toBe(14);
+    expect(size({}, 40)).toMatchObject({ normal: 40, max: 40 });
+    expect(size({ normal: 16 }, 14).normal).toBe(16);
   });
 
   it('take the most that fitting enlarges into the zoom range', () => {
@@ -127,7 +154,7 @@ describe('the settings', () => {
 
   it('are new and frozen throughout, and hold no object given', () => {
     const given = {
-      sliders: { repulsion: { min: 0, max: 10, step: 1 } },
+      sliders: { repulsion: { min: 0, normal: 5, max: 10, step: 1 } },
       texts: { gestures: ['Turn'] },
     };
     const objectsIn = (value: unknown): object[] =>

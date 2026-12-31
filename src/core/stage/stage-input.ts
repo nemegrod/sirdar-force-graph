@@ -15,12 +15,26 @@ export interface StageInput {
   readonly state: ViewState;
   readonly view: DerivedView;
   readonly settings: ResolvedSettings;
+  /** That chosen or given, in px; null: as the style sheet has it. */
+  readonly textSize: number | null;
   /** What the user can do with a node. */
   readonly actions: readonly NodeAction[];
   /** The application answers when the menu of a node is asked for. */
   readonly hasMenu: boolean;
   /** A menu is open over the graph. */
   readonly menuOpen: boolean;
+}
+
+/**
+ * Sets the size of the text on the element of a stage, whose labels and names
+ * inherit it, or leaves it to the style sheet.
+ */
+export function sizeText(
+  { style }: HTMLElement | SVGElement,
+  { textSize }: StageInput,
+): void {
+  const size = textSize === null ? '' : `${textSize}px`;
+  if (style.fontSize !== size) style.fontSize = size;
 }
 
 /** True when the two show the same nodes and links, by their ids. */

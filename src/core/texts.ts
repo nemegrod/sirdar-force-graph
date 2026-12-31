@@ -113,6 +113,7 @@ export interface GraphTexts {
   readonly only2D: string;
   readonly nodeLabels: string;
   readonly linkLabels: string;
+  readonly textSize: string;
   readonly linkDistance: string;
   readonly repulsion: string;
   readonly layout: string;
@@ -126,6 +127,8 @@ export interface GraphTexts {
   readonly layoutGroupedLine: string;
   readonly resetLayout: string;
   readonly resetLayoutLine: string;
+  /** A slider's value as a factor of its normal one. */
+  readonly factor: (value: number) => string;
 
   // The node limit
   /** The reason of a node that the limit leaves out. */
@@ -307,6 +310,7 @@ export const DEFAULT_TEXTS: GraphTexts = {
   only2D: 'For the 2D graph only: 3D has the force layout',
   nodeLabels: 'Node labels',
   linkLabels: 'Link labels',
+  textSize: 'Text size',
   linkDistance: 'Link distance',
   repulsion: 'Repulsion',
   layout: 'Layout',
@@ -321,6 +325,7 @@ export const DEFAULT_TEXTS: GraphTexts = {
   layoutGroupedLine: 'One cluster for each group.',
   resetLayout: 'Reset layout',
   resetLayoutLine: 'Arrange again and release all pins.',
+  factor: (value) => `${Number(value.toFixed(2))}×`,
 
   reasonLimit: 'Over the limit',
   limitCount: (shown, all) => `Limit: ${shown} of ${nodesOf(all)}`,

@@ -9,7 +9,7 @@ import { NO_FILTER, readFilter, sameFilter } from './data/filter.js';
 import type { Filter, Graph, NodeId } from './data/graph.js';
 import { ModeSwitch } from './mode.js';
 import { searchNodes } from './data/search-nodes.js';
-import { resolveSettings } from './settings.js';
+import { DEFAULT_SETTINGS, givenNormals, resolveSettings } from './settings.js';
 import type { HoverContent } from './stage/marks.js';
 import type { CreateStage3D } from './stage/stage-3d.js';
 import type { StageInput } from './stage/stage-input.js';
@@ -17,6 +17,7 @@ import type { NodeAction } from './texts.js';
 import type {
   GraphNode,
   GraphOptions,
+  GraphSettings,
   GraphState,
   HiddenReason,
   Insets,
@@ -57,6 +58,8 @@ export interface StoreHost {
   draw(this: void, input: StageInput, create3D: CreateStage3D | null): void;
   /** Pins a node where it stands in the graph in view. */
   pin(this: void, node: NodeId): void;
+  /** The size of the text in px, as the style sheet has it. */
+  fontSize(this: void): number;
   /** Ends the graph with an exception. */
   fail(this: void, error: unknown): void;
 }
@@ -72,6 +75,8 @@ export class GraphStore {
   private readonly host: StoreHost;
   private options: GraphOptions;
   private resolved: ResolvedSettings;
+  /** That of the style sheet, as it was last read. */
+  private fontSize = DEFAULT_SETTINGS.sliders.textSize.normal;
   private intake: Intake;
   private graph: Graph;
   private filter: Filter = NO_FILTER;
@@ -140,6 +145,7 @@ export class GraphStore {
 
   /** Asks the application's filter for the first time. */
   begin(): void {
+    this.readFontSize();
     this.askFilter();
     // So that the first state is cut already.
     if (this.view.limit !== null) this.dispatch({ type: 'dataChanged' });
@@ -149,6 +155,7 @@ export class GraphStore {
   /** Takes over the members given, as one change. */
   update(changes: Partial<GraphOptions>): void {
     if (this.ended) return;
+    this.readFontSize();
     const before = this.options;
     const {
       nodes = before.nodes,
@@ -163,7 +170,7 @@ export class GraphStore {
     if ((after.status ?? 'ready') === 'ready') this.ready = true;
 
     const unlimited = this.view.limit === null;
-    if (after.settings !== before.settings) this.takeSettings();
+    if (after.settings !== before.settings) this.takeSettings(before.settings);
     const redelivered = nodes !== before.nodes || links !== before.links;
     // Another order of the nodes was passed over while there was no limit.
     if (redelivered || (unlimited && this.view.limit !== null)) this.takeData();
@@ -179,8 +186,29 @@ export class GraphStore {
     this.schedule();
   }
 
+  /**
+   * What 1x of the text size is can come from the style sheet, and nothing tells
+   * when that changes. So it is read when something is done that depends on it.
+   * True when it is another.
+   */
+  private readFontSize(): boolean {
+    const size = this.host.fontSize();
+    if (size === this.fontSize) return false;
+    this.fontSize = size;
+    this.resolved = resolveSettings(this.options.settings, size);
+    this.dirty = true;
+    this.schedule();
+    return true;
+  }
+
   dispatch(action: ViewAction): void {
     if (this.ended) return;
+    if (
+      (action.type === 'setTextSize' || action.type === 'resetLayout') &&
+      this.readFontSize()
+    ) {
+      this.dispatch({ type: 'updated' });
+    }
     const before = this.view;
     this.view = viewReducer(
       this.graph,
@@ -203,6 +231,7 @@ export class GraphStore {
   /** The same object until something in it, or in a node's state, is another. */
   state(): GraphState {
     const { view, filter, resolved, options } = this;
+    const { textSize, linkDistance, repulsion } = resolved.sliders;
     const {
       reasonRemoved,
       reasonNotInFocus,
@@ -232,6 +261,10 @@ export class GraphStore {
       view.layout,
       view.linkDistance,
       view.repulsion,
+      view.textSize,
+      textSize.normal,
+      linkDistance.normal,
+      repulsion.normal,
       view.nodeLabels,
       view.linkLabels,
       view.notice,
@@ -410,6 +443,7 @@ export class GraphStore {
 
   open(part: OpenPart): void {
     if (this.ended) return;
+    if (this.readFontSize()) this.dispatch({ type: 'updated' });
     if (part.kind === 'menu' && !this.graph.nodes.has(part.node)) return;
     if (samePart(this.part, part)) return;
     this.cancelExpansion();
@@ -586,6 +620,7 @@ export class GraphStore {
         state: view,
         view: this.derive(),
         settings: resolved,
+        textSize: view.textSize ?? givenNormals(this.options.settings).textSize,
         actions: this.actions(),
         hasMenu: this.options.onNodeMenu !== undefined,
         menuOpen:
@@ -629,6 +664,7 @@ export class GraphStore {
 
   private describe(): GraphState {
     const { view, graph, intake } = this;
+    const { textSize, linkDistance, repulsion } = this.resolved.sliders;
     const { ignored } = intake;
     Object.freeze(ignored.nodes);
     Object.freeze(ignored.links);
@@ -671,6 +707,12 @@ export class GraphStore {
       layout: view.layout,
       linkDistance: view.linkDistance,
       repulsion: view.repulsion,
+      textSize: view.textSize ?? textSize.normal,
+      normal: Object.freeze({
+        textSize: textSize.normal,
+        linkDistance: linkDistance.normal,
+        repulsion: repulsion.normal,
+      }),
       nodeLabels: view.nodeLabels,
       linkLabels: view.linkLabels,
       zoom: Object.freeze({ ...this.zoom }),
@@ -722,13 +764,21 @@ export class GraphStore {
     return [{ kind, text }];
   }
 
-  private takeSettings(): void {
-    const before = startingValues(this.resolved);
-    this.resolved = resolveSettings(this.options.settings);
+  /** What the application starts with anew replaces the choice of the user. */
+  private takeSettings(given: GraphSettings | undefined): void {
+    const before = {
+      ...startingValues(this.resolved),
+      ...givenNormals(given),
+    };
+    const { settings } = this.options;
+    this.resolved = resolveSettings(settings, this.fontSize);
     const now = startingValues(this.resolved);
+    // Not by the values in force, which may only have moved with a range.
+    const after = { ...now, ...givenNormals(settings) };
     const changed = Object.fromEntries(
       Object.entries(now).filter(
-        ([key, value]) => before[key as keyof StartingValues] !== value,
+        ([key]) =>
+          before[key as keyof typeof now] !== after[key as keyof typeof now],
       ),
     ) as StartingValues;
     if (Object.keys(changed).length > 0) {
@@ -815,15 +865,17 @@ function nextTurn(run: () => void): void {
 function startingValues({
   layout,
   labels,
-  limit,
+  sliders,
 }: ResolvedSettings): Required<StartingValues> {
   return {
     layout: layout.kind,
-    linkDistance: layout.linkDistance,
-    repulsion: layout.repulsion,
+    linkDistance: sliders.linkDistance.normal,
+    repulsion: sliders.repulsion.normal,
+    // The choice of the user goes; what is given is in force without it.
+    textSize: null,
     nodeLabels: labels.nodes,
     linkLabels: labels.links,
-    limit: limit.nodes,
+    limit: sliders.limit.normal,
   };
 }
 

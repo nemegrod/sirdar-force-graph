@@ -100,7 +100,7 @@ describe('the state', () => {
 
   it('keeps a selected node that one update hides only halfway', async () => {
     const { graph } = await open({
-      settings: { selection: { max: 3 }, limit: { nodes: 3 } },
+      settings: { selection: { max: 3 }, sliders: { limit: { normal: 3 } } },
     });
     graph.selectNodes(['mixer', 'cooler']);
     const { nodes } = bakery();
@@ -251,6 +251,33 @@ describe('commands', () => {
     });
     await settled();
     expect(svg().getAttribute('class')).toContain('is-labels-hidden');
+  });
+
+  it('starts anew at another normal value, and keeps a choice in the range', async () => {
+    const { graph } = await open();
+    const give = (linkDistance: object, repulsion = {}) =>
+      graph.update({ settings: { sliders: { linkDistance, repulsion } } });
+    graph.setLinkDistance(150);
+    graph.setRepulsion(500);
+
+    // Another range alone, though it moves what 1x is.
+    give({ min: 100 });
+    expect(graph.state()).toMatchObject({
+      linkDistance: 150,
+      repulsion: 500,
+      normal: { textSize: 12, linkDistance: 100, repulsion: 300 },
+    });
+    give({ max: 120 });
+    expect(graph.state().linkDistance).toBe(120);
+
+    give({ min: 35, normal: 100, max: 400, step: 50 });
+    expect(graph.state()).toMatchObject({ linkDistance: 100, repulsion: 500 });
+    graph.setLinkDistance(130);
+    expect(graph.state().linkDistance).toBe(150);
+    graph.setLinkDistance(1);
+    expect(graph.state().linkDistance).toBe(35);
+    graph.resetLayout();
+    expect(graph.state()).toMatchObject({ linkDistance: 100, repulsion: 300 });
   });
 });
 

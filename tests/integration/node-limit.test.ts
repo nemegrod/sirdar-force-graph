@@ -28,7 +28,7 @@ const limited = (
   options: Partial<GraphOptions> = {},
 ): Partial<GraphOptions> => ({
   ...fifty(),
-  settings: { limit: { nodes: 20 } },
+  settings: { sliders: { limit: { normal: 20 } } },
   ...options,
 });
 const span = (first: number, last: number) =>
@@ -78,7 +78,7 @@ describe('a graph with a node limit', () => {
     expect(graph.state()).toMatchObject({ limit: null, nodes: { shown: 50 } });
     // Another order while there is no limit counts once there is one.
     graph.update({ nodes, links });
-    graph.update({ settings: { limit: { nodes: 3 } } });
+    graph.update({ settings: { sliders: { limit: { normal: 3 } } } });
     await settled();
     expect(names()).toEqual(span(0, 2));
   });
@@ -135,7 +135,7 @@ describe('a graph with a node limit', () => {
 
   it('counts anew whom an expansion hides when the selection is another', async () => {
     const { graph } = await open(
-      limited({ settings: { limit: { nodes: 14 } } }),
+      limited({ settings: { sliders: { limit: { normal: 14 } } } }),
     );
     graph.expand('n13');
     expect(graph.state().expansion).toMatchObject({ fits: 10 });

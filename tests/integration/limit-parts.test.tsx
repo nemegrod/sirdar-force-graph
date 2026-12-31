@@ -13,7 +13,7 @@ const limited = (
   more: Partial<ForceGraphProps> = {},
 ): Partial<ForceGraphProps> => ({
   ...fifty(),
-  settings: { limit: { nodes } },
+  settings: { sliders: { limit: { normal: nodes } } },
   ...more,
 });
 const pills = () =>
@@ -56,20 +56,26 @@ describe('the status row and the slider', () => {
     const slider = screen.getByRole<HTMLInputElement>('slider', {
       name: 'Node limit',
     });
-    expect([slider.min, slider.max, slider.value]).toEqual([
-      '20',
-      '3000',
-      '20',
-    ]);
-    fireEvent.input(slider, { target: { value: '120' } });
+    const spoken = () => slider.getAttribute('aria-valuetext');
+    expect([slider.value, spoken()]).toEqual(['0', '20']);
+    // Steps of 100 from 20 on.
+    fireEvent.input(slider, { target: { value: '1' } });
     await flush();
-    expect(slider.value).toBe('120');
+    expect([slider.value, spoken()]).toEqual(['1', '120']);
     expect(graph.state().limit?.nodes).toBe(20);
     fireEvent(slider, new Event('change', { bubbles: true }));
     await flush();
     expect(graph.state().limit).toEqual({ nodes: 120, over: 0 });
     expect(pills()).toEqual([]);
-    expect(slider.value).toBe('120');
+    expect(spoken()).toBe('120');
+
+    // Between two stops: the number is the true one.
+    await command(() => graph.setLimit(37));
+    expect([slider.value, spoken()]).toEqual(['0', '37']);
+    fireEvent.input(slider, { target: { value: '1' } });
+    fireEvent.input(slider, { target: { value: '0' } });
+    await flush();
+    expect(spoken()).toBe('37');
   });
 
   it('are as they were without a limit', async () => {
@@ -81,7 +87,7 @@ describe('the status row and the slider', () => {
     expect(pills()).toEqual(['1 hidden']);
     fireEvent.click(viewButton('Settings'));
     await flush();
-    expect(screen.getAllByRole('slider')).toHaveLength(2);
+    expect(screen.getAllByRole('slider')).toHaveLength(3);
     await command(() => graph.expand('n13'));
     expect(question()).toBeNull();
   });
@@ -163,7 +169,7 @@ describe('the question', () => {
     const { graph } = await show(
       limited(20, {
         settings: {
-          limit: { nodes: 20 },
+          sliders: { limit: { normal: 20 } },
           labels: { maxLength: 2 },
           texts: { limitQuestion: (name) => `Expand ${name} nu?` },
         },

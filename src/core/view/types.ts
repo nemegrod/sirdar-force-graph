@@ -59,6 +59,8 @@ export interface ViewState {
   readonly layout: LayoutKind;
   readonly linkDistance: number;
   readonly repulsion: number;
+  /** In px; null until one is chosen: as the style sheet has it. */
+  readonly textSize: number | null;
   /** Rises when a slider value is final. */
   readonly layoutCommit: number;
   /** Rises when the layout is reset. */
@@ -147,7 +149,7 @@ export type ViewAction =
       /** False while the slider is still moving. */
       readonly final: boolean;
     }
-  | { readonly type: 'setLimit'; readonly value: number }
+  | { readonly type: 'setLimit' | 'setTextSize'; readonly value: number }
   | { readonly type: 'answerExpansion'; readonly answer: ExpansionAnswer }
   | { readonly type: 'dismissNotice'; readonly seq: number }
   | {
@@ -173,6 +175,7 @@ export type StartingValues = Partial<
     | 'layout'
     | 'linkDistance'
     | 'repulsion'
+    | 'textSize'
     | 'nodeLabels'
     | 'linkLabels'
     | 'limit'

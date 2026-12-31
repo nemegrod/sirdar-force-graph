@@ -41,6 +41,11 @@ describe('nodeReach and nodeExtent', () => {
     expect(nodeExtent(node, 'a'.repeat(99), [], text).left).toBe(
       (25 * 6.5) / 2,
     );
+    // The lower side follows the height of the label.
+    expect(nodeExtent(node, 'a', [], wide)).toMatchObject({
+      top: 38,
+      bottom: 51,
+    });
     // One loop stands over the node and reaches 28 px beyond it.
     expect(nodeExtent(node, 'a', [null], text).top).toBeGreaterThanOrEqual(
       22 + 28,

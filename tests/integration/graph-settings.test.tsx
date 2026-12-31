@@ -24,6 +24,13 @@ const toggle = (name: string) =>
 const slider = (name: string) =>
   screen.getByRole<HTMLInputElement>('slider', { name });
 
+/** The value as text beside the label, and as it is spoken. */
+const told = (name: string) => [
+  slider(name).closest('.sfg-slider')!.querySelector('.sfg-slider-value')!
+    .textContent,
+  slider(name).getAttribute('aria-valuetext'),
+];
+
 describe('the settings popover', () => {
   it('holds two switches and two sliders, the first switch focused', async () => {
     await show();
@@ -36,13 +43,21 @@ describe('the settings popover', () => {
     expect(document.activeElement).toBe(toggle('Node labels'));
     expect(toggle('Node labels').checked).toBe(true);
     expect(toggle('Link labels').checked).toBe(false);
-    expect(slider('Link distance').value).toBe('80');
+    const names = [...document.querySelectorAll('.sfg-slider label')];
+    expect(names.map((name) => name.textContent)).toEqual([
+      'Text size',
+      'Link distance',
+      'Repulsion',
+    ]);
+    expect(told('Text size')).toEqual(['1×', '1×']);
+    expect(told('Link distance')).toEqual(['1×', '1×']);
     expect([
       slider('Repulsion').min,
       slider('Repulsion').max,
       slider('Repulsion').step,
       slider('Repulsion').value,
-    ]).toEqual(['50', '800', '50', '300']);
+      // From 50 to 800 in steps of 50, and 300 is the fifth of them.
+    ]).toEqual(['0', '15', '1', '5']);
   });
 
   it('changes the graph and stays open', async () => {
@@ -53,14 +68,62 @@ describe('the settings popover', () => {
     expect(toggle('Link labels').checked).toBe(true);
     expect(view.graph.state().linkLabels).toBe(true);
 
-    fireEvent.input(slider('Link distance'), { target: { value: '150' } });
-    expect(slider('Link distance').value).toBe('150');
+    fireEvent.input(slider('Link distance'), { target: { value: '12' } });
+    expect(slider('Link distance').value).toBe('12');
     await flush();
     expect(view.graph.state().linkDistance).toBe(150);
-    expect(slider('Link distance').value).toBe('150');
+    expect(slider('Link distance').value).toBe('12');
+    expect(told('Link distance')).toEqual(['1.88×', '1.88×']);
     fireEvent(slider('Link distance'), new Event('change', { bubbles: true }));
     await flush();
     expect(settingsDialog()).not.toBeNull();
+  });
+
+  it('sizes the text of the graph while the thumb moves', async () => {
+    const view = await show();
+    await openSettings();
+    // From 8 px in steps of 1, so that 36 px is the last.
+    fireEvent.input(slider('Text size'), { target: { value: '28' } });
+    await flush();
+    expect(told('Text size')).toEqual(['3×', '3×']);
+    expect(view.graph.state().textSize).toBe(36);
+    const svg = document.querySelector<SVGElement>('.sfg-svg')!;
+    expect(svg.style.fontSize).toBe('36px');
+    expect(settingsDialog()!.getAttribute('style') ?? '').not.toContain('font');
+  });
+
+  it('shows the size that the graph has, also when it took another', async () => {
+    const sheet = document.createElement('style');
+    const variable = (px: number) => {
+      sheet.textContent = `.sfg-stage { font-size: ${px}px }`;
+    };
+    document.head.append(sheet);
+    variable(12.8);
+    const { graph } = await show();
+    await openSettings();
+    const last = slider('Text size').max;
+    const slide = async (value: string) => {
+      fireEvent.input(slider('Text size'), { target: { value } });
+      await flush();
+    };
+    // Changed with no render: the slider still counts from 12.8 px.
+    variable(16);
+    await slide('20');
+    expect(graph.state().textSize).toBe(28);
+    expect(told('Text size')).toEqual(['1.75×', '1.75×']);
+    act(() => graph.resetLayout());
+    await flush();
+    expect(told('Text size')).toEqual(['1×', '1×']);
+
+    // It may even stay what it was.
+    await slide(last);
+    expect(graph.state().textSize).toBe(36);
+    variable(12.8);
+    await slide(String(Number(slider('Text size').max) - 1));
+    expect(told('Text size')[0]).toBe(
+      `${Number((graph.state().textSize / 12.8).toFixed(2))}×`,
+    );
+    sheet.remove();
   });
 
   it('takes its ranges and words from the settings, also later', async () => {
@@ -68,11 +131,27 @@ describe('the settings popover', () => {
     await openSettings();
     await view.set({
       settings: {
-        sliders: { repulsion: { min: 100, max: 500, step: 100 } },
+        sliders: {
+          linkDistance: { min: 35, normal: 100, max: 400, step: 50 },
+          repulsion: { min: 100, max: 500, step: 100 },
+        },
         texts: { repulsion: 'Push' },
       },
     });
-    expect([slider('Push').min, slider('Push').max]).toEqual(['100', '500']);
+    expect([slider('Push').max, slider('Push').value]).toEqual(['4', '2']);
+    // 35, 50, 100, which is 1x, and 150.
+    const values = [];
+    for (const value of ['0', '1', '3', '2']) {
+      fireEvent.input(slider('Link distance'), { target: { value } });
+      await flush();
+      values.push([view.graph.state().linkDistance, told('Link distance')[0]]);
+    }
+    expect(values).toEqual([
+      [35, '0.35×'],
+      [50, '0.5×'],
+      [150, '1.5×'],
+      [100, '1×'],
+    ]);
   });
 
   it('closes on its button, on Escape, outside and for a menu', async () => {

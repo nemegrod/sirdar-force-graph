@@ -36,6 +36,7 @@ const node = (x: number, y: number, z: number): FitNode => ({
   at: new Vector3(x, y, z),
   body: 12,
   labelWidth: 60,
+  labelHeight: 16,
   loops: false,
 });
 
@@ -135,6 +136,14 @@ describe('fit and centre', () => {
       expect(Math.abs(x - 500)).toBeLessThan(region.width / 2);
       expect(Math.abs(y - 320)).toBeLessThan(region.height / 2);
     }
+  });
+
+  it('takes in the labels at their height', () => {
+    const nodes = [node(0, 200, 0), node(0, -200, 0)];
+    const high = nodes.map((each) => ({ ...each, labelHeight: 48 }));
+    const scale = (of: readonly FitNode[]) =>
+      fitView(frontView(), of, frame, region, zoom).k;
+    expect(scale(high)).toBeLessThan(scale(nodes));
   });
 
   it('takes 150 % for a small graph and 20 % for one that cannot fit', () => {

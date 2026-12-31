@@ -170,8 +170,14 @@ export interface LinkMark {
 
 export type LayoutKind = 'force' | 'layered' | 'radial' | 'grouped';
 
-export interface SliderRange {
+/** In the quantity that the slider steers. */
+export interface SliderRange<Normal = number> {
   readonly min: number;
+  /**
+   * The value at the start, shown as 1x, and what "Reset layout" returns to.
+   * The steps count from it, both ways.
+   */
+  readonly normal: Normal;
   readonly max: number;
   readonly step: number;
 }
@@ -189,32 +195,32 @@ export interface ResolvedSettings {
   readonly layout: {
     /** The layout at the start; `force`. */
     readonly kind: LayoutKind;
-    /** How strongly nodes push each other away at the start; 300. */
-    readonly repulsion: number;
-    /** The distance in px between linked nodes at the start; 80. */
-    readonly linkDistance: number;
     /** How strongly nodes are drawn to the middle; 0.05. */
     readonly centrePull: number;
     /** The distance in px beyond which nodes do not push each other; 600. */
     readonly repulsionReach: number;
   };
   readonly sliders: {
-    /** 50 to 800 in steps of 50. */
-    readonly repulsion: SliderRange;
-    /** 30 to 200 in steps of 10. */
+    /**
+     * The size of the text in the graph in px, in 2D at 100 % zoom; 8 to 36 in
+     * steps of 1. `normal` is what `--sfg-font-size` gives, unless one is given.
+     */
+    readonly textSize: SliderRange;
+    /**
+     * The distance in px between linked nodes; 30 to 200 in steps of 10,
+     * normally 80.
+     */
     readonly linkDistance: SliderRange;
     /**
-     * 100 to 3000 in steps of 100, all of them whole numbers. It reaches out to
-     * a `limit.nodes` outside it.
+     * How strongly nodes push each other away; 50 to 800 in steps of 50,
+     * normally 300.
      */
-    readonly limit: SliderRange;
-  };
-  readonly limit: {
+    readonly repulsion: SliderRange;
     /**
-     * The most nodes that are shown at the start, a whole number from 1. Null,
-     * which is the default: no limit.
+     * The most nodes that are shown, in whole numbers; 100 to 3000 in steps of
+     * 100. `normal` is null, which is no limit, unless one is given.
      */
-    readonly nodes: number | null;
+    readonly limit: SliderRange<number | null>;
   };
   readonly spacing: {
     /** The room in px that a node keeps free around itself; 6. */
@@ -254,12 +260,19 @@ export interface ResolvedSettings {
   readonly texts: GraphTexts;
 }
 
-type Optional<T> = { readonly [K in keyof T]?: T[K] | undefined };
+export type Optional<T> = { readonly [K in keyof T]?: T[K] | undefined };
 
-/** Every setting is optional by itself; a slider range is given whole. */
+/** Every setting is optional by itself, as is each member of a slider. */
 export type GraphSettings = {
-  readonly [K in keyof ResolvedSettings]?:
+  readonly [K in Exclude<keyof ResolvedSettings, 'sliders'>]?:
     Optional<ResolvedSettings[K]> | undefined;
+} & {
+  readonly sliders?:
+    | {
+        readonly [S in keyof ResolvedSettings['sliders']]?:
+          Optional<SliderRange<number | null>> | undefined;
+      }
+    | undefined;
 };
 
 /**
@@ -337,6 +350,14 @@ export interface GraphState {
   readonly layout: LayoutKind;
   readonly linkDistance: number;
   readonly repulsion: number;
+  /** The size of the text in the graph, in px. */
+  readonly textSize: number;
+  /** What 1x of the sliders is. */
+  readonly normal: {
+    readonly textSize: number;
+    readonly linkDistance: number;
+    readonly repulsion: number;
+  };
   readonly nodeLabels: boolean;
   readonly linkLabels: boolean;
   readonly zoom: { readonly atMin: boolean; readonly atMax: boolean };
@@ -501,6 +522,8 @@ export interface ForceGraphHandle {
   /** `final` is false while a slider moves, and true when omitted. */
   setLinkDistance(this: void, value: number, final?: boolean): void;
   setRepulsion(this: void, value: number, final?: boolean): void;
+  /** In px. Moves no node; `final` is there as with the others. */
+  setTextSize(this: void, value: number, final?: boolean): void;
   /** A whole number from 1; nothing without a limit in force. */
   setLimit(this: void, nodes: number): void;
   setNodeLabels(this: void, on: boolean): void;
