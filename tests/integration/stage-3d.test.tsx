@@ -1115,6 +1115,27 @@ describe('links, arrows and their names', () => {
     expect(last().cones).toHaveLength(input().view.shownLinks.length);
   });
 
+  it('are fitted with the height of the text that is set', async () => {
+    // One large node, so that its label below it is what limits the fit.
+    const one = { nodes: [{ id: 'a', size: 60 }], links: [] };
+    const { page, last, controller } = await enter(one, {
+      settings: { zoom: { max: 20, maxFit: 20 } },
+    });
+    await waitFor(
+      () => expect(controller().engine.running).toBe(false),
+      LOADED,
+    );
+    const fitted = async (size: number) => {
+      act(() => page.graph.setTextSize(size));
+      await frame();
+      act(() => page.graph.fit());
+      await frame();
+      return last().view.k;
+    };
+    const small = await fitted(12);
+    expect(await fitted(36)).toBeLessThan(small);
+  });
+
   it('have the size of text that is set, and nothing moves for it', async () => {
     const { page, last, controller, picture } = await enter(declared());
     const seen = () => {
