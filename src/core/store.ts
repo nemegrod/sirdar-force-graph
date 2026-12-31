@@ -9,7 +9,7 @@ import { NO_FILTER, readFilter, sameFilter } from './data/filter.js';
 import type { Filter, Graph, NodeId } from './data/graph.js';
 import { ModeSwitch } from './mode.js';
 import { searchNodes } from './data/search-nodes.js';
-import { resolveSettings } from './settings.js';
+import { givenNormals, resolveSettings } from './settings.js';
 import type { HoverContent } from './stage/marks.js';
 import type { CreateStage3D } from './stage/stage-3d.js';
 import type { StageInput } from './stage/stage-input.js';
@@ -17,6 +17,7 @@ import type { NodeAction } from './texts.js';
 import type {
   GraphNode,
   GraphOptions,
+  GraphSettings,
   GraphState,
   HiddenReason,
   Insets,
@@ -163,7 +164,7 @@ export class GraphStore {
     if ((after.status ?? 'ready') === 'ready') this.ready = true;
 
     const unlimited = this.view.limit === null;
-    if (after.settings !== before.settings) this.takeSettings();
+    if (after.settings !== before.settings) this.takeSettings(before.settings);
     const redelivered = nodes !== before.nodes || links !== before.links;
     // Another order of the nodes was passed over while there was no limit.
     if (redelivered || (unlimited && this.view.limit !== null)) this.takeData();
@@ -203,6 +204,7 @@ export class GraphStore {
   /** The same object until something in it, or in a node's state, is another. */
   state(): GraphState {
     const { view, filter, resolved, options } = this;
+    const { textSize, linkDistance, repulsion } = resolved.sliders;
     const {
       reasonRemoved,
       reasonNotInFocus,
@@ -232,6 +234,9 @@ export class GraphStore {
       view.layout,
       view.linkDistance,
       view.repulsion,
+      textSize.normal,
+      linkDistance.normal,
+      repulsion.normal,
       view.nodeLabels,
       view.linkLabels,
       view.notice,
@@ -629,6 +634,7 @@ export class GraphStore {
 
   private describe(): GraphState {
     const { view, graph, intake } = this;
+    const { textSize, linkDistance, repulsion } = this.resolved.sliders;
     const { ignored } = intake;
     Object.freeze(ignored.nodes);
     Object.freeze(ignored.links);
@@ -671,6 +677,11 @@ export class GraphStore {
       layout: view.layout,
       linkDistance: view.linkDistance,
       repulsion: view.repulsion,
+      normal: Object.freeze({
+        textSize: textSize.normal,
+        linkDistance: linkDistance.normal,
+        repulsion: repulsion.normal,
+      }),
       nodeLabels: view.nodeLabels,
       linkLabels: view.linkLabels,
       zoom: Object.freeze({ ...this.zoom }),
@@ -722,13 +733,21 @@ export class GraphStore {
     return [{ kind, text }];
   }
 
-  private takeSettings(): void {
-    const before = startingValues(this.resolved);
-    this.resolved = resolveSettings(this.options.settings);
+  /** What the application starts with anew replaces the choice of the user. */
+  private takeSettings(given: GraphSettings | undefined): void {
+    const before = {
+      ...startingValues(this.resolved),
+      ...givenNormals(given),
+    };
+    const { settings } = this.options;
+    this.resolved = resolveSettings(settings);
     const now = startingValues(this.resolved);
+    // Not by the values in force, which may only have moved with a range.
+    const after = { ...now, ...givenNormals(settings) };
     const changed = Object.fromEntries(
       Object.entries(now).filter(
-        ([key, value]) => before[key as keyof StartingValues] !== value,
+        ([key]) =>
+          before[key as keyof typeof now] !== after[key as keyof typeof now],
       ),
     ) as StartingValues;
     if (Object.keys(changed).length > 0) {
@@ -815,15 +834,15 @@ function nextTurn(run: () => void): void {
 function startingValues({
   layout,
   labels,
-  limit,
+  sliders,
 }: ResolvedSettings): Required<StartingValues> {
   return {
     layout: layout.kind,
-    linkDistance: layout.linkDistance,
-    repulsion: layout.repulsion,
+    linkDistance: sliders.linkDistance.normal,
+    repulsion: sliders.repulsion.normal,
     nodeLabels: labels.nodes,
     linkLabels: labels.links,
-    limit: limit.nodes,
+    limit: sliders.limit.normal,
   };
 }
 

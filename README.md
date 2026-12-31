@@ -117,7 +117,8 @@ export function MyGraph() {
         nodes={nodes}
         links={links}
         settings={{
-          layout: { kind: 'force', repulsion: 300 },
+          layout: { kind: 'force' },
+          sliders: { repulsion: { normal: 300 } },
           insets: { bottom: 88 },
           texts: { graphName: 'My graph', focus: 'Focus' },
         }}
@@ -514,7 +515,7 @@ const links = nodes.slice(1).map(({ id }) => ({ source: 'n0', target: id }));
 const graph = createForceGraph(document.querySelector('#graph')!, {
   nodes,
   links,
-  settings: { limit: { nodes: 20 } },
+  settings: { sliders: { limit: { normal: 20 } } },
 });
 graph.state().limit; // { nodes: 20, over: 30 }
 ```
@@ -525,7 +526,7 @@ graph.state().limit; // { nodes: 20, over: 30 }
 
 **What is left out** is counted in `state().limit.over`, and each such node has the reason "Over the limit" in `node(id).reasons`. Search finds it, and "Show it" shows it: when there is no room, the last node in the order gives way.
 
-**In React** the row at the top tells how many of how many nodes are shown, and the settings have a slider "Node limit", with the range `sliders.limit`. Its steps count from the lower end of the range, so choose a `limit.nodes` that is one of them.
+**In React** the row at the top tells how many of how many nodes are shown, and the settings have a slider "Node limit", with the range and steps of `sliders.limit`. It shows the number itself, and the graph changes when the slider is let go. `sliders.limit.normal` alone turns the limit on; without it there is neither limit nor slider. "Reset layout" leaves the limit as it is.
 
 **An expansion that would pass the limit asks first.** `ForceGraph` puts the question in the middle of the graph. Nothing changes until it is answered.
 
@@ -641,31 +642,51 @@ Several links between two nodes, and links from a node to itself, are drawn apar
 
 ### Settings
 
-Every setting is optional by itself, except that a slider range is given whole. A value that makes no sense counts as omitted.
+Every setting is optional by itself, and so is each member of a slider. A value that makes no sense counts as omitted.
 
-| Setting                                                      | Default                              | Meaning                                                                                                     |
-| ------------------------------------------------------------ | ------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| `layout.kind`                                                | `'force'`                            | The layout at the start; also `'layered'`, `'radial'`, `'grouped'`                                          |
-| `layout.repulsion`                                           | `300`                                | How strongly nodes push each other away at the start                                                        |
-| `layout.linkDistance`                                        | `80`                                 | The distance in px between linked nodes at the start                                                        |
-| `layout.centrePull`                                          | `0.05`                               | How strongly nodes are drawn to the middle                                                                  |
-| `layout.repulsionReach`                                      | `600`                                | The distance in px beyond which nodes do not push each other                                                |
-| `sliders.repulsion`                                          | `{ min: 50, max: 800, step: 50 }`    | The range of the slider "Repulsion"                                                                         |
-| `sliders.linkDistance`                                       | `{ min: 30, max: 200, step: 10 }`    | The range of the slider "Link distance"                                                                     |
-| `limit.nodes`                                                | None                                 | The most nodes that are shown, a whole number from 1; see [Many nodes](#many-nodes)                         |
-| `sliders.limit`                                              | `{ min: 100, max: 3000, step: 100 }` | The range of the slider "Node limit", in whole numbers from 1. It reaches out to a `limit.nodes` outside it |
-| `spacing.aroundNode`                                         | `6`                                  | The room in px that a node keeps free around itself                                                         |
-| `spacing.minLinkLength`                                      | `40`                                 | The least length of line in px between two linked nodes                                                     |
-| `tile.thickness`                                             | `4`                                  | The thickness in px, at 100 % zoom, of the tile that a picture is in 3D                                     |
-| `zoom.min`, `zoom.max`                                       | `0.2`, `4`                           | The range of the zoom; 1 is 100 %                                                                           |
-| `zoom.maxFit`                                                | `1.5`                                | The most that fitting enlarges                                                                              |
-| `selection.max`                                              | `1`                                  | The most nodes that can be selected at once; see [Several selected nodes](#several-selected-nodes)          |
-| `labels.maxLength`                                           | `24`                                 | The characters after which a text on the graph is cut                                                       |
-| `labels.hideLinkNamesBelow`                                  | `0.6`                                | The zoom below which text is hidden in 2D                                                                   |
-| `labels.nodes`                                               | `true`                               | Whether node labels show at the start                                                                       |
-| `labels.links`                                               | `false`                              | Whether link names show at the start                                                                        |
-| `insets.top`, `insets.right`, `insets.bottom`, `insets.left` | `0`                                  | Room in px for your own panels over the graph; the cards and "Fit" stay clear of it                         |
-| `texts`                                                      | English                              | See [Texts](#texts)                                                                                         |
+| Setting                                                      | Default                                        | Meaning                                                                                                 |
+| ------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `layout.kind`                                                | `'force'`                                      | The layout at the start; also `'layered'`, `'radial'`, `'grouped'`                                      |
+| `layout.centrePull`                                          | `0.05`                                         | How strongly nodes are drawn to the middle                                                              |
+| `layout.repulsionReach`                                      | `600`                                          | The distance in px beyond which nodes do not push each other                                            |
+| `sliders.repulsion`                                          | `{ min: 50, normal: 300, max: 800, step: 50 }` | How strongly nodes push each other away; see [Sliders](#sliders)                                        |
+| `sliders.linkDistance`                                       | `{ min: 30, normal: 80, max: 200, step: 10 }`  | The distance in px between linked nodes; see [Sliders](#sliders)                                        |
+| `sliders.limit`                                              | `{ min: 100, max: 3000, step: 100 }`           | The most nodes that are shown, in whole numbers from 1; with a `normal` there is a [limit](#many-nodes) |
+| `spacing.aroundNode`                                         | `6`                                            | The room in px that a node keeps free around itself                                                     |
+| `spacing.minLinkLength`                                      | `40`                                           | The least length of line in px between two linked nodes                                                 |
+| `tile.thickness`                                             | `4`                                            | The thickness in px, at 100 % zoom, of the tile that a picture is in 3D                                 |
+| `zoom.min`, `zoom.max`                                       | `0.2`, `4`                                     | The range of the zoom; 1 is 100 %                                                                       |
+| `zoom.maxFit`                                                | `1.5`                                          | The most that fitting enlarges                                                                          |
+| `selection.max`                                              | `1`                                            | The most nodes that can be selected at once; see [Several selected nodes](#several-selected-nodes)      |
+| `labels.maxLength`                                           | `24`                                           | The characters after which a text on the graph is cut                                                   |
+| `labels.hideLinkNamesBelow`                                  | `0.6`                                          | The zoom below which text is hidden in 2D                                                               |
+| `labels.nodes`                                               | `true`                                         | Whether node labels show at the start                                                                   |
+| `labels.links`                                               | `false`                                        | Whether link names show at the start                                                                    |
+| `insets.top`, `insets.right`, `insets.bottom`, `insets.left` | `0`                                            | Room in px for your own panels over the graph; the cards and "Fit" stay clear of it                     |
+| `texts`                                                      | English                                        | See [Texts](#texts)                                                                                     |
+
+### Sliders
+
+Each slider has four members, all in the quantity that it steers, such as px:
+
+- `normal`: the value at the start. It is 1×, and what "Reset layout" returns to.
+- `min` and `max`: the two ends.
+- `step`: how far one step goes. The steps count from `normal`, both ways, and both ends can be reached.
+
+```ts
+const settings = {
+  sliders: { linkDistance: { min: 35, normal: 100, max: 400, step: 50 } },
+};
+```
+
+This slider starts at 100, which it shows as 1×. Upwards come 150, shown as 1.5×, 200 and so on to 400, and downwards 50 and then 35.
+
+- What you leave out has its default. A range reaches out to a `normal` that you give outside it.
+- When `min` is not below `max`, both have their defaults.
+- Another `normal` in `update` replaces what the user has chosen. Another range alone does not, but takes a value outside it to its nearest end.
+- `setLinkDistance` and `setRepulsion` take a value to the nearest step. `setLimit` takes any whole number from 1.
+- `state().normal` tells what 1× is.
+- The text `factor` writes the factor.
 
 ### Options and props
 
@@ -740,7 +761,7 @@ On what `createForceGraph` returns and on the `ref` of `ForceGraph`. A command w
 | `unpin(id)`, `unpinAll()`                                     | Releases pins, in the mode in view                                                                                         |
 | `zoomIn()`, `zoomOut()`, `fit()`, `centreView()`              | Moves the camera                                                                                                           |
 | `setLayout(kind)`, `resetLayout()`                            | Changes the layout, or arranges it again with the slider values of the start; both release the pins of 2D                  |
-| `setLinkDistance(value, final)`, `setRepulsion(value, final)` | The two sliders; `final` is `true` when omitted, and `false` while a slider moves                                          |
+| `setLinkDistance(value, final)`, `setRepulsion(value, final)` | Two [sliders](#sliders); `final` is `true` when omitted, `false` while one moves                                           |
 | `setLimit(nodes)`                                             | Changes the [node limit](#many-nodes); nothing without one in force                                                        |
 | `setNodeLabels(on)`, `setLinkLabels(on)`                      | The two switches                                                                                                           |
 | `switchTo('2d')`, `switchTo('3d')`                            | Changes the mode                                                                                                           |
@@ -777,6 +798,7 @@ A snapshot that cannot be altered. It stays the same object until something chan
 | `anyPinned`                 | In the mode in view                                                                                                        |
 | `layout`                    | The layout in use                                                                                                          |
 | `linkDistance`, `repulsion` | The values of the sliders                                                                                                  |
+| `normal`                    | What 1× of the [sliders](#sliders) is: `{ textSize, linkDistance, repulsion }`                                             |
 | `nodeLabels`, `linkLabels`  | Whether the switches are on                                                                                                |
 | `zoom`                      | `{ atMin, atMax }`                                                                                                         |
 | `mode`                      | `'2d'`, `'loading'` or `'3d'`                                                                                              |
@@ -911,6 +933,7 @@ Everything the graph displays or speaks is a key of `settings.texts`, English wh
 | `layoutGroupedLine` | One cluster for each group.                                |
 | `resetLayout`       | Reset layout                                               |
 | `resetLayoutLine`   | Arrange again and release all pins.                        |
+| `factor`            | {value}×, with two decimals at most                        |
 
 **The node limit**
 

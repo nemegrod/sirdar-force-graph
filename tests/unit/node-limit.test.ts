@@ -19,7 +19,9 @@ const without = (...ids: string[]): Filter => ({
 });
 
 function start(nodes: number | null, filter = NO_FILTER): ViewState {
-  const state = initialViewState(resolveSettings({ limit: { nodes } }));
+  const state = initialViewState(
+    resolveSettings({ sliders: { limit: { normal: nodes } } }),
+  );
   return then(state, filter, { type: 'dataChanged' });
 }
 function then(

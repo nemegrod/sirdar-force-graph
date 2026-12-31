@@ -23,7 +23,7 @@ const files: Source[] = readdirSync(join(root, 'src'), {
 const sheet = files.filter(({ path }) => path.endsWith('.css'));
 const sources = files.filter(({ path }) => /\.tsx?$/.test(path));
 
-const BASICS = /^src\/core\/(types|texts|settings|cut-label)\.js$/;
+const BASICS = /^src\/core\/(types|texts|settings|cut-label|slider-steps)\.js$/;
 const DATA = /^src\/core\/data\//;
 const VIEW = /^src\/core\/view\//;
 const STAGE = /^src\/core\/stage\//;
@@ -35,7 +35,7 @@ const TABLE: readonly (readonly [
   module: RegExp,
   allowed: readonly RegExp[],
 ])[] = [
-  [/^src\/core\/(types|texts|settings|cut-label)\.ts$/, [BASICS]],
+  [/^src\/core\/(types|texts|settings|cut-label|slider-steps)\.ts$/, [BASICS]],
   [DATA, [BASICS, DATA]],
   [VIEW, [BASICS, DATA, VIEW]],
   [STAGE, [BASICS, DATA, VIEW, STAGE, /^d3-(drag|force|selection|zoom)$/]],
@@ -45,7 +45,7 @@ const TABLE: readonly (readonly [
     /^src\/react\//,
     [
       /^src\/react\//,
-      /^src\/core\/(index|types|texts|cut-label|data\/forms)\.js$/,
+      /^src\/core\/(index|types|texts|cut-label|slider-steps|data\/forms)\.js$/,
       REACT,
     ],
   ],

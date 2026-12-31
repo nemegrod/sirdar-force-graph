@@ -5,7 +5,7 @@ import type { ViewState } from './types.js';
 export function initialViewState({
   layout,
   labels,
-  limit,
+  sliders,
 }: ResolvedSettings): ViewState {
   return {
     selection: null,
@@ -18,8 +18,8 @@ export function initialViewState({
     nodeLabels: labels.nodes,
     linkLabels: labels.links,
     layout: layout.kind,
-    linkDistance: layout.linkDistance,
-    repulsion: layout.repulsion,
+    linkDistance: sliders.linkDistance.normal,
+    repulsion: sliders.repulsion.normal,
     layoutCommit: 0,
     layoutReset: 0,
     pins: new Set(),
@@ -27,7 +27,7 @@ export function initialViewState({
     camera: { seq: 1, kind: 'fitAndFollow' },
     notice: null,
     awaiting: null,
-    limit: limit.nodes,
+    limit: sliders.limit.normal,
     over: NONE_OVER,
     called: NONE_CALLED,
     asking: null,

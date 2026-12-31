@@ -19,7 +19,8 @@ export function AgreedSample({ nodes, links }: SampleProps) {
         nodes={nodes}
         links={links}
         settings={{
-          layout: { kind: 'force', repulsion: 300 },
+          layout: { kind: 'force' },
+          sliders: { repulsion: { normal: 300 } },
           insets: { bottom: 88 },
           texts: { graphName: 'My graph', focus: 'Focus' },
         }}

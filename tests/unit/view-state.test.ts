@@ -362,6 +362,24 @@ describe('layout, pins and settings', () => {
     expect([done.repulsion, done.layoutCommit]).toEqual([800, 1]);
   });
 
+  it('takes a value into another range at the end of an update', () => {
+    const chosen = after({ type: 'setLinkDistance', value: 150, final: true });
+    const under = (linkDistance: { min?: number; max?: number }) =>
+      viewReducer(
+        graph,
+        NO_FILTER,
+        resolveSettings({ sliders: { linkDistance } }),
+        chosen,
+        { type: 'updated' },
+      );
+    expect(under({ max: 155 })).toBe(chosen);
+    expect(under({ max: 120 })).toMatchObject({
+      linkDistance: 120,
+      layoutCommit: chosen.layoutCommit + 1,
+    });
+    expect(under({ min: 170 }).linkDistance).toBe(170);
+  });
+
   it('sets the label switches', () => {
     expect(
       after(

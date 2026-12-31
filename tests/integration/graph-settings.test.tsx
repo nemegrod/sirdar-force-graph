@@ -24,6 +24,13 @@ const toggle = (name: string) =>
 const slider = (name: string) =>
   screen.getByRole<HTMLInputElement>('slider', { name });
 
+/** The value as text beside the label, and as it is spoken. */
+const told = (name: string) => [
+  slider(name).closest('.sfg-slider')!.querySelector('.sfg-slider-value')!
+    .textContent,
+  slider(name).getAttribute('aria-valuetext'),
+];
+
 describe('the settings popover', () => {
   it('holds two switches and two sliders, the first switch focused', async () => {
     await show();
@@ -36,13 +43,14 @@ describe('the settings popover', () => {
     expect(document.activeElement).toBe(toggle('Node labels'));
     expect(toggle('Node labels').checked).toBe(true);
     expect(toggle('Link labels').checked).toBe(false);
-    expect(slider('Link distance').value).toBe('80');
+    expect(told('Link distance')).toEqual(['1×', '1×']);
     expect([
       slider('Repulsion').min,
       slider('Repulsion').max,
       slider('Repulsion').step,
       slider('Repulsion').value,
-    ]).toEqual(['50', '800', '50', '300']);
+      // From 50 to 800 in steps of 50, and 300 is the fifth of them.
+    ]).toEqual(['0', '15', '1', '5']);
   });
 
   it('changes the graph and stays open', async () => {
@@ -53,11 +61,12 @@ describe('the settings popover', () => {
     expect(toggle('Link labels').checked).toBe(true);
     expect(view.graph.state().linkLabels).toBe(true);
 
-    fireEvent.input(slider('Link distance'), { target: { value: '150' } });
-    expect(slider('Link distance').value).toBe('150');
+    fireEvent.input(slider('Link distance'), { target: { value: '12' } });
+    expect(slider('Link distance').value).toBe('12');
     await flush();
     expect(view.graph.state().linkDistance).toBe(150);
-    expect(slider('Link distance').value).toBe('150');
+    expect(slider('Link distance').value).toBe('12');
+    expect(told('Link distance')).toEqual(['1.88×', '1.88×']);
     fireEvent(slider('Link distance'), new Event('change', { bubbles: true }));
     await flush();
     expect(settingsDialog()).not.toBeNull();
@@ -68,11 +77,27 @@ describe('the settings popover', () => {
     await openSettings();
     await view.set({
       settings: {
-        sliders: { repulsion: { min: 100, max: 500, step: 100 } },
+        sliders: {
+          linkDistance: { min: 35, normal: 100, max: 400, step: 50 },
+          repulsion: { min: 100, max: 500, step: 100 },
+        },
         texts: { repulsion: 'Push' },
       },
     });
-    expect([slider('Push').min, slider('Push').max]).toEqual(['100', '500']);
+    expect([slider('Push').max, slider('Push').value]).toEqual(['4', '2']);
+    // 35, 50, 100, which is 1x, and 150.
+    const values = [];
+    for (const value of ['0', '1', '3', '2']) {
+      fireEvent.input(slider('Link distance'), { target: { value } });
+      await flush();
+      values.push([view.graph.state().linkDistance, told('Link distance')[0]]);
+    }
+    expect(values).toEqual([
+      [35, '0.35×'],
+      [50, '0.5×'],
+      [150, '1.5×'],
+      [100, '1×'],
+    ]);
   });
 
   it('closes on its button, on Escape, outside and for a menu', async () => {
